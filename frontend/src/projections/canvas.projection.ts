@@ -1,30 +1,24 @@
 import { computed } from "vue";
 import { MarkerType } from "@vue-flow/core";
-import { useResourceService, type ResolvedResource, type Resource } from "../services/resources/resource.service";
+import { useResourceStore } from "../stores/resources/resource.store";
 import { useViewStore, type ViewNode } from "../stores/canvas/view.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
 import type { CanvasNode } from "./types/canvasNode";
 import type { CanvasEdge } from "./types/canvasEdge";
-import { useServerStore, type Server } from "../stores/resources/server.store";
-import type { FileLocation } from "../stores/resources/fileLocation.store";
 import { useUIStore } from "../stores/canvas/ui.store";
-import { getVisibleResourceTypes, isResourceEndpointsVisible, isResourceTypeExpanded, isResourceTypeVisible, type LevelOfDetail } from "../types/levelOfDetail";
+import { getCanvasEntityType, getVisibleResourceTypes, isResourceEndpointsVisible, isResourceTypeExpanded, isResourceTypeVisible, type LevelOfDetail } from "../types/levelOfDetail";
 import { useEndpointStore, getEndpointTypeInfo, type Endpoint } from "../stores/endpoint.store";
 import { useEndpointInformationService } from "../services/endpointInformation.service";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useDatabaseStore, type Database } from "../stores/resources/database.store";
-import { useTableStore, type Table } from "../stores/resources/table.store";
 import { useInformationTransferService } from "../services/informationTransfer.service";
-import type { ResolvedInformationFieldReference } from "../types/informationField.type";
-import type { ResolvedInformationObjectReference } from "../types/informationObject.type";
-import { useResourceResolver } from "../resolvers/resource.resolver";
-import { getWebsiteHref, type ResolvedApplication } from "../types/application.types";
-import type { ResolvedExternal } from "../types/external.types";
+import type { InformationField } from "../types/informationField.type";
+import type { ResolvedInformationObject } from "../types/informationObject.type";
+import { getWebsiteHref } from "../types/application.types";
 import { useInformationRelationStore } from "../stores/information/informationRelation.store";
-import { useComponentStore } from "../stores/resources/component.store";
-import { getComponentDisplay, getComponentHandleId, getComponentIcon, getInformationSlotIds, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow, type Component, type InformationSlot } from "../types/component.types";
+import { getComponentHandleId, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow } from "../types/component.types";
+import { getDisplay, getResourceIcon, RESOURCE_TYPES, type Resource, type ResourceType, type Slot } from "../types/resource.type";
 import { useCanvasEndService } from "../services/canvasEnd.service";
 import { usePartService } from "../services/part.service";
 import type { Connection } from "../types/connection.types";
@@ -72,13 +66,8 @@ export function useCanvasProjection() {
     const UIStore = useUIStore();
     const viewStore = useViewStore();
     
-    const resourceService = useResourceService();
-    const resourceResolver = useResourceResolver();
-    const serverStore = useServerStore();
-    const databaseStore = useDatabaseStore();
-    const tableStore = useTableStore();
+    const resourceStore = useResourceStore();
     const informationRelationStore = useInformationRelationStore();
-    const componentStore = useComponentStore();
     const endpointStore = useEndpointStore();
     const endpointInformationService = useEndpointInformationService();
     const informationFieldStore = useInformationFieldStore();
@@ -196,23 +185,22 @@ export function useCanvasProjection() {
 
     function getVisibleNodes(levelOfDetail: LevelOfDetail, viewNodes: ViewNode[]): ViewNode[]{
         const visibleResourceTypes = getVisibleResourceTypes(levelOfDetail);
-        // A component drawn as a row is inside the node of its resource, not a node of its own. A table is a card
+        // A resource drawn as a row is inside the node of its parent, not a node of its own. A table is a card
         // inside its database: a node of its own
         return viewNodes.filter((viewNode) => {
-            if(!visibleResourceTypes.includes(viewNode.entityType)) return false;
-            if(viewNode.entityType !== 'component') return true;
-            const component = componentStore.getComponent(viewNode.entityId);
-            return !!component && getComponentDisplay(component) !== 'row';
+            const resource = resourceStore.getResource(viewNode.entityId);
+            if(!resource || !visibleResourceTypes.includes(getCanvasEntityType(resource.type))) return false;
+            return getDisplay(resource) !== 'row';
         });
     }
 
-    // Where an end of an edge is drawn: the node of a resource, or for a component the row inside the node of its
-    // resource, with the handle on the side the edge comes in or goes out
+    // Where an end of an edge is drawn: the node of a resource, or for a row the row inside the node of its parent,
+    // with the handle on the side the edge comes in or goes out
     function getAnchor(entityId: string, side: 'in' | 'out'): CanvasAnchor | undefined {
-        const component = componentStore.getComponent(entityId);
-        if(component && getComponentDisplay(component) === 'row') {
-            const hostViewNodeId = entityIdToNodeMap.value.get(component.resourceId)?.id;
-            return hostViewNodeId ? { nodeId: hostViewNodeId, handleId: getComponentHandleId(component.id, side) } : undefined;
+        const resource = resourceStore.getResource(entityId);
+        if(resource?.parentId && getDisplay(resource) === 'row') {
+            const hostViewNodeId = entityIdToNodeMap.value.get(resource.parentId)?.id;
+            return hostViewNodeId ? { nodeId: hostViewNodeId, handleId: getComponentHandleId(resource.id, side) } : undefined;
         }
         const viewNodeId = entityIdToNodeMap.value.get(entityId)?.id;
         return viewNodeId ? { nodeId: viewNodeId } : undefined;
@@ -221,12 +209,11 @@ export function useCanvasProjection() {
     // The connections a component is reached through on this side: those that end at it (a script), and those of the
     // relations that end at it through its resource (a file)
     function getComponentConnections(componentId: string, side: 'source' | 'target'): Connection[] {
-        const relationEnd = side === 'source' ? 'sourceResourceId' : 'targetResourceId';
+        const connections = side === 'source' ? connectionStore.getConnectionsOutOf(componentId) : connectionStore.getConnectionsInto(componentId);
+        const relations = side === 'source' ? informationRelationStore.getRelationsOutOf(componentId) : informationRelationStore.getRelationsInto(componentId);
         const ids = new Set([
-            ...connectionStore.connections.filter((connection) => connection[side].id === componentId).map((connection) => connection.id),
-            ...[...informationRelationStore.fieldRelations, ...informationRelationStore.objectRelations]
-                .filter((relation) => relation[relationEnd] === componentId && relation.connectionId)
-                .map((relation) => relation.connectionId!)
+            ...connections.map((connection) => connection.id),
+            ...relations.filter((relation) => relation.connectionId).map((relation) => relation.connectionId!)
         ]);
         return [...ids].map((id) => connectionStore.getConnection(id)).filter((connection) => connection !== undefined);
     }
@@ -242,11 +229,11 @@ export function useCanvasProjection() {
         };
     }
 
-    // The information in one slot of a component (the inputs or outputs of a script), with the fields of each object
-    function getRowInformation(component: Component, slot: InformationSlot): CanvasComponentInformation {
-        const { informationFieldIds, informationObjectIds } = getInformationSlotIds(component, slot);
+    // The information in one slot of a resource (the inputs or outputs of a script), with the fields of each object
+    function getRowInformation(resource: Resource, slot: Slot): CanvasComponentInformation {
+        const { fieldIds, objectIds } = resourceStore.getSlot(resource, slot);
         return {
-            objects: informationObjectIds
+            objects: objectIds
                 .map((objectId) => informationObjectStore.getInformationObject(objectId))
                 .filter((informationObject) => informationObject !== undefined)
                 .map((informationObject) => ({
@@ -256,21 +243,23 @@ export function useCanvasProjection() {
                         .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
                         .filter((name) => name !== undefined)
                 })),
-            fieldNames: informationFieldIds
+            fieldNames: fieldIds
                 .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
                 .filter((name) => name !== undefined)
         };
     }
 
-    // The components of a resource that are drawn as rows inside its node; only from the level of detail where
-    // components are shown
+    // The resources inside a resource that are drawn as rows inside its node; only from the level of detail where
+    // they are shown
     function projectComponentRows(resourceId: string): CanvasComponentRow[] | undefined {
         if(!isResourceTypeVisible(UIStore.levelOfDetail, 'component')) return;
 
-        return componentStore.getResourceComponents(resourceId)
-            .filter((component) => getComponentDisplay(component) === 'row')
-            .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name))
+        return resourceStore.getChildren(resourceId)
+            .filter((component) => getDisplay(component) === 'row' && isResourceTypeVisible(UIStore.levelOfDetail, getCanvasEntityType(component.type)))
+            .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name))
             .map((component) => {
+                const slots = RESOURCE_TYPES[component.type].slots;
+                const contains = resourceStore.getSlot(component, 'contains');
                 // What writes to it and what it is read by: for a file the parts that write it or read it
                 const incoming = getComponentConnections(component.id, 'target');
                 const outgoing = getComponentConnections(component.id, 'source');
@@ -278,76 +267,68 @@ export function useCanvasProjection() {
                 return {
                     id: component.id,
                     viewNodeId: entityIdToNodeMap.value.get(component.id)?.id,
-                    kind: component.kind,
+                    type: component.type,
                     name: component.name,
-                    icon: getComponentIcon(component),
+                    icon: getResourceIcon(component),
                     searchMatch: componentMatchesSearch(component),
-                    inputs: component.kind === 'script' ? getRowInformation(component, 'input') : undefined,
-                    outputs: component.kind === 'script' ? getRowInformation(component, 'output') : undefined,
+                    inputs: slots.includes('input') ? getRowInformation(component, 'input') : undefined,
+                    outputs: slots.includes('output') ? getRowInformation(component, 'output') : undefined,
                     incoming: incoming.map((connection) => getConnectionLink(connection, connection.source.id)),
                     outgoing: outgoing.map((connection) => getConnectionLink(connection, connection.target.id)),
-                    objectNames: component.informationObjectIds
+                    objectNames: contains.objectIds
                         .map((objectId) => informationObjectStore.getInformationObject(objectId)?.objectName)
                         .filter((name) => name !== undefined),
-                    fieldNames: component.informationFieldIds
+                    fieldNames: contains.fieldIds
                         .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
                         .filter((name) => name !== undefined)
                 };
             });
     }
 
-    function resolveViewNode(viewNode: ViewNode): CanvasNode | undefined {
-        const resource = resourceService.getResource(viewNode.entityId);
-        if(!resource) { return; }
-        const parent = getResourceParent(resource);
+    // How each type of resource becomes a node. A type without one (a script, a file) is a row inside its parent
+    const NODE_PROJECTIONS: Partial<Record<ResourceType, (resource: Resource) => Omit<CanvasNode, 'id' | 'position'>>> = {
+        application: projectApplicationNode,
+        database: projectDatabaseNode,
+        server: projectServerNode,
+        table: projectTableNode,
+        external: projectExternalNode,
+        fileLocation: projectFileLocationNode
+    };
 
-        const hasVisibleParent = parent && isResourceTypeVisible(UIStore.levelOfDetail, parent.entityType)
+    function resolveViewNode(viewNode: ViewNode): CanvasNode | undefined {
+        const resource = resourceStore.getResource(viewNode.entityId);
+        if(!resource) { return; }
+        const project = NODE_PROJECTIONS[resource.type];
+        if(!project) { return; }
+        const parent = getParentViewNode(resource);
+        const parentResource = resourceStore.getResource(resource.parentId);
+
+        const hasVisibleParent = parent && parentResource && isResourceTypeVisible(UIStore.levelOfDetail, getCanvasEntityType(parentResource.type));
         let position = hasVisibleParent ? calculateChildPosition(parent, viewNode) : viewNode.position
 
         // Tables are laid out automatically inside their database, so a database can hold many tables
-        const tableLayoutPosition = resource.type === 'table' && hasVisibleParent
-            ? databaseLayouts.value.get(resource.databaseId)?.tablePositions.get(resource.id)
+        const tableLayoutPosition = getDisplay(resource) === 'table' && hasVisibleParent && resource.parentId
+            ? databaseLayouts.value.get(resource.parentId)?.tablePositions.get(resource.id)
             : undefined;
         if(tableLayoutPosition) {
             position = tableLayoutPosition;
         }
 
-        const resolvedResoure = resourceResolver.resolveResource(resource);
-        let projectedViewNode = undefined;
-        if(resolvedResoure.type === 'application') {
-            projectedViewNode = projectApplicationNode(resolvedResoure);
-        }
-        else if (resource.type === 'database'){
-            projectedViewNode = resolveDatabaseNode(resource);
-        }
-        else if (resource.type === 'server') {
-            projectedViewNode = resolveServerNode(resource);
-        }
-        else if (resource.type === 'table') {
-            projectedViewNode = resolveTableNode(resource);
-        }
-        else if (resolvedResoure.type === 'external') {
-            projectedViewNode = projectExternalNode(resolvedResoure);
-        }
-        else if (resource.type === 'fileLocation') {
-            projectedViewNode = resolveFileLocationNode(resource);
-        }
-        if(!projectedViewNode) { return }
         const node: CanvasNode = {
-            ...projectedViewNode,
+            ...project(resource),
             id: viewNode.id,
             position: position,
             parentNode: hasVisibleParent ? parent.id : undefined,
             parentPosition: parent?.position,
             extent: parent ? 'parent' : undefined,
             draggable: tableLayoutPosition ? false : undefined,
-            class: resource.type + getSearchClass(resolvedResoure)
+            class: resource.type + getSearchClass(resource)
         }
         return node;
     }
 
-    function getTableHeight(table: Table) {
-        const rowCount = Math.max(table.columns.length, 1);
+    function getTableHeight(table: Resource) {
+        const rowCount = Math.max(resourceStore.getSlot(table, 'contains').fieldIds.length, 1);
         return TABLE_LAYOUT.tableHeaderHeight + rowCount * TABLE_LAYOUT.tableRowHeight + TABLE_LAYOUT.tablePaddingBottom;
     }
 
@@ -363,14 +344,13 @@ export function useCanvasProjection() {
             emptyDatabaseHeight
         } = TABLE_LAYOUT;
 
-        const tablesPerDatabase = new Map<string, Table[]>();
-        for(const table of tableStore.tables) {
-            const tables = tablesPerDatabase.get(table.databaseId) ?? [];
-            tables.push(table);
-            tablesPerDatabase.set(table.databaseId, tables);
-        }
-
-        for(const [databaseId, tables] of tablesPerDatabase) {
+        for(const database of resourceStore.getByType('database')) {
+            const databaseId = database.id;
+            const tables = resourceStore.getChildren(databaseId, 'table');
+            if(!tables.length) {
+                layouts.set(databaseId, { tablePositions: new Map(), width: emptyDatabaseWidth, height: emptyDatabaseHeight });
+                continue;
+            }
             const sortedTables = [...tables].sort((a, b) => a.name.localeCompare(b.name));
             const columnCount = Math.ceil(Math.sqrt(sortedTables.length));
             const tablePositions = new Map<string, { x: number, y: number }>();
@@ -394,15 +374,6 @@ export function useCanvasProjection() {
             });
         }
 
-        for(const database of databaseStore.databases) {
-            if(layouts.has(database.id)) continue;
-            layouts.set(database.id, {
-                tablePositions: new Map(),
-                width: emptyDatabaseWidth,
-                height: emptyDatabaseHeight
-            });
-        }
-
         return layouts;
     });
 
@@ -417,98 +388,60 @@ export function useCanvasProjection() {
         return matchesField && matchesObject;
     }
 
-    // A component matches on everything it holds: the inputs and outputs of a script, the contents of a file
-    function componentMatchesSearch(component: Component): boolean | undefined {
-        const slots: InformationSlot[] = component.kind === 'script' ? ['input', 'output'] : ['contains'];
-        const information = slots.map((slot) => getRowInformation(component, slot));
-        return matchesSearch(
-            information.flatMap((slot) => [...slot.fieldNames, ...slot.objects.flatMap((informationObject) => informationObject.fieldNames)]),
-            information.flatMap((slot) => slot.objects.map((informationObject) => informationObject.name))
-        );
-    }
-
-    // What tables hold. A table only has fields: it holds an object when it has a column for each of the fields of the object
-    function getTableInformationNames(tables: Table[]) {
-        const allObjects = [...informationObjectStore.informationObjects.values()];
+    // The names of the information, and of the objects it holds. A resource that only holds fields (a table) holds an
+    // object when it has a field for each of the fields of the object
+    function getInformationNames(resources: Resource[]) {
+        const fieldIds = new Set<string>();
+        const objectIds = new Set<string>();
+        for(const resource of resources) {
+            for(const slot of RESOURCE_TYPES[resource.type].slots) {
+                const information = resourceStore.getSlot(resource, slot);
+                information.fieldIds.forEach((id) => fieldIds.add(id));
+                information.objectIds.forEach((id) => objectIds.add(id));
+            }
+            if(RESOURCE_TYPES[resource.type].onlyFields) {
+                const columns = new Set(resourceStore.getSlot(resource, 'contains').fieldIds);
+                for(const informationObject of informationObjectStore.informationObjects.values()) {
+                    if(informationObject.informationFieldIds.length && informationObject.informationFieldIds.every((id) => columns.has(id))) {
+                        objectIds.add(informationObject.id);
+                    }
+                }
+            }
+        }
+        const objects = [...objectIds]
+            .map((id) => informationObjectStore.getInformationObject(id))
+            .filter((informationObject) => informationObject !== undefined);
+        // The fields of the objects it holds count as well
+        objects.forEach((informationObject) => informationObject.informationFieldIds.forEach((id) => fieldIds.add(id)));
         return {
-            fieldNames: tables.flatMap((table) => table.columns.map((column) => column.fieldName)),
-            objectNames: allObjects
-                .filter(({ informationFieldIds }) => informationFieldIds.length > 0 && tables.some((table) =>
-                    informationFieldIds.every((fieldId) => table.columns.some((column) => column.id === fieldId))
-                ))
-                .map((informationObject) => informationObject.objectName)
+            fieldNames: [...fieldIds]
+                .map((id) => informationFieldStore.getInformationField(id)?.fieldName)
+                .filter((name) => name !== undefined),
+            objectNames: objects.map((informationObject) => informationObject.objectName)
         };
     }
 
-    // Nodes that contain the searched InformationField and/or InformationObject are highlighted, all others are dimmed.
-    // A resource also matches when one of its components (a script, a file) uses the searched information,
-    // a database when one of its tables holds it
-    function getSearchClass(resource: ResolvedResource): string {
+    // A row matches on everything it holds: the inputs and outputs of a script, the contents of a file
+    function componentMatchesSearch(component: Resource): boolean | undefined {
+        const { fieldNames, objectNames } = getInformationNames([component]);
+        return matchesSearch(fieldNames, objectNames);
+    }
+
+    // Nodes that hold the searched InformationField and/or InformationObject are highlighted, all others are dimmed.
+    // A resource also matches when what is inside it holds the searched information (a script, a table, a file)
+    function getSearchClass(resource: Resource): string {
         if(matchesSearch([], []) === undefined) { return ''; }
 
-        let fieldNames: string[] = [];
-        let objectNames: string[] = [];
-        if(resource.type === 'application') {
-            const informationObjects = [
-                ...resource.inputInformationObjects,
-                ...resource.outputInformationObjects
-            ].map((reference) => reference.informationObject);
-
-            objectNames = informationObjects.map((informationObject) => informationObject.objectName);
-            fieldNames = [
-                ...resource.inputInformationFields.map((reference) => reference.informationField.fieldName),
-                ...resource.outputInformationFields.map((reference) => reference.informationField.fieldName),
-                ...informationObjects.flatMap((informationObject) => informationObject.informationFields.map((field) => field.fieldName))
-            ];
-        }
-        else if(resource.type === 'table') {
-            ({ fieldNames, objectNames } = getTableInformationNames([resource]));
-        }
-        else if(resource.type === 'database') {
-            ({ fieldNames, objectNames } = getTableInformationNames(tableStore.getTables(resource.id)));
-        }
-        else if(resource.type === 'external') {
-            const informationObjects = [
-                ...resource.providedInformationObjects,
-                ...resource.receivedInformationObjects
-            ].map((reference) => reference.informationObject);
-
-            objectNames = informationObjects.map((informationObject) => informationObject.objectName);
-            fieldNames = [
-                ...resource.providedInformationFields.map((reference) => reference.informationField.fieldName),
-                ...resource.receivedInformationFields.map((reference) => reference.informationField.fieldName),
-                ...informationObjects.flatMap((informationObject) => informationObject.informationFields.map((field) => field.fieldName))
-            ];
-        }
-
-        const componentMatches = componentStore.getResourceComponents(resource.id)
-            .some((component) => componentMatchesSearch(component));
-
-        return matchesSearch(fieldNames, objectNames) || componentMatches ? ' search-match' : ' search-dimmed';
+        const matches = (candidate: Resource): boolean =>
+            !!componentMatchesSearch(candidate) || resourceStore.getChildren(candidate.id).some(matches);
+        return matches(resource) ? ' search-match' : ' search-dimmed';
     }
 
-    function getResourceParent(resource: Resource): ViewNode | undefined {
-        
-        switch (resource.type) {
-            case 'database':
-                const serverId = getDatabaseServer(resource);
-                if(!serverId) { return undefined; }
-                return entityIdToNodeMap.value.get(serverId);
-            case 'table':
-                return entityIdToNodeMap.value.get(resource.databaseId);
-        }
-        
-        return undefined;
-    }
-
-    function getDatabaseServer(resource: Resource): string | undefined {
-        if(resource.type !== 'database') return;
-        
-        for(const server of serverStore.servers){
-            if(server.entityIds.includes(resource.id)){
-                return server.id
-            }
-        }
+    // The node a resource is drawn inside of: the node of its parent (a database in its server, a table in its
+    // database). A row is not a node, so it has no parent node
+    function getParentViewNode(resource: Resource): ViewNode | undefined {
+        if(!resource.parentId || getDisplay(resource) === 'row') return undefined;
+        return entityIdToNodeMap.value.get(resource.parentId);
     }
 
     function calculateChildPosition(parent: ViewNode, child: ViewNode) {
@@ -526,7 +459,7 @@ export function useCanvasProjection() {
         };
     }
 
-    function projectApplicationNode(application: ResolvedApplication) {
+    function projectApplicationNode(application: Resource) {
         let label = application.name;
         if(application.version){
             label += ' (' + application.version + ')'
@@ -534,20 +467,20 @@ export function useCanvasProjection() {
 
         // At the application level the node only shows its name, as a bigger card
         let style: Record<string, string> = { ...OVERVIEW_NODE_STYLE };
-        let inputInformationFields: ResolvedInformationFieldReference[] | undefined = undefined;
-        let outputInformationFields: ResolvedInformationFieldReference[] | undefined = undefined;
-        let inputInformationObjects: ResolvedInformationObjectReference[] | undefined = undefined;
-        let outputInformationObjects: ResolvedInformationObjectReference[] | undefined = undefined;
+        let inputInformationFields: InformationField[] | undefined = undefined;
+        let outputInformationFields: InformationField[] | undefined = undefined;
+        let inputInformationObjects: ResolvedInformationObject[] | undefined = undefined;
+        let outputInformationObjects: ResolvedInformationObject[] | undefined = undefined;
         if(isResourceTypeExpanded(UIStore.levelOfDetail, 'application')){
             style = {
                 width: `${DEFAULT_NODE_WIDTH_APPLICATION_LOD}px`,
                 // minHeight instead of height, so the node grows with its information fields and objects
                 minHeight: '100px'
             }
-            inputInformationFields = application.inputInformationFields;
-            outputInformationFields = application.outputInformationFields;
-            inputInformationObjects = application.inputInformationObjects;
-            outputInformationObjects = application.outputInformationObjects;
+            inputInformationFields = resourceStore.getSlotFields(application, 'input');
+            outputInformationFields = resourceStore.getSlotFields(application, 'output');
+            inputInformationObjects = resourceStore.getSlotObjects(application, 'input');
+            outputInformationObjects = resourceStore.getSlotObjects(application, 'output');
         }
 
         // At the detail level the node also lists the endpoints of the application
@@ -585,8 +518,8 @@ export function useCanvasProjection() {
         }
     }
 
-    function resolveDatabaseNode(database: Database) {
-        const tableCount = tableStore.tables.filter((table) => table.databaseId === database.id).length;
+    function projectDatabaseNode(database: Resource) {
+        const tableCount = resourceStore.getChildren(database.id, 'table').length;
         // Tables are components of the database
         const showTables = isResourceTypeVisible(UIStore.levelOfDetail, 'component');
         const layout = databaseLayouts.value.get(database.id);
@@ -609,7 +542,7 @@ export function useCanvasProjection() {
         }
     }
 
-    function resolveTableNode(table: Table) {
+    function projectTableNode(table: Resource) {
         return {
             type: 'table',
             style: {
@@ -625,7 +558,7 @@ export function useCanvasProjection() {
 
     // An external element is a black box. At the application level only its name is shown,
     // at lower levels also which information it provides and receives
-    function projectExternalNode(external: ResolvedExternal) {
+    function projectExternalNode(external: Resource) {
         const expanded = isResourceTypeExpanded(UIStore.levelOfDetail, 'external');
 
         return {
@@ -634,18 +567,18 @@ export function useCanvasProjection() {
             data: {
                 label: external.name,
                 resourceId: external.id,
-                kind: external.kind,
-                externalOrganisation: external.externalOrganisation,
+                kind: external.kind ?? 'unknown',
+                externalOrganisation: external.externalOrganisation ?? '',
                 expanded,
-                providedInformationFields: external.providedInformationFields,
-                providedInformationObjects: external.providedInformationObjects,
-                receivedInformationFields: external.receivedInformationFields,
-                receivedInformationObjects: external.receivedInformationObjects
+                providedInformationFields: resourceStore.getSlotFields(external, 'provides'),
+                providedInformationObjects: resourceStore.getSlotObjects(external, 'provides'),
+                receivedInformationFields: resourceStore.getSlotFields(external, 'receives'),
+                receivedInformationObjects: resourceStore.getSlotObjects(external, 'receives')
             }
         }
     }
 
-    function resolveFileLocationNode(fileLocation: FileLocation) {
+    function projectFileLocationNode(fileLocation: Resource) {
         return {
             type: 'fileLocation',
             style: UIStore.levelOfDetail === 'application' ? { ...OVERVIEW_NODE_STYLE } : { width: `${DEFAULT_NODE_WIDTH_APPLICATION_LOD}px` },
@@ -659,7 +592,7 @@ export function useCanvasProjection() {
         }
     }
 
-    function resolveServerNode(server: Server) {
+    function projectServerNode(server: Resource) {
         return {
             type: 'default',
             style: {

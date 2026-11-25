@@ -2,8 +2,7 @@ import { computed } from "vue";
 import { useUIStore } from "../stores/canvas/ui.store";
 import { useViewStore } from "../stores/canvas/view.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { useResourceService } from "../services/resources/resource.service";
-import { useResourceResolver } from "../resolvers/resource.resolver";
+import { useResourceStore } from "../stores/resources/resource.store";
 
 
 
@@ -11,8 +10,7 @@ export function useSelectedNodeProjection() {
     const UIStore = useUIStore();
     const viewStore = useViewStore();
 
-    const resourceService = useResourceService();
-    const resourceResolver = useResourceResolver();
+    const resourceStore = useResourceStore();
     const connectionStore = useConnectionStore();
 
     function isNodeSelected() {
@@ -31,9 +29,9 @@ export function useSelectedNodeProjection() {
         const selectedEntityId = getSelectedEntityId();
         if(!selectedEntityId) { return }
 
-        const resource = resourceService.getResource(selectedEntityId);
-        if(!resource) { return }
-        const node = resourceResolver.resolveResource(resource);
+        // Any resource: a server, an application, a script, a table, ...
+        const node = resourceStore.getResource(selectedEntityId);
+        if(!node) { return }
 
         return {
             node,

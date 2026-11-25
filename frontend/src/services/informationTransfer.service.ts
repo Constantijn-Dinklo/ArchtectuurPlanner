@@ -1,5 +1,5 @@
 import { computed } from "vue";
-import { useInformationRelationStore, type ResourceRelation } from "../stores/information/informationRelation.store";
+import { useInformationRelationStore, type ResourceFieldRelation, type ResourceObjectRelation, type ResourceRelation } from "../stores/information/informationRelation.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useApiStore } from "../stores/api.store";
@@ -75,19 +75,47 @@ export function useInformationTransferService() {
         ];
     }
 
+    // What goes along each arrow that needs a warning, worked out once per change instead of once per arrow. The
+    // relations drawn on an arrow have their ends drawn at its ends, by the same rule as the arrow itself (a script at
+    // its application while scripts are hidden, a file at its file location while files are hidden)
+    interface ArrowRelations {
+        unsentFields: ResourceFieldRelation[];
+        unsentObjects: ResourceObjectRelation[];
+        unknownFields: ResourceFieldRelation[];
+        unknownObjects: ResourceObjectRelation[];
+    }
+
+    const arrowKey = (sourceId: string, targetId: string) => `${sourceId}>${targetId}`;
+
+    const relationsPerArrow = computed(() => {
+        const arrows = new Map<string, ArrowRelations>();
+        const getArrow = (relation: ResourceRelation) => {
+            const key = arrowKey(getVisibleEndId(relation.sourceResourceId), getVisibleEndId(relation.targetResourceId));
+            let arrow = arrows.get(key);
+            if (!arrow) {
+                arrow = { unsentFields: [], unsentObjects: [], unknownFields: [], unknownObjects: [] };
+                arrows.set(key, arrow);
+            }
+            return arrow;
+        };
+        const isThroughUnknown = (relation: ResourceRelation) => connectionStore.getConnection(relation.connectionId)?.kind === 'unknown';
+
+        unsentFieldRelations.value.forEach(relation => getArrow(relation).unsentFields.push(relation));
+        unsentObjectRelations.value.forEach(relation => getArrow(relation).unsentObjects.push(relation));
+        informationRelationStore.fieldRelations.filter(isThroughUnknown).forEach(relation => getArrow(relation).unknownFields.push(relation));
+        informationRelationStore.objectRelations.filter(isThroughUnknown).forEach(relation => getArrow(relation).unknownObjects.push(relation));
+        return arrows;
+    });
+
     // All warnings for what goes along one arrow, from the source to the target, used by the canvas edge and the
     // connection details
     function getConnectionWarnings(sourceId: string, targetId: string): ConnectionWarning[] {
         const warnings: ConnectionWarning[] = [];
+        const arrow = relationsPerArrow.value.get(arrowKey(sourceId, targetId));
+        if (!arrow) return warnings;
         const sourceName = partService.getPart(sourceId)?.name ?? 'the source';
 
-        // The relations drawn on this arrow: their ends are drawn at its ends, by the same rule as the arrow itself
-        // (a script at its application while scripts are hidden, a file at its file location while files are hidden)
-        const isBetween = (relation: ResourceRelation) =>
-            getVisibleEndId(relation.sourceResourceId) === sourceId &&
-            getVisibleEndId(relation.targetResourceId) === targetId;
-
-        const unsentNames = getNames(unsentFieldRelations.value.filter(isBetween), unsentObjectRelations.value.filter(isBetween));
+        const unsentNames = getNames(arrow.unsentFields, arrow.unsentObjects);
         if (unsentNames.length) {
             warnings.push({
                 severity: 'warning',
@@ -97,11 +125,7 @@ export function useInformationTransferService() {
             });
         }
 
-        const throughUnknown = (relation: ResourceRelation) => isBetween(relation) && connectionStore.getConnection(relation.connectionId)?.kind === 'unknown';
-        const unknownNames = getNames(
-            informationRelationStore.fieldRelations.filter(throughUnknown),
-            informationRelationStore.objectRelations.filter(throughUnknown)
-        );
+        const unknownNames = getNames(arrow.unknownFields, arrow.unknownObjects);
         if (unknownNames.length) {
             warnings.push({
                 severity: 'warning',

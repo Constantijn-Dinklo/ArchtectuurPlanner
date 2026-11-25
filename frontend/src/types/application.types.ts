@@ -1,11 +1,9 @@
 import type { CanvasComponentRow } from './component.types';
 import type { Node } from '@vue-flow/core';
 
-import type { InformationFieldReference, ResolvedInformationFieldReference } from "./informationField.type";
-import type { InformationObjectReference, ResolvedInformationObjectReference } from "./informationObject.type";
-import type { BaseResource } from "./resource.type";
-
-export type ApplicationHosting = 'unknown' | 'saas' | 'onPremise';
+import type { InformationField } from "./informationField.type";
+import type { ResolvedInformationObject } from "./informationObject.type";
+import type { ApplicationHosting } from "./resource.type";
 
 export const APPLICATION_HOSTINGS: { hosting: ApplicationHosting, label: string }[] = [
     { hosting: 'unknown', label: 'Unknown' },
@@ -18,37 +16,6 @@ export function getWebsiteHref(url: string) {
     return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 }
 
-export interface Application extends BaseResource {
-    type: 'application';
-    version?: string;
-    // The organisation that develops the application
-    developer?: string;
-    // Whether the application is used as a service (SaaS) or runs on our own servers (on-premise)
-    hosting?: ApplicationHosting;
-    // For a SaaS application: where it can be found
-    websiteUrl?: string;
-    inputInformationObjectRefs: InformationObjectReference[];
-    outputInformationObjectRefs: InformationObjectReference[];
-    inputInformationFieldRefs: InformationFieldReference[];
-    outputInformationFieldRefs: InformationFieldReference[];
-}
-
-export interface ResolvedApplication
-    extends Omit<
-        Application,
-        | 'inputInformationObjectRefs'
-        | 'outputInformationObjectRefs'
-        | 'inputInformationFieldRefs'
-        | 'outputInformationFieldRefs'
-    > {
-    inputInformationObjects: ResolvedInformationObjectReference[];
-    outputInformationObjects: ResolvedInformationObjectReference[];
-
-    inputInformationFields: ResolvedInformationFieldReference[];
-    outputInformationFields: ResolvedInformationFieldReference[];
-}
-
-
 export type ApplicationNode = Node<ApplicationNodeData>;
 
 export interface ApplicationNodeData {
@@ -58,11 +25,11 @@ export interface ApplicationNodeData {
     // Only for a SaaS application with a website: where to open it
     websiteHref?: string;
 
-    inputInformationFields?: ResolvedInformationFieldReference[];
-    outputInformationFields?: ResolvedInformationFieldReference[];
+    inputInformationFields?: InformationField[];
+    outputInformationFields?: InformationField[];
 
-    inputInformationObjects?: ResolvedInformationObjectReference[];
-    outputInformationObjects?: ResolvedInformationObjectReference[];
+    inputInformationObjects?: ResolvedInformationObject[];
+    outputInformationObjects?: ResolvedInformationObject[];
 
     // Only at the detail level of detail: the endpoints of the application
     endpoints?: ApplicationNodeEndpoint[];

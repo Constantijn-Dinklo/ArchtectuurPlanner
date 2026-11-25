@@ -1,16 +1,15 @@
 <script setup lang="ts">
-    import { computed, onMounted, ref } from 'vue';
+    import { computed, ref } from 'vue';
     import { Select } from 'primevue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useApiStore } from '../../stores/api.store';
-    import { useTableStore } from '../../stores/resources/table.store';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { useConnectionStore } from '../../stores/connection.store';
-    import { useResourceService } from '../../services/resources/resource.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import type { PartCreator, PartOption, PartSpec } from '../../services/connectionParts.service';
     import { getConnectionKindInfo } from '../../types/connection.types';
-    import { FILE_TYPES, type FileType } from '../../types/component.types';
+    import { CONNECTION_END_TYPES, FILE_TYPES, type FileType } from '../../types/resource.type';
     import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd, InformationOption } from '../../types/connectionEnd.types';
     import ExpandableDetailRow from './ExpandableDetailRow.vue';
     import InformationEditor from './InformationEditor.vue';
@@ -59,14 +58,11 @@
     }>();
 
     const apiStore = useApiStore();
-    const tableStore = useTableStore();
+    const resourceStore = useResourceStore();
     const connectionStore = useConnectionStore();
-    const resourceService = useResourceService();
     const partService = usePartService();
     const informationSourceService = useInformationSourceService();
 
-    // Tables are not always loaded on the higher levels of the canvas
-    onMounted(() => tableStore.fetchTables());
 
     // <-- Level 1 and 2: connected resources and their parts -->
     interface Part {
@@ -137,13 +133,10 @@
         return connected.parts.reduce((count, part) => count + informationCount(part.end), 0);
     }
 
-    // <-- Connecting to a resource, or a script -->
+    // <-- Connecting to a resource: what the type table says a connection can end at -->
     const resourceOptions = computed(() =>
-        [
-            ...resourceService.getByType(['application', 'external', 'database', 'fileLocation'])
-                .map(resource => ({ id: resource.id, label: resource.name })),
-            ...partService.getScripts().map(script => ({ id: script.id, label: partService.getPartLabel(script.id) }))
-        ]
+        resourceStore.getByType(...CONNECTION_END_TYPES)
+            .map(resource => ({ id: resource.id, label: resourceStore.getLabel(resource.id) }))
             .filter(option => option.id !== props.excludeResourceId)
             .sort((a, b) => a.label.localeCompare(b.label))
     );

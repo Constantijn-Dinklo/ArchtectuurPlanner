@@ -4,14 +4,7 @@ import { useInformationFieldStore } from "../stores/information/informationField
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationRelationStore } from "../stores/information/informationRelation.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { useComponentStore } from "../stores/resources/component.store";
-import { useDatabaseStore } from "../stores/resources/database.store";
-import { useFileLocationStore } from "../stores/resources/fileLocation.store";
-import { useServerStore } from "../stores/resources/server.store";
-import { useTableStore } from "../stores/resources/table.store";
-import { useApplicationService } from "./resources/application.service";
-import { useExternalService } from "./resources/external.service";
-import { useResourceService } from "./resources/resource.service";
+import { useResourceStore } from "../stores/resources/resource.store";
 import type { InformationKind } from "./informationChain.service";
 import type { SourceTarget } from "../types/informationField.type";
 
@@ -33,16 +26,9 @@ export function useDataCatalogueService() {
     const informationObjectStore = useInformationObjectStore();
     const informationRelationStore = useInformationRelationStore();
     const endpointStore = useEndpointStore();
-    const componentStore = useComponentStore();
-    const applicationService = useApplicationService();
-    const databaseStore = useDatabaseStore();
-    const tableStore = useTableStore();
-    const fileLocationStore = useFileLocationStore();
-    const serverStore = useServerStore();
-    const externalService = useExternalService();
+    const resourceStore = useResourceStore();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
-    const resourceService = useResourceService();
 
     async function fetchDataCatalogue() {
         await Promise.all([
@@ -50,13 +36,7 @@ export function useDataCatalogueService() {
             informationObjectStore.fetchInformationObjects(),
             informationRelationStore.fetchInformationRelations(),
             endpointStore.fetchEndpoints(),
-            componentStore.fetchComponents(),
-            applicationService.fetchApplications(),
-            databaseStore.fetchDatabases(),
-            tableStore.fetchTables(),
-            fileLocationStore.fetchFileLocations(),
-            serverStore.fetchServers(),
-            externalService.fetchExternals(),
+            resourceStore.fetchResources(),
             apiStore.fetchApis(),
             connectionStore.fetchConnections()
         ]);
@@ -66,29 +46,28 @@ export function useDataCatalogueService() {
     // as they often share a name with those of another database or file location
     function getSourceOptions(): SourceOptionGroup[] {
         const toResourceOption = (id: string, name: string): SourceOption => ({ id, name, target: { resourceId: id } });
-        const getParentName = (id: string) => resourceService.getResource(id)?.name ?? 'Unknown resource';
+        const getParentName = (id: string | null) => resourceStore.getResource(id)?.name ?? 'Unknown resource';
 
         return [
             {
                 label: 'Applications',
-                items: resourceService.getByType('application').map(application => toResourceOption(application.id, application.name))
+                items: resourceStore.getByType('application').map(application => toResourceOption(application.id, application.name))
             },
             {
                 label: 'Externals',
-                items: resourceService.getByType('external').map(external => toResourceOption(external.id, external.name))
+                items: resourceStore.getByType('external').map(external => toResourceOption(external.id, external.name))
             },
             {
                 label: 'Tables',
-                items: tableStore.tables.map(table => toResourceOption(table.id, `${getParentName(table.databaseId)} › ${table.name}`))
+                items: resourceStore.getByType('table').map(table => toResourceOption(table.id, `${getParentName(table.parentId)} › ${table.name}`))
             },
             {
                 label: 'Files',
-                items: componentStore.components
-                    .filter(component => component.kind === 'file')
+                items: resourceStore.getByType('file')
                     .map(file => ({
                         id: file.id,
-                        name: `${getParentName(file.resourceId)} › ${file.name}`,
-                        target: { resourceId: file.resourceId, componentId: file.id }
+                        name: `${getParentName(file.parentId)} › ${file.name}`,
+                        target: { resourceId: file.parentId ?? file.id, componentId: file.id }
                     }))
             }
         ]
@@ -102,10 +81,7 @@ export function useDataCatalogueService() {
             ? await informationFieldStore.setSource(id, target)
             : await informationObjectStore.setSource(id, target);
 
-        if (source?.componentId) await componentStore.fetchComponents();
-        else if (source?.resourceType === 'application') await applicationService.fetchApplications();
-        else if (source?.resourceType === 'external') await externalService.fetchExternals();
-        else if (source?.resourceType === 'table') await tableStore.fetchTables();
+        if (source) await resourceStore.fetchResources();
     }
 
     return { fetchDataCatalogue, getSourceOptions, setSource };

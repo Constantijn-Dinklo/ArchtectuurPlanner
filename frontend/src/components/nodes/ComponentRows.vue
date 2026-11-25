@@ -3,6 +3,7 @@
     import { Handle, Position } from '@vue-flow/core';
     import { useUIStore } from '../../stores/canvas/ui.store';
     import { getComponentHandleId, type CanvasComponentRow } from '../../types/component.types';
+    import { getTypeLabel } from '../../types/resource.type';
 
     // The components of a resource (its scripts and files) as thin rows inside the node of the resource.
     // Every row has its own handles, so edges go to and from the component itself
@@ -50,7 +51,7 @@
             v-for="component in components"
             :key="component.id"
             class="component"
-            :class="[component.kind, {
+            :class="[component.type, {
                 selected: isSelected(component),
                 'search-match': component.searchMatch === true,
                 'search-dimmed': component.searchMatch === false
@@ -58,7 +59,7 @@
         >
             <div
                 class="component-row nodrag"
-                :title="component.kind === 'script' ? 'Script' : 'File'"
+                :title="getTypeLabel(component.type)"
                 @click.stop="UIStore.toggleComponentExpanded(component.id)"
             >
                 <!-- Edges to and from the component attach here: incoming on the left, outgoing on the right -->
@@ -78,7 +79,7 @@
                 <i :class="component.icon" class="component-icon" />
                 <span class="component-name">{{ component.name }}</span>
                 <span
-                    v-if="component.kind === 'script'"
+                    v-if="component.type === 'script'"
                     class="component-flow"
                     :title="`Reads from: ${component.incoming.length} · Writes to: ${component.outgoing.length}`"
                 >
@@ -111,7 +112,7 @@
 
             <!-- Script: what it takes in and what it produces, like the inputs and outputs of an application -->
             <div
-                v-if="UIStore.expandedComponentIds.has(component.id) && component.kind === 'script'"
+                v-if="UIStore.expandedComponentIds.has(component.id) && component.type === 'script'"
                 class="script-information"
             >
                 <div

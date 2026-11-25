@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { useServerService } from '../services/resources/server.service';
-import { useServerStore } from '../stores/resources/server.store';
-import { useResourceService } from '../services/resources/resource.service';
+import { computed, onMounted, ref } from 'vue';
+import { useResourceStore } from '../stores/resources/resource.store';
+import { getChildTypes, getResourceIcon } from '../types/resource.type';
 
-const serverService = useServerService();
-const serverStore = useServerStore();
-
-const resourceService = useResourceService();
+const resourceStore = useResourceStore();
+const servers = computed(() => resourceStore.getByType('server'));
+// What a server can hold: the types the type table allows in it
+const placeable = computed(() => resourceStore.getByType(...getChildTypes('server')));
 
 const newServerName = ref('');
 const expanded = ref(true);
@@ -16,20 +15,21 @@ const tempServerId = ref<string | null>(null);
 const tempId = ref('');
 
 onMounted(() => {
-    serverStore.fetchServers();
+    resourceStore.fetchResources();
 });
 
 function addServer() {
     if(!newServerName.value.trim()) return;
-    serverService.createServer(newServerName.value.trim());
+    resourceStore.createResource('server', newServerName.value.trim());
     newServerName.value = '';
 }
 
+// Refused while resources are inside it
 function removeServer(serverId: string) {
-    serverService.removeServer(serverId);
+    resourceStore.deleteResource(serverId);
 }
 
-// The databases of a server start hidden and can be shown per server
+// The resources of a server start hidden and can be shown per server
 const expandedServers = ref<Set<string>>(new Set());
 
 function toggleServer(serverId: string) {
@@ -43,25 +43,30 @@ function toggleServer(serverId: string) {
 }
 
 function addTempEntity(serverId: string) {
-    // Show the databases of the server, so the new one appears where it belongs
+    // Show the resources of the server, so the new one appears where it belongs
     expandedServers.value = new Set([...expandedServers.value, serverId]);
     tempServerId.value = serverId;
     tempId.value = '';
 }
 
+// The resource goes into the server
 function addEntity(serverId: string) {
-    serverStore.addServerEntityId(serverId, tempId.value);
+    if (tempId.value) resourceStore.setParent(tempId.value, serverId);
 
     tempServerId.value = null;
     tempId.value = '';
 }
 
-function updateEntity(serverId: string){
-    serverStore.updateServerEntityIds(serverId);
+// Another resource takes the place of one in the server: the first goes out of it, the other into it
+async function replaceEntity(serverId: string, currentId: string, event: Event) {
+    const newId = (event.target as HTMLSelectElement).value;
+    if (!newId || newId === currentId) return;
+    await resourceStore.setParent(currentId, null);
+    await resourceStore.setParent(newId, serverId);
 }
 
-function removeEntity(serverId: string, index: number) {
-    serverStore.removeServerEntityIds(serverId, index)
+function removeEntity(entityId: string) {
+    resourceStore.setParent(entityId, null);
 }
 
 </script>
@@ -75,7 +80,7 @@ function removeEntity(serverId: string, index: number) {
         >
             <span class="sidebar-section-icon server"><i class="pi pi-server" /></span>
             <span class="sidebar-section-title">Servers</span>
-            <span class="sidebar-section-count">{{ serverStore.servers.length }}</span>
+            <span class="sidebar-section-count">{{ servers.length }}</span>
             <i class="pi pi-chevron-right sidebar-section-chevron" :class="{ expanded }" />
         </button>
 
@@ -99,19 +104,19 @@ function removeEntity(serverId: string, index: number) {
                 </button>
             </div>
 
-            <div v-if="!serverStore.servers.length" class="sidebar-empty">
+            <div v-if="!servers.length" class="sidebar-empty">
                 No servers yet
             </div>
 
             <ul class="sidebar-list">
-                <li v-for="server in serverStore.servers" :key="server.id">
+                <li v-for="server in servers" :key="server.id">
                     <div class="sidebar-item">
                         <button
-                            v-if="server.entityIds.length"
+                            v-if="resourceStore.getChildren(server.id).length"
                             type="button"
                             class="sidebar-expand-button"
                             :class="{ expanded: expandedServers.has(server.id) }"
-                            :title="expandedServers.has(server.id) ? 'Hide databases' : 'Show databases'"
+                            :title="expandedServers.has(server.id) ? 'Hide resources' : 'Show resources'"
                             @click="toggleServer(server.id)"
                         >
                             <i class="pi pi-chevron-right" />
@@ -124,7 +129,7 @@ function removeEntity(serverId: string, index: number) {
                             <button
                                 type="button"
                                 class="sidebar-icon-button"
-                                title="Add database to server"
+                                title="Add a resource to the server"
                                 @click="addTempEntity(server.id)"
                             >
                                 <i class="pi pi-plus" />
@@ -141,25 +146,25 @@ function removeEntity(serverId: string, index: number) {
                     </div>
 
                     <ul
-                        v-if="(expandedServers.has(server.id) && server.entityIds.length) || tempServerId === server.id"
+                        v-if="(expandedServers.has(server.id) && resourceStore.getChildren(server.id).length) || tempServerId === server.id"
                         class="sidebar-sublist"
                     >
                         <li
-                            v-for="(entityId, index) in expandedServers.has(server.id) ? server.entityIds : []"
-                            :key="entityId"
+                            v-for="entity in expandedServers.has(server.id) ? resourceStore.getChildren(server.id) : []"
+                            :key="entity.id"
                             class="sidebar-item"
                         >
-                            <i class="pi pi-database sidebar-sub-icon" />
+                            <i :class="getResourceIcon(entity)" class="sidebar-sub-icon" />
                             <select
-                                v-model="server.entityIds[index]"
+                                :value="entity.id"
                                 class="sidebar-select"
-                                @change="updateEntity(server.id)"
+                                @change="replaceEntity(server.id, entity.id, $event)"
                             >
                                 <option
-                                    v-for="resource in resourceService.getByType('database')"
+                                    v-for="resource in placeable"
                                     :key="resource.id"
                                     :value="resource.id"
-                                    :disabled="server.entityIds.includes(resource.id)"
+                                    :disabled="resource.parentId === server.id && resource.id !== entity.id"
                                 >
                                     {{ resource.name }}
                                 </option>
@@ -168,26 +173,26 @@ function removeEntity(serverId: string, index: number) {
                                 <button
                                     type="button"
                                     class="sidebar-icon-button danger"
-                                    title="Remove database from server"
-                                    @click="removeEntity(server.id, index)"
+                                    title="Take it out of the server"
+                                    @click="removeEntity(entity.id)"
                                 >
                                     <i class="pi pi-times" />
                                 </button>
                             </span>
                         </li>
                         <li v-if="tempServerId === server.id" class="sidebar-item">
-                            <i class="pi pi-database sidebar-sub-icon" />
+                            <i class="pi pi-plus sidebar-sub-icon" />
                             <select
                                 v-model="tempId"
                                 class="sidebar-select"
                                 @change="addEntity(server.id)"
                             >
-                                <option value="">Select database</option>
+                                <option value="">Select a resource</option>
                                 <option
-                                    v-for="resource in resourceService.getByType('database')"
+                                    v-for="resource in placeable"
                                     :key="resource.id"
                                     :value="resource.id"
-                                    :disabled="server.entityIds.includes(resource.id)"
+                                    :disabled="resource.parentId === server.id"
                                 >
                                     {{ resource.name }}
                                 </option>

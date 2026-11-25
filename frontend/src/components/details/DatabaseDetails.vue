@@ -1,42 +1,35 @@
 <script setup lang="ts">
     import { vCollapsible } from '../../directives/collapsible';
-    import { computed, onMounted, ref } from 'vue';
+    import { computed, ref } from 'vue';
     import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
-    import { DATABASE_ENGINES, useDatabaseStore, type Database } from '../../stores/resources/database.store';
+    import { useResourceStore } from '../../stores/resources/resource.store';
+    import { DATABASE_ENGINES } from '../../types/resource.type';
 
     import ConnectionsDetail from '../ConnectionsDetail.vue';
     import EndpointsSection from './EndpointsSection.vue';
-    import { useTableStore } from '../../stores/resources/table.store.ts';
-    import { useTableService } from '../../services/resources/table.service.ts';
 
     const selectedNodeProjection = useSelectedNodeProjection();
-    const databaseStore = useDatabaseStore();
-    const tableStore = useTableStore();
-    const tableService = useTableService();
+    const resourceStore = useResourceStore();
 
     const newTableName = ref('');
 
-    const database = computed(
-        () => selectedNodeProjection.nodeInfo.value?.node as Database | undefined
-    );
-
-    onMounted(() => {
-        tableStore.fetchTables();
-    })
+    const database = computed(() => selectedNodeProjection.nodeInfo.value?.node);
+    const tables = computed(() => database.value ? resourceStore.getChildren(database.value.id, 'table') : []);
 
     function onEngineChange() {
         if(!database.value) { return }
-        databaseStore.updateDatabase(database.value.id, database.value)
+        resourceStore.updateResource(database.value.id, { engine: database.value.engine })
     }
 
     function createTable(databaseId: string) {
         if(!newTableName.value.trim()) { return }
-        tableService.createTable(newTableName.value.trim(), databaseId);
+        resourceStore.createResource('table', newTableName.value.trim(), { parentId: databaseId });
         newTableName.value = '';
     }
 
+    // Scripts that used the table stay connected to its database
     function deleteTable(tableId: string) {
-        tableService.deleteTable(tableId);
+        resourceStore.deleteResource(tableId);
     }
 
 </script>
@@ -81,18 +74,18 @@
         <section v-collapsible class="detail-section">
             <div class="detail-section-title">
                 <span>Tables</span>
-                <span class="detail-count">{{ tableStore.getTables(database.id).length }}</span>
+                <span class="detail-count">{{ tables.length }}</span>
             </div>
 
             <div
-                v-if="!tableStore.getTables(database.id).length"
+                v-if="!tables.length"
                 class="detail-empty"
             >
                 No tables
             </div>
 
             <div
-                v-for="table in tableStore.getTables(database.id)"
+                v-for="table in tables"
                 :key="table.id"
                 class="detail-row"
             >

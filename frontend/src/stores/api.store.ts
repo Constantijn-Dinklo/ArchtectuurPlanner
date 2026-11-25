@@ -2,8 +2,7 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import api from "../helpers/axios";
 import { useToast } from "primevue";
-import { refreshReceivedInformation } from "../services/receivedInformation";
-import { useComponentStore } from "./resources/component.store";
+import { refreshAfterChange } from "../services/refresh";
 
 
 export interface Api {
@@ -53,7 +52,7 @@ export const useApiStore = defineStore('api', () => {
             if(!res) return;
             apis.value = apis.value.filter((api) => api.id !== id);
             // Scripts that read through a removed api stay connected to its application
-            await Promise.all([useComponentStore().fetchComponents(), refreshReceivedInformation()]);
+            await refreshAfterChange();
         }
         catch(error: any) {
             if(error.response?.status === 409){
@@ -77,25 +76,25 @@ export const useApiStore = defineStore('api', () => {
     async function addInformationField(apiId: string, informationFieldId: string) {
         const res = await api.post<Api>(`/apis/${apiId}/informationFields`, { informationFieldId });
         setApi(res.data);
-        await refreshReceivedInformation();
+        await refreshAfterChange();
     }
 
     async function removeInformationField(apiId: string, informationFieldId: string) {
         const res = await api.delete<Api>(`/apis/${apiId}/informationFields/${informationFieldId}`);
         setApi(res.data);
-        await refreshReceivedInformation();
+        await refreshAfterChange();
     }
 
     async function addInformationObject(apiId: string, informationObjectId: string) {
         const res = await api.post<Api>(`/apis/${apiId}/informationObjects`, { informationObjectId });
         setApi(res.data);
-        await refreshReceivedInformation();
+        await refreshAfterChange();
     }
 
     async function removeInformationObject(apiId: string, informationObjectId: string) {
         const res = await api.delete<Api>(`/apis/${apiId}/informationObjects/${informationObjectId}`);
         setApi(res.data);
-        await refreshReceivedInformation();
+        await refreshAfterChange();
     }
 
     function getApi(id: string): Api | undefined{

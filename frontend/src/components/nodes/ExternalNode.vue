@@ -1,9 +1,10 @@
 <script setup lang="ts">
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
-    import { getExternalKindInfo, type ExternalKind } from '../../types/external.types';
-    import type { ResolvedInformationFieldReference } from '../../types/informationField.type';
-    import type { ResolvedInformationObjectReference } from '../../types/informationObject.type';
+    import { getExternalKindInfo } from '../../types/external.types';
+    import type { InformationField } from '../../types/informationField.type';
+    import type { ResolvedInformationObject } from '../../types/informationObject.type';
+    import type { ExternalKind } from '../../types/resource.type';
 
     interface ExternalNodeData {
         label: string;
@@ -11,10 +12,10 @@
         kind: ExternalKind;
         externalOrganisation: string;
         expanded: boolean;
-        providedInformationFields: ResolvedInformationFieldReference[];
-        providedInformationObjects: ResolvedInformationObjectReference[];
-        receivedInformationFields: ResolvedInformationFieldReference[];
-        receivedInformationObjects: ResolvedInformationObjectReference[];
+        providedInformationFields: InformationField[];
+        providedInformationObjects: ResolvedInformationObject[];
+        receivedInformationFields: InformationField[];
+        receivedInformationObjects: ResolvedInformationObject[];
     }
 
     const props = defineProps<NodeProps<ExternalNodeData>>();
@@ -84,18 +85,18 @@
 
                 <div
                     v-for="informationObject in column.objects"
-                    :key="informationObject.informationObject.id"
+                    :key="informationObject.id"
                     class="external-object"
                 >
-                    ▱ {{ informationObject.informationObject.objectName }}
+                    ▱ {{ informationObject.objectName }}
                 </div>
 
                 <div
                     v-for="informationField in column.fields"
-                    :key="informationField.informationField.id"
+                    :key="informationField.id"
                     class="external-field"
                 >
-                    {{ informationField.informationField.fieldName }}
+                    {{ informationField.fieldName }}
                 </div>
 
                 <div

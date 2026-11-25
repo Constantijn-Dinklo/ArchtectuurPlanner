@@ -2,8 +2,7 @@ import { computed } from "vue";
 import { useUIStore } from "../stores/canvas/ui.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useViewStore } from "../stores/canvas/view.store";
-import { useResourceService } from "../services/resources/resource.service";
-import { useComponentStore } from "../stores/resources/component.store";
+import { useResourceStore } from "../stores/resources/resource.store";
 import { useCanvasEndService } from "../services/canvasEnd.service";
 import { useInformationTransferService } from "../services/informationTransfer.service";
 
@@ -14,8 +13,7 @@ export function useSelectedEdgeProjection() {
     const viewStore = useViewStore();
     
     const connectionStore = useConnectionStore();
-    const resourceService = useResourceService();
-    const componentStore = useComponentStore();
+    const resourceStore = useResourceStore();
     const { getConnectionPieces } = useCanvasEndService();
     const informationTransferService = useInformationTransferService();
 
@@ -71,8 +69,8 @@ export function useSelectedEdgeProjection() {
             warnings: informationTransferService.getConnectionWarnings(inputEntityId, outputEntityId),
             sourceId: inputEntityId,
             targetId: outputEntityId,
-            sourceName: resourceService.getResource(inputEntityId)?.name ?? componentStore.getComponent(inputEntityId)?.name,
-            targetName: resourceService.getResource(outputEntityId)?.name ?? componentStore.getComponent(outputEntityId)?.name
+            sourceName: resourceStore.getResource(inputEntityId)?.name,
+            targetName: resourceStore.getResource(outputEntityId)?.name
         }
     });
 

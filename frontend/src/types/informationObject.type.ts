@@ -1,4 +1,4 @@
-import type { InformationField, InformationFieldReference, InformationSource, SourceMethod } from "./informationField.type";
+import type { InformationField, InformationSource, SourceMethod } from "./informationField.type";
 import type { PartType } from "./connection.types";
 
 export type AddInformationObjectRequest =
@@ -29,26 +29,4 @@ export interface ResolvedInformationObject
 export interface AccessibleInformationObject extends ResolvedInformationObject {
     accessibleFromId: string;
     accessibleFromType: PartType;
-}
-
-export interface InformationObjectReference {
-    informationObjectId: string;
-    position: number;
-}
-
-export interface ResolvedInformationObjectReference {
-    informationObject: ResolvedInformationObject;
-    position: number;
-}
-
-export interface InformationObjectDto {
-    id: string;
-    objectName: string;
-    version: string;
-
-    inputInformationFields: InformationFieldReference[];
-    outputInformationFields: InformationFieldReference[];
-
-    inputInformationObjects: InformationObjectReference[];
-    outputInformationObjects: InformationObjectReference[];
 }

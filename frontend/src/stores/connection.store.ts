@@ -1,29 +1,45 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useToast } from "primevue";
 import api from "../helpers/axios";
+import { mergeById, shareRequest } from "../helpers/mergeById";
 import type { Connection, ConnectionInput, ConnectionPatch } from "../types/connection.types";
-import { useInformationRelationStore } from "./information/informationRelation.store";
-import { useExternalService } from "../services/resources/external.service";
-import { useApplicationService } from "../services/resources/application.service";
+import { refreshAfterChange } from "../services/refresh";
 
 export const useConnectionStore = defineStore('connection', () => {
     const connections = ref<Connection[]>([]);
 
     const toast = useToast();
 
-    async function fetchConnections() {
+    const fetchConnections = shareRequest(async () => {
         const res = await api.get<Connection[]>('/connections');
-        connections.value = res.data;
-    }
+        connections.value = mergeById(connections.value, res.data);
+    });
+
+    const byId = computed(() => new Map(connections.value.map(connection => [connection.id, connection])));
+
+    // The connections of each part, in either direction
+    const byPart = computed(() => {
+        const map = new Map<string, Connection[]>();
+        const add = (partId: string, connection: Connection) => {
+            const list = map.get(partId);
+            if (list) list.push(connection);
+            else map.set(partId, [connection]);
+        };
+        for (const connection of connections.value) {
+            add(connection.source.id, connection);
+            if (connection.target.id !== connection.source.id) add(connection.target.id, connection);
+        }
+        return map;
+    });
 
     function getConnection(id: string | null | undefined) {
-        return id ? connections.value.find(connection => connection.id === id) : undefined;
+        return id ? byId.value.get(id) : undefined;
     }
 
     // The connections from the source to the target, or in both directions
     function getConnectionsBetween(sourceId: string, targetId: string, bothDirections = false) {
-        return connections.value.filter(connection =>
+        return getPartConnections(sourceId).filter(connection =>
             (connection.source.id === sourceId && connection.target.id === targetId) ||
             (bothDirections && connection.source.id === targetId && connection.target.id === sourceId)
         );
@@ -31,18 +47,20 @@ export const useConnectionStore = defineStore('connection', () => {
 
     // The connections of a part, in either direction
     function getPartConnections(partId: string) {
-        return connections.value.filter(connection => connection.source.id === partId || connection.target.id === partId);
+        return byPart.value.get(partId) ?? [];
     }
 
-    // The relations through a connection change with it, and with them the inputs of applications
-    // and what external elements receive
-    async function refreshAfterChange() {
-        await Promise.all([
-            useInformationRelationStore().fetchInformationRelations(),
-            useApplicationService().fetchApplications(),
-            useExternalService().fetchExternals()
-        ]);
+    // The connections into or out of a part
+    function getConnectionsInto(partId: string) {
+        return getPartConnections(partId).filter(connection => connection.target.id === partId);
     }
+
+    function getConnectionsOutOf(partId: string) {
+        return getPartConnections(partId).filter(connection => connection.source.id === partId);
+    }
+
+    // The relations through a connection change with it, and with them the inputs of applications and what external
+    // elements receive: refreshAfterChange reloads those
 
     // The backend refuses a connection that does not fit (an api of another resource, ends that do not exist), so show why
     async function withErrorToast<T>(request: () => Promise<T>): Promise<T | undefined> {
@@ -64,7 +82,7 @@ export const useConnectionStore = defineStore('connection', () => {
     function createConnection(input: ConnectionInput) {
         return withErrorToast(async () => {
             const res = await api.post<Connection>('/connections', input);
-            connections.value.push(res.data);
+            if (!getConnection(res.data.id)) connections.value = [...connections.value, res.data];
             return res.data;
         });
     }
@@ -73,7 +91,7 @@ export const useConnectionStore = defineStore('connection', () => {
     function connectParts(sourceId: string, targetId: string) {
         return withErrorToast(async () => {
             const res = await api.post<Connection>('/connections/connect', { sourceId, targetId });
-            if (!getConnection(res.data.id)) connections.value.push(res.data);
+            if (!getConnection(res.data.id)) connections.value = [...connections.value, res.data];
             return res.data;
         });
     }
@@ -101,6 +119,8 @@ export const useConnectionStore = defineStore('connection', () => {
         getConnection,
         getConnectionsBetween,
         getPartConnections,
+        getConnectionsInto,
+        getConnectionsOutOf,
         createConnection,
         connectParts,
         updateConnection,

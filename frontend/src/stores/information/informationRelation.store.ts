@@ -1,12 +1,10 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 import api from "../../helpers/axios";
+import { mergeById, shareRequest } from "../../helpers/mergeById";
 import type { PartType } from "../../types/connection.types";
-import { useConnectionStore } from "../connection.store";
-import { useComponentStore } from "../resources/component.store";
-import { useApplicationService } from "../../services/resources/application.service";
-import { useExternalService } from "../../services/resources/external.service";
+import { refreshAfterChange } from "../../services/refresh";
 
 // One piece of information moving from a source to a target, through one connection. Only a relation inside one
 // resource (from its input to its output) has no connection
@@ -45,10 +43,42 @@ export const useInformationRelationStore = defineStore('informationRelation', ()
     const fieldRelations = ref<ResourceFieldRelation[]>([]);
     const objectRelations = ref<ResourceObjectRelation[]>([]);
 
-    async function fetchInformationRelations() {
+    const fetchInformationRelations = shareRequest(async () => {
         const res = await api.get<GetInformationRelationsResponse>('/informationRelations');
-        fieldRelations.value = res.data.fieldRelations;
-        objectRelations.value = res.data.objectRelations;
+        fieldRelations.value = mergeById(fieldRelations.value, res.data.fieldRelations);
+        objectRelations.value = mergeById(objectRelations.value, res.data.objectRelations);
+    });
+
+    const relations = computed<(ResourceFieldRelation | ResourceObjectRelation)[]>(() => [...fieldRelations.value, ...objectRelations.value]);
+
+    // Built once per change of the relations, so a lookup never walks all relations
+    function indexBy(key: (relation: ResourceFieldRelation | ResourceObjectRelation) => string | null) {
+        return computed(() => {
+            const map = new Map<string, (ResourceFieldRelation | ResourceObjectRelation)[]>();
+            for (const relation of relations.value) {
+                const id = key(relation);
+                if (!id) continue;
+                const list = map.get(id);
+                if (list) list.push(relation);
+                else map.set(id, [relation]);
+            }
+            return map;
+        });
+    }
+    const byTarget = indexBy(relation => relation.targetResourceId);
+    const bySource = indexBy(relation => relation.sourceResourceId);
+    const byConnection = indexBy(relation => relation.connectionId);
+
+    function getRelationsInto(resourceId: string) {
+        return byTarget.value.get(resourceId) ?? [];
+    }
+
+    function getRelationsOutOf(resourceId: string) {
+        return bySource.value.get(resourceId) ?? [];
+    }
+
+    function getConnectionRelations(connectionId: string) {
+        return byConnection.value.get(connectionId) ?? [];
     }
 
     // Moves the relation to another connection between the same two resources
@@ -60,18 +90,7 @@ export const useInformationRelationStore = defineStore('informationRelation', ()
     }
 
     // Adding or removing a relation by hand also changes the receiver (the inputs of an application, the columns of
-    // a table, what an external element receives) and can make a connection
-    async function refreshAfterChange() {
-        await Promise.all([
-            fetchInformationRelations(),
-            useConnectionStore().fetchConnections(),
-            useApplicationService().fetchApplications(),
-            // The columns of a table
-            useComponentStore().fetchComponents(),
-            useExternalService().fetchExternals()
-        ]);
-    }
-
+    // a table, what an external element receives) and can make a connection: refreshAfterChange reloads those
     // Information one resource receives from another. Without a connection it goes through one between the two
     async function addRelation(relation: RelationToAdd) {
         await api.post('/informationRelations', relation);
@@ -89,5 +108,5 @@ export const useInformationRelationStore = defineStore('informationRelation', ()
         }
     }
 
-    return { fieldRelations, objectRelations, fetchInformationRelations, setRelationConnection, addRelation, removeRelations };
+    return { fieldRelations, objectRelations, relations, getRelationsInto, getRelationsOutOf, getConnectionRelations, fetchInformationRelations, setRelationConnection, addRelation, removeRelations };
 });

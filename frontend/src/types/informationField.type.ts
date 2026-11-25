@@ -46,16 +46,6 @@ export interface InformationField {
     sourceMethod: SourceMethod | null;
 }
 
-export interface InformationFieldReference {
-    informationFieldId: string;
-    position: number;
-}
-
-export interface ResolvedInformationFieldReference {
-    informationField: InformationField;
-    position: number;
-}
-
 export interface AccessibleInformationField extends InformationField {
     accessibleFromId: string;
     accessibleFromType: PartType;

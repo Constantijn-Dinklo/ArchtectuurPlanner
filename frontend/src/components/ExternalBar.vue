@@ -1,28 +1,27 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
-import { useExternalStore } from '../stores/resources/external.store';
-import { useExternalService } from '../services/resources/external.service';
+import { useResourceStore } from '../stores/resources/resource.store';
 import { getExternalKindInfo } from '../types/external.types';
 
-const externalStore = useExternalStore();
-const externalService = useExternalService();
+const resourceStore = useResourceStore();
+const externals = computed(() => resourceStore.getByType('external'));
 
 const newExternalName = ref('');
 const expanded = ref(true);
 
 onMounted(() => {
-    externalService.fetchExternals();
+    resourceStore.fetchResources();
 });
 
 function addExternal() {
     if(!newExternalName.value.trim()) return;
-    externalService.createExternal(newExternalName.value.trim());
+    resourceStore.createResource('external', newExternalName.value.trim());
     newExternalName.value = '';
 }
 
 function removeExternal(id: string) {
-    externalService.deleteExternal(id);
+    resourceStore.deleteResource(id);
 }
 </script>
 
@@ -36,7 +35,7 @@ function removeExternal(id: string) {
         >
             <span class="sidebar-section-icon external"><i class="pi pi-globe" /></span>
             <span class="sidebar-section-title">External</span>
-            <span class="sidebar-section-count">{{ externalStore.externals.length }}</span>
+            <span class="sidebar-section-count">{{ externals.length }}</span>
             <i class="pi pi-chevron-right sidebar-section-chevron" :class="{ expanded }" />
         </button>
 
@@ -60,17 +59,17 @@ function removeExternal(id: string) {
                 </button>
             </div>
 
-            <div v-if="!externalStore.externals.length" class="sidebar-empty">
+            <div v-if="!externals.length" class="sidebar-empty">
                 No external elements yet
             </div>
 
             <ul class="sidebar-list">
                 <li
-                    v-for="external in externalStore.externals"
+                    v-for="external in externals"
                     :key="external.id"
                     class="sidebar-item"
                 >
-                    <i :class="getExternalKindInfo(external.kind).icon" class="sidebar-sub-icon" />
+                    <i :class="getExternalKindInfo(external.kind ?? 'unknown').icon" class="sidebar-sub-icon" />
                     <span class="sidebar-item-name" :title="external.externalOrganisation || undefined">
                         {{ external.name }}
                     </span>

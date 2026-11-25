@@ -1,4 +1,4 @@
-import type { ResourceType } from "./resource.type"
+import { RESOURCE_TYPES, type ResourceType } from "./resource.type"
 
 // 'detail' is the most zoomed in level: it also shows what is inside a resource, like the endpoints of an application
 export type LevelOfDetail = 'strategy' | 'governance' | 'information' | 'application' | 'database' | 'detail' | 'technology'
@@ -11,9 +11,13 @@ type ResourceRenderRule = {
     showEndpoints?: boolean
 }
 
-// What can be a node on the canvas: a resource, or a component inside a resource (a script, a file, a table). A table
-// is a component, so its visibility is that of the components
-export type CanvasEntityType = Exclude<ResourceType, 'table'> | 'component'
+// What can be a node on the canvas: a resource that can be on its own, or a component inside one (a script, a file,
+// a table). Every resource that has to be inside another one is a component, and shown or hidden with the components
+export type CanvasEntityType = 'application' | 'database' | 'fileLocation' | 'server' | 'external' | 'component'
+
+export function getCanvasEntityType(type: ResourceType): CanvasEntityType {
+    return RESOURCE_TYPES[type].standalone ? type as CanvasEntityType : 'component'
+}
 
 type LevelOfDetailConfig = Partial<Record<CanvasEntityType, ResourceRenderRule>>
 

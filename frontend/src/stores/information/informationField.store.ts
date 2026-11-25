@@ -8,9 +8,11 @@ import type { InformationField, SourceMethod, SourceTarget } from "../../types/i
 export const useInformationFieldStore = defineStore('informationField', () => {
     const informationFields = ref<Map<string, InformationField>>(new Map());
 
+    // A field that did not change stays the same object, so what shows it is not drawn again
     function setInformationFields(fields: InformationField[]) {
         fields.forEach(field => {
-            informationFields.value.set(field.id, field);
+            const known = informationFields.value.get(field.id);
+            if (!known || JSON.stringify(known) !== JSON.stringify(field)) informationFields.value.set(field.id, field);
         });
     }
 

@@ -3,14 +3,13 @@ import { vCollapsible } from '../../directives/collapsible';
 import { computed, ref } from 'vue';
 import { Select } from 'primevue';
 import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
-import { useApplicationStore } from '../../stores/resources/application.store.ts';
-import { useResourceService } from '../../services/resources/resource.service.ts';
+import { useResourceStore } from '../../stores/resources/resource.store.ts';
+import { useResourceInformationService } from '../../services/resourceInformation.service.ts';
 import type {
     AccessibleInformationField,
     InformationField
 } from '../../types/informationField.type.ts';
 import type { ResolvedInformationObject } from '../../types/informationObject.type.ts';
-import { useApplicationService } from '../../services/resources/application.service.ts';
 import { useInformationObjectService } from '../../services/informationObject.service.ts';
 import { useInformationEndpointService } from '../../services/informationEndpoint.service.ts';
 import { useInformationTransferService } from '../../services/informationTransfer.service.ts';
@@ -20,12 +19,13 @@ import EndpointsSection from './EndpointsSection.vue';
 import ApisSection from './ApisSection.vue';
 import ComponentsSection from './ComponentsSection.vue';
 import InformationRelationsSection from './InformationRelationsSection.vue';
-import { APPLICATION_HOSTINGS, getWebsiteHref, type ResolvedApplication } from '../../types/application.types.ts';
+import { APPLICATION_HOSTINGS, getWebsiteHref } from '../../types/application.types.ts';
+import type { AddInformationFieldRequest } from '../../types/informationField.type.ts';
+import type { AddInformationObjectRequest } from '../../types/informationObject.type.ts';
 
-const resourceService = useResourceService();
+const resourceStore = useResourceStore();
+const resourceInformationService = useResourceInformationService();
 const selectedNodeProjection = useSelectedNodeProjection();
-const applicationStore = useApplicationStore();
-const applicationService = useApplicationService();
 const informationObjectService = useInformationObjectService();
 const informationEndpointService = useInformationEndpointService();
 const informationTransferService = useInformationTransferService();
@@ -35,13 +35,13 @@ const informationRelationStore = useInformationRelationStore();
 function getUnsentFieldWarning(applicationId: string, informationFieldId: string) {
     const sourceId = informationTransferService.getUnsentInputFieldSource(applicationId, informationFieldId);
     if (!sourceId) return undefined;
-    return `Sent from ${resourceService.getResource(sourceId)?.name ?? 'another application'} through an API that does not send it`;
+    return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} through an API that does not send it`;
 }
 
 function getUnsentObjectWarning(applicationId: string, informationObjectId: string) {
     const sourceId = informationTransferService.getUnsentInputObjectSource(applicationId, informationObjectId);
     if (!sourceId) return undefined;
-    return `Sent from ${resourceService.getResource(sourceId)?.name ?? 'another application'} through an API that does not send it`;
+    return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} through an API that does not send it`;
 }
 
 
@@ -81,47 +81,76 @@ function toggleInformationObject(informationObjectId: string) {
 
 
 
-const application = computed(
-    () => selectedNodeProjection.nodeInfo.value?.node as ResolvedApplication | undefined
-);
+const application = computed(() => selectedNodeProjection.nodeInfo.value?.node);
 
-const connectedInputFields = computed(() =>
-    application.value?.inputInformationFields.filter(field => field.position > 0) ?? []
-);
+// Information in the application is received when a relation brings it: into the input from another resource, or
+// into the output from the input of the application itself (forwarded). Otherwise it was made in the application
+const receivedIds = computed(() => {
+    const input = new Set<string>();
+    const output = new Set<string>();
+    const applicationId = application.value?.id;
+    if (!applicationId) return { input, output };
+    for (const relation of informationRelationStore.getRelationsInto(applicationId)) {
+        const id = 'informationFieldId' in relation ? relation.informationFieldId : (relation as { informationObjectId: string }).informationObjectId;
+        (relation.sourceResourceId === applicationId ? output : input).add(id);
+    }
+    return { input, output };
+});
 
-const localInputFields = computed(() =>
-    application.value?.inputInformationFields.filter(field => field.position === 0) ?? []
-);
+interface HeldField { informationField: InformationField; received: boolean }
+interface HeldObject { informationObject: ResolvedInformationObject; received: boolean }
 
-const forwardedOutputFields = computed(() =>
-    application.value?.outputInformationFields.filter(field => field.position > 0) ?? []
-);
+// What the application takes in and puts out, each with whether it was received
+const held = computed(() => {
+    const fields = (slot: 'input' | 'output'): HeldField[] => resourceStore.getSlotFields(application.value, slot)
+        .map(informationField => ({ informationField, received: receivedIds.value[slot].has(informationField.id) }));
+    const objects = (slot: 'input' | 'output'): HeldObject[] => resourceStore.getSlotObjects(application.value, slot)
+        .map(informationObject => ({ informationObject, received: receivedIds.value[slot].has(informationObject.id) }));
+    return {
+        inputInformationFields: fields('input'),
+        outputInformationFields: fields('output'),
+        inputInformationObjects: objects('input'),
+        outputInformationObjects: objects('output')
+    };
+});
 
-const localOutputFields = computed(() =>
-    application.value?.outputInformationFields.filter(field => field.position === 0) ?? []
-);
+const connectedInputFields = computed(() => held.value.inputInformationFields.filter(field => field.received));
+
+const localInputFields = computed(() => held.value.inputInformationFields.filter(field => !field.received));
+
+const forwardedOutputFields = computed(() => held.value.outputInformationFields.filter(field => field.received));
+
+const localOutputFields = computed(() => held.value.outputInformationFields.filter(field => !field.received));
 
 // Every accessible field once, for places that do not care about the connection
 const accessibleInputFieldsOnce = computed(() =>
-    application.value ? resourceService.getAccessibleInformationFields(application.value.id) : []
+    application.value ? resourceInformationService.getAccessibleInformationFields(application.value.id) : []
 );
+
+function addField(applicationId: string, informationField: AddInformationFieldRequest, slot: 'input' | 'output') {
+    return resourceStore.addInformation(applicationId, slot, 'field', informationField);
+}
+
+function addObject(applicationId: string, informationObject: AddInformationObjectRequest, slot: 'input' | 'output') {
+    return resourceStore.addInformation(applicationId, slot, 'object', informationObject);
+}
 
 // The relation through which an input field or object comes into this application from another resource
 function getInputFieldRelation(informationFieldId: string) {
     const applicationId = application.value?.id;
-    return informationRelationStore.fieldRelations.find(relation =>
-        relation.targetResourceId === applicationId &&
+    if (!applicationId) return undefined;
+    return informationRelationStore.getRelationsInto(applicationId).find(relation =>
         relation.sourceResourceId !== applicationId &&
-        relation.informationFieldId === informationFieldId
+        'informationFieldId' in relation && relation.informationFieldId === informationFieldId
     );
 }
 
 function getInputObjectRelation(informationObjectId: string) {
     const applicationId = application.value?.id;
-    return informationRelationStore.objectRelations.find(relation =>
-        relation.targetResourceId === applicationId &&
+    if (!applicationId) return undefined;
+    return informationRelationStore.getRelationsInto(applicationId).find(relation =>
         relation.sourceResourceId !== applicationId &&
-        relation.informationObjectId === informationObjectId
+        'informationObjectId' in relation && relation.informationObjectId === informationObjectId
     );
 }
 
@@ -129,14 +158,14 @@ function getInputObjectRelation(informationObjectId: string) {
 // Only the changed property is sent; the information of the application has its own routes
 function updateProperty(property: 'version' | 'developer' | 'hosting' | 'websiteUrl', value: string) {
     if (!application.value) return;
-    applicationStore.updateApplication(application.value.id, { [property]: value });
+    resourceStore.updateResource(application.value.id, { [property]: value });
 }
 
 // <-- Information Field -->
 function addForwardedInformationField(applicationId: string) {
     if (!forwardedInformationField.value) return;
 
-    applicationService.addApplicationInformationField(
+    addField(
         applicationId,
         {
             informationFieldId: forwardedInformationField.value.id,
@@ -160,7 +189,7 @@ function newInformationField(
 
     if (!fieldName) return;
 
-    applicationService.addApplicationInformationField(
+    addField(
         applicationId,
         { fieldName },
         direction
@@ -178,18 +207,14 @@ function deleteInformationField(
     informationFieldId: string,
     direction: 'input' | 'output' = 'input'
 ) {
-    applicationService.deleteApplicationInformationField(
-        applicationId,
-        informationFieldId,
-        direction
-    );
+    resourceStore.removeInformation(applicationId, direction, 'field', informationFieldId);
 }
 
 // <-- Information Object -->
 function addForwardedInformationObject(applicationId: string) {
     if (!forwardedInformationObject.value) return;
 
-    applicationService.addApplictionInformationObject(
+    addObject(
         applicationId,
         {
             informationObjectId: forwardedInformationObject.value.id,
@@ -210,7 +235,7 @@ function newInformationObject(applicationId: string, direction: 'input' | 'outpu
 
     if (!objectName) return;
 
-    applicationService.addApplictionInformationObject(
+    addObject(
         applicationId,
         { objectName },
         direction
@@ -224,11 +249,7 @@ function newInformationObject(applicationId: string, direction: 'input' | 'outpu
 }
 
 function deleteInformationObject(applicationId: string, informationObjectId: string, direction: 'input' | 'output' = 'input') {
-    applicationService.deleteApplicationInformationObject(
-        applicationId, 
-        informationObjectId, 
-        direction
-    );
+    resourceStore.removeInformation(applicationId, direction, 'object', informationObjectId);
 }
 
 function addExistingFieldToInformationObject(
@@ -355,7 +376,7 @@ function isInformationObjectExpanded(informationObjectId: string) {
         <ApisSection :resource-id="application.id" />
 
         <!-- Components: the scripts that run in this application -->
-        <ComponentsSection :resource-id="application.id" resource-type="application" />
+        <ComponentsSection :resource-id="application.id" />
 
         <!-- What this application receives from other resources, and what it sends to them -->
         <InformationRelationsSection :resource-id="application.id" direction="incoming" />
@@ -368,7 +389,7 @@ function isInformationObjectExpanded(informationObjectId: string) {
                 <span>Input</span>
 
                 <span class="field-count">
-                    {{ application.inputInformationFields.length }}
+                    {{ held.inputInformationFields.length }}
                 </span>
             </div>
 
@@ -379,14 +400,14 @@ function isInformationObjectExpanded(informationObjectId: string) {
                 </div>
 
                 <div
-                    v-if="!application.inputInformationObjects?.length"
+                    v-if="!held.inputInformationObjects?.length"
                     class="empty-row"
                 >
                     No information objects
                 </div>
 
                 <div
-                    v-for="informationObject in application.inputInformationObjects"
+                    v-for="informationObject in held.inputInformationObjects"
                     :key="informationObject.informationObject.id"
                     class="information-object"
                     :class="{ 'not-sent': getUnsentObjectWarning(application.id, informationObject.informationObject.id) }"
@@ -408,7 +429,7 @@ function isInformationObjectExpanded(informationObjectId: string) {
                         </span>
 
                         <ViaConnection
-                            v-if="informationObject.position > 0 && getInputObjectRelation(informationObject.informationObject.id)"
+                            v-if="informationObject.received && getInputObjectRelation(informationObject.informationObject.id)"
                             :relation="getInputObjectRelation(informationObject.informationObject.id)!"
                         />
 
@@ -626,7 +647,7 @@ function isInformationObjectExpanded(informationObjectId: string) {
                 <span>Output</span>
 
                 <span class="field-count">
-                    {{ application.outputInformationFields.length }}
+                    {{ held.outputInformationFields.length }}
                 </span>
             </div>
 
@@ -637,14 +658,14 @@ function isInformationObjectExpanded(informationObjectId: string) {
                 </div>
 
                 <div
-                    v-if="!application.outputInformationObjects?.length"
+                    v-if="!held.outputInformationObjects?.length"
                     class="empty-row"
                 >
                     No information objects
                 </div>
 
                 <div
-                    v-for="informationObject in application.outputInformationObjects"
+                    v-for="informationObject in held.outputInformationObjects"
                     :key="informationObject.informationObject.id"
                     class="field-row"
                     :class="{ unused: informationEndpointService.isUnusedOutputObject(application.id, informationObject.informationObject.id) }"
@@ -653,7 +674,7 @@ function isInformationObjectExpanded(informationObjectId: string) {
                         : undefined"
                 >
                     <span
-                        v-if="informationObject.position > 0"
+                        v-if="informationObject.received"
                         class="source-indicator"
                     >↳</span>
 
@@ -678,10 +699,10 @@ function isInformationObjectExpanded(informationObjectId: string) {
                 <div class="add-information-object">
                     <Select
                         v-model="forwardedInformationObject"
-                        :options="application.inputInformationObjects.map(inputInformationObject => inputInformationObject.informationObject)"
+                        :options="held.inputInformationObjects.map(inputInformationObject => inputInformationObject.informationObject)"
                         option-label="objectName"
                         :option-disabled="(informationObject: ResolvedInformationObject) =>
-                            application!.outputInformationObjects.some(
+                            held.outputInformationObjects.some(
                                 existing => existing.informationObject.id === informationObject.id
                             )"
                         placeholder="+ Add forwarded object"
@@ -748,10 +769,10 @@ function isInformationObjectExpanded(informationObjectId: string) {
 
                 <Select
                     v-model="forwardedInformationField"
-                    :options="application.inputInformationFields.map(inputInformationField => inputInformationField.informationField)"
+                    :options="held.inputInformationFields.map(inputInformationField => inputInformationField.informationField)"
                     option-label="fieldName"
                     :option-disabled="(field: InformationField) =>
-                        application!.outputInformationFields.some(
+                        held.outputInformationFields.some(
                             existing => existing.informationField.id === field.id
                         )"
                     placeholder="+ Add forwarded field"

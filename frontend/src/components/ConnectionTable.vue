@@ -6,23 +6,24 @@
 
   import { useConnectionStore } from '../stores/connection.store';
   import { useApiStore } from '../stores/api.store';
-  import { useResourceService } from '../services/resources/resource.service';
+  import { useResourceStore } from '../stores/resources/resource.store';
   import { usePartService } from '../services/part.service';
+  import { CONNECTION_END_TYPES } from '../types/resource.type';
   import { CONNECTION_KINDS, getConnectionKindInfo, type Connection, type ConnectionKind, type PartType } from '../types/connection.types';
 
   // Every connection between two resources, in one table. A connection always has both ends, so a new one is made
   // with the row at the top. Its ends never change: how it goes (the kind) and the description can
   const connectionStore = useConnectionStore();
   const apiStore = useApiStore();
-  const resourceService = useResourceService();
+  const resourceStore = useResourceStore();
   const partService = usePartService();
 
   onMounted(() => connectionStore.fetchConnections());
 
-  // Resources that can be connected. A table is reached through its database
+  // Resources that can be connected, from the type table. A table is reached through its database
   const resourceOptions = computed(() =>
-    resourceService.getByType(['application', 'external', 'database', 'fileLocation'])
-      .map(resource => ({ id: resource.id, type: resource.type as PartType, label: resource.name }))
+    resourceStore.getByType(...CONNECTION_END_TYPES)
+      .map(resource => ({ id: resource.id, type: resource.type as PartType, label: resourceStore.getLabel(resource.id) }))
       .sort((a, b) => a.label.localeCompare(b.label))
   );
 
@@ -44,7 +45,7 @@
   // The kind starts as what fits the two ends: with a database or file location the way is known, between applications
   // and external elements it can stay undecided
   watch([newSourceId, newTargetId], ([sourceId, targetId]) => {
-    const types = [sourceId, targetId].map(id => id ? resourceService.getResource(id)?.type : undefined);
+    const types = [sourceId, targetId].map(id => resourceStore.getResource(id)?.type);
     newKind.value = types.includes('database') ? 'database' : types.includes('fileLocation') ? 'file' : 'undecided';
   });
 

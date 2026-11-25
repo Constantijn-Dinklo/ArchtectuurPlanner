@@ -1,9 +1,9 @@
 import { useUIStore } from "../stores/canvas/ui.store";
-import { useComponentStore } from "../stores/resources/component.store";
+import { useResourceStore } from "../stores/resources/resource.store";
 import { useInformationRelationStore, type ResourceFieldRelation, type ResourceObjectRelation, type ResourceRelation } from "../stores/information/informationRelation.store";
-import { getComponentDisplay } from "../types/component.types";
+import { getDisplay } from "../types/resource.type";
 import type { Connection } from "../types/connection.types";
-import { isResourceTypeVisible } from "../types/levelOfDetail";
+import { getCanvasEntityType, isResourceTypeVisible } from "../types/levelOfDetail";
 
 // One piece of a connection as it is shown: per part inside its ends that the relations go to or come from (a file of
 // the file location, a table of the database), drawn between the visible ends of those relations. A connection is
@@ -24,14 +24,20 @@ export interface ConnectionPiece {
 // edges of its own: they always go to its database
 export function useCanvasEndService() {
     const UIStore = useUIStore();
-    const componentStore = useComponentStore();
+    const resourceStore = useResourceStore();
     const informationRelationStore = useInformationRelationStore();
 
+    // A node is always drawn; a row only while its kind is shown, and a table never has edges of its own
+    function hasOwnEdges(partId: string) {
+        const resource = resourceStore.getResource(partId);
+        if (!resource || !resource.parentId) return true;
+        const display = getDisplay(resource);
+        if (display === 'node') return true;
+        return display === 'row' && isResourceTypeVisible(UIStore.levelOfDetail, getCanvasEntityType(resource.type));
+    }
+
     function getVisibleEndId(partId: string): string {
-        const component = componentStore.getComponent(partId);
-        if (!component) return partId;
-        const hasOwnEdges = getComponentDisplay(component) === 'row' && isResourceTypeVisible(UIStore.levelOfDetail, 'component');
-        return hasOwnEdges ? partId : component.resourceId;
+        return hasOwnEdges(partId) ? partId : resourceStore.getResource(partId)?.parentId ?? partId;
     }
 
     // The part inside an end of the connection the relation goes to (target) or comes from (source)
@@ -42,8 +48,7 @@ export function useCanvasEndService() {
     }
 
     function getConnectionPieces(connection: Connection): ConnectionPiece[] {
-        const relations = [...informationRelationStore.fieldRelations, ...informationRelationStore.objectRelations]
-            .filter(relation => relation.connectionId === connection.id);
+        const relations = informationRelationStore.getConnectionRelations(connection.id);
         if (!relations.length) {
             return [{ connection, sourceId: getVisibleEndId(connection.source.id), targetId: getVisibleEndId(connection.target.id), partId: null, relations: [] }];
         }

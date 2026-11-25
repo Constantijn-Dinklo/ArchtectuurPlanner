@@ -24,9 +24,8 @@ export function useInformationSourceService() {
     function getCarryingConnections(sourceId: string, targetId: string): Connection[] {
         const sourceIds = getHolderIds(sourceId);
         const targetIds = getHolderIds(targetId);
-        return connectionStore.connections.filter(connection =>
-            sourceIds.includes(connection.source.id) && targetIds.includes(connection.target.id)
-        );
+        return sourceIds.flatMap(sourceId => connectionStore.getConnectionsOutOf(sourceId))
+            .filter(connection => targetIds.includes(connection.target.id));
     }
 
     // E.g. "API https://…/orders", "By hand: weekly export", "Unknown"

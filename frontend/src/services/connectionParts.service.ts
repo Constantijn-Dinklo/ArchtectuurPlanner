@@ -1,9 +1,6 @@
-import { useComponentStore } from "../stores/resources/component.store";
-import { useTableStore } from "../stores/resources/table.store";
-import { useResourceService } from "./resources/resource.service";
-import { useTableService } from "./resources/table.service";
+import { useResourceStore } from "../stores/resources/resource.store";
 import { useInformationSourceService, type MethodOption } from "./informationSource.service";
-import type { FileType } from "../types/component.types";
+import type { FileType } from "../types/resource.type";
 import type { ConnectionEnd, ConnectionEndTarget } from "../types/connectionEnd.types";
 
 // A part that can be picked for a connected resource: a table, a file, an api or a way information goes
@@ -43,10 +40,7 @@ export interface PartSpec {
 
 // The parts a resource can have, so a section only has to say which kind it wants. The ends are the parts there are
 export function useConnectionParts() {
-    const componentStore = useComponentStore();
-    const tableStore = useTableStore();
-    const tableService = useTableService();
-    const resourceService = useResourceService();
+    const resourceStore = useResourceStore();
     const informationSourceService = useInformationSourceService();
 
     function isUsed(ends: ConnectionEnd[], target: ConnectionEndTarget) {
@@ -74,7 +68,7 @@ export function useConnectionParts() {
             removeTitle: 'Remove this table',
             pickers: [{
                 placeholder: '+ Choose a table…',
-                options: toOptions(ends, tableStore.getTables(databaseId).map(table => ({ target: { resourceId: table.id }, label: table.name }))),
+                options: toOptions(ends, resourceStore.getChildren(databaseId, 'table').map(table => ({ target: { resourceId: table.id }, label: table.name }))),
                 emptyMessage: 'No tables yet',
                 filterPlaceholder: 'Search table'
             }],
@@ -83,8 +77,8 @@ export function useConnectionParts() {
                 title: 'Add table',
                 withFileType: false,
                 create: async (name) => {
-                    const tableId = await tableService.createTable(name, databaseId);
-                    return tableId ? { resourceId: tableId } : undefined;
+                    const table = await resourceStore.createResource('table', name, { parentId: databaseId });
+                    return table ? { resourceId: table.id } : undefined;
                 }
             }
         };
@@ -92,7 +86,7 @@ export function useConnectionParts() {
 
     // The files of a file location
     function files(fileLocationId: string, ends: ConnectionEnd[]): PartSpec {
-        const locationFiles = componentStore.getResourceComponents(fileLocationId).filter(component => component.kind === 'file');
+        const locationFiles = resourceStore.getChildren(fileLocationId, 'file');
         return {
             emptyText: 'No file chosen yet',
             removeTitle: 'Remove this file',
@@ -107,7 +101,7 @@ export function useConnectionParts() {
                 title: 'Add file',
                 withFileType: true,
                 create: async (name, fileType) => {
-                    const file = await componentStore.createComponent(fileLocationId, 'file', name, fileType);
+                    const file = await resourceStore.createResource('file', name, { parentId: fileLocationId, fileType });
                     return file ? { resourceId: file.id } : undefined;
                 }
             }
@@ -147,7 +141,7 @@ export function useConnectionParts() {
     // The parts of a resource of any type: a database has tables, a file location files, and an application, external
     // element or script what the section chooses (the ways information goes)
     function forResource(resourceId: string, ends: ConnectionEnd[], applicationParts: () => PartSpec): PartSpec {
-        const type = resourceService.getResource(resourceId)?.type;
+        const type = resourceStore.getResource(resourceId)?.type;
         if (type === 'database') return tables(resourceId, ends);
         if (type === 'fileLocation') return files(resourceId, ends);
         return applicationParts();

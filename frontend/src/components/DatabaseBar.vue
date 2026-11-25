@@ -1,27 +1,27 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
-import { useDatabaseStore } from '../stores/resources/database.store';
-import { useDatabaseService } from '../services/resources/database.service';
+import { useResourceStore } from '../stores/resources/resource.store';
 
-const databaseStore = useDatabaseStore();
-const databaseService = useDatabaseService();
+const resourceStore = useResourceStore();
+const databases = computed(() => resourceStore.getByType('database'));
 
 const newDatabaseName = ref('');
 const expanded = ref(true);
 
 onMounted(() => {
-    databaseStore.fetchDatabases();
+    resourceStore.fetchResources();
 });
 
 function addDatabase() {
     if(!newDatabaseName.value.trim()) return;
-    databaseService.createDatabase(newDatabaseName.value.trim());
+    resourceStore.createResource('database', newDatabaseName.value.trim());
     newDatabaseName.value = ''
 }
 
+// Its tables are inside it and go with it
 function removeDatabase(id: string) {
-    databaseService.deleteDatabase(id);
+    resourceStore.deleteResource(id);
 }
 
 </script>
@@ -35,7 +35,7 @@ function removeDatabase(id: string) {
         >
             <span class="sidebar-section-icon database"><i class="pi pi-database" /></span>
             <span class="sidebar-section-title">Databases</span>
-            <span class="sidebar-section-count">{{ databaseStore.databases.length }}</span>
+            <span class="sidebar-section-count">{{ databases.length }}</span>
             <i class="pi pi-chevron-right sidebar-section-chevron" :class="{ expanded }" />
         </button>
 
@@ -59,13 +59,13 @@ function removeDatabase(id: string) {
                 </button>
             </div>
 
-            <div v-if="!databaseStore.databases.length" class="sidebar-empty">
+            <div v-if="!databases.length" class="sidebar-empty">
                 No databases yet
             </div>
 
             <ul class="sidebar-list">
                 <li
-                    v-for="database in databaseStore.databases"
+                    v-for="database in databases"
                     :key="database.id"
                     class="sidebar-item"
                 >

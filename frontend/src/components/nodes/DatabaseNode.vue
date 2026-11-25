@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { ref } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
-    import { useTableService } from '../../services/resources/table.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { useUIStore } from '../../stores/canvas/ui.store';
 
     interface DatabaseNodeData {
@@ -15,7 +15,7 @@
 
     const props = defineProps<NodeProps<DatabaseNodeData>>();
 
-    const tableService = useTableService();
+    const resourceStore = useResourceStore();
     const UIStore = useUIStore();
 
     const isAddingTable = ref(false);
@@ -25,9 +25,9 @@
         isAddingTable.value = true;
 
         try {
-            const tableId = await tableService.createTable('New table', props.data.resourceId);
+            const table = await resourceStore.createResource('table', 'New table', { parentId: props.data.resourceId });
             // The new table opens with its name in edit mode, so it can be named right away
-            UIStore.editingTableId = tableId;
+            UIStore.editingTableId = table?.id;
         }
         finally {
             isAddingTable.value = false;

@@ -2,20 +2,15 @@
 <script setup lang="ts">
     import type { NodeProps } from '@vue-flow/core';
     import { computed, nextTick, ref, watch } from 'vue';
-    import { useResourceService } from '../../services/resources/resource.service';
-    import { useTableService } from '../../services/resources/table.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { useUIStore } from '../../stores/canvas/ui.store';
-    import type { Table } from '../../stores/resources/table.store';
 
     const props = defineProps<NodeProps>();
-    const resourceService = useResourceService();
+    const resourceStore = useResourceStore();
 
-
-    const table = computed(() =>
-        resourceService.getResource(props.data.resourceId) as Table | undefined
-    );
-
-    const tableService = useTableService();
+    const table = computed(() => resourceStore.getResource(props.data.resourceId));
+    // A table only holds fields: its columns
+    const columns = computed(() => resourceStore.getSlotFields(table.value, 'contains'));
 
     // Deleting asks for a second click, so a table is not removed by accident
     const isConfirmingDelete = ref(false);
@@ -29,7 +24,7 @@
         }
         clearTimeout(confirmTimeout);
         isConfirmingDelete.value = false;
-        tableService.deleteTable(props.data.resourceId);
+        resourceStore.deleteResource(props.data.resourceId);
     }
     const UIStore = useUIStore();
 
@@ -63,7 +58,7 @@
 
         const name = editedName.value.trim();
         if (name && table.value && name !== table.value.name) {
-            tableService.renameTable(table.value.id, name);
+            resourceStore.updateResource(table.value.id, { name });
         }
         stopEditingName();
     }
@@ -106,7 +101,7 @@
                 v-if="table"
                 class="column-count"
             >
-                {{ table.columns.length }}
+                {{ columns.length }}
             </span>
 
             <button
@@ -121,11 +116,11 @@
         </header>
 
         <ul
-            v-if="table?.columns.length"
+            v-if="columns.length"
             class="column-list"
         >
             <li
-                v-for="column in table.columns"
+                v-for="column in columns"
                 :key="column.id"
                 class="column"
             >

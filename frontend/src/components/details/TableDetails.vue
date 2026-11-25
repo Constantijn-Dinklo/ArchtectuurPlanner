@@ -2,10 +2,9 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { computed, ref } from 'vue';
     import { Select } from 'primevue';
-    import { useTableStore } from '../../stores/resources/table.store';
-    import { useResourceService } from '../../services/resources/resource.service';
-    import { useTableService } from '../../services/resources/table.service';
-import type { AccessibleInformationField } from '../../types/informationField.type';
+    import { useResourceStore } from '../../stores/resources/resource.store';
+    import { useResourceInformationService } from '../../services/resourceInformation.service';
+    import type { AccessibleInformationField } from '../../types/informationField.type';
     import EndpointsSection from './EndpointsSection.vue';
 
     // A table is a component of its database, with its own details: its columns
@@ -13,10 +12,8 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
         tableId: string;
     }>();
 
-    const resourceService = useResourceService();
-
-    const tableStore = useTableStore();
-    const tableService = useTableService();
+    const resourceStore = useResourceStore();
+    const resourceInformationService = useResourceInformationService();
 
     // Deleting asks for a second click, so a table is not removed by accident
     const isConfirmingDelete = ref(false);
@@ -30,17 +27,20 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
         }
         clearTimeout(confirmTimeout);
         isConfirmingDelete.value = false;
-        tableService.deleteTable(tableId);
+        // Scripts that used the table stay connected to its database
+        resourceStore.deleteResource(tableId);
     }
 
     const newColumnName = ref('');
     const inputColumn = ref<AccessibleInformationField | undefined>();
 
-    const table = computed(() => tableStore.tables.find(candidate => candidate.id === props.tableId));
+    const table = computed(() => resourceStore.getResource(props.tableId));
+    // A table only holds fields: its columns
+    const columns = computed(() => resourceStore.getSlotFields(table.value, 'contains'));
 
-    // Fields that are part of an object are shown with the object, e.g. "customerId (Order)"
+    // What the database is sent. Fields that are part of an object are shown with the object, e.g. "customerId (Order)"
     const accessibleInformationFields = computed(() =>
-        (table.value ? resourceService.getAccessibleInformationFields(table.value.databaseId) : [])
+        (table.value?.parentId ? resourceInformationService.getAccessibleInformationFields(table.value.parentId) : [])
             .map(field => ({
                 ...field,
                 label: field.objectNames?.length ? `${field.fieldName} (${field.objectNames.join(', ')})` : field.fieldName
@@ -50,14 +50,15 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
     function createColumn(tableId: string, newInformationField: boolean = true){
         if(newInformationField){
             if(!newColumnName.value.trim()) { return }
-            tableStore.createColumn(tableId, {
+            resourceStore.addInformation(tableId, 'contains', 'field', {
                 fieldName: newColumnName.value.trim()
             });
             newColumnName.value = '';
         }
         else {
             if(!inputColumn.value) { return }
-            tableStore.createColumn(tableId, {
+            // A column filled from another resource also gets the relation from there to the table
+            resourceStore.addInformation(tableId, 'contains', 'field', {
                 informationFieldId: inputColumn.value.id,
                 sourceResourceId: inputColumn.value.accessibleFromId,
                 sourceResourceType: inputColumn.value.accessibleFromType
@@ -67,7 +68,7 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
     }
 
     function deleteColumn(tableId: string, column: string){
-        tableStore.deleteColumn(tableId, column);
+        resourceStore.removeInformation(tableId, 'contains', 'field', column);
     }
 </script>
 
@@ -76,7 +77,7 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
         <header class="detail-header">
             <span class="detail-header-icon table"><i class="pi pi-table" /></span>
             <div class="detail-header-text">
-                <span class="detail-type-label">Table · part of {{ resourceService.getResource(table.databaseId)?.name ?? '?' }}</span>
+                <span class="detail-type-label">Table · part of {{ resourceStore.getResource(table.parentId)?.name ?? '?' }}</span>
                 <h2>{{ table.name }}</h2>
             </div>
 
@@ -95,18 +96,18 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
         <section v-collapsible class="detail-section">
             <div class="detail-section-title">
                 <span>Columns</span>
-                <span class="detail-count">{{ table.columns.length }}</span>
+                <span class="detail-count">{{ columns.length }}</span>
             </div>
 
             <div
-                v-if="!table.columns.length"
+                v-if="!columns.length"
                 class="detail-empty"
             >
                 No columns
             </div>
 
             <div
-                v-for="column in table.columns"
+                v-for="column in columns"
                 :key="column.id"
                 class="detail-row"
             >
@@ -126,7 +127,7 @@ import type { AccessibleInformationField } from '../../types/informationField.ty
                 :options="accessibleInformationFields"
                 option-label="label"
                 :option-disabled="(field: AccessibleInformationField) =>
-                    table!.columns.some((column) => column.id === field.id)"
+                    columns.some((column) => column.id === field.id)"
                 placeholder="+ Add accessible field"
                 filter
                 filter-placeholder="Search field"

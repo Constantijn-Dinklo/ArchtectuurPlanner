@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { useApiStore, type Api } from '../stores/api.store';
 import { useConnectionStore } from '../stores/connection.store';
-import { useApplicationStore } from '../stores/resources/application.store';
-import { useApplicationService } from '../services/resources/application.service';
+import { useResourceStore } from '../stores/resources/resource.store';
 
-const applicationStore = useApplicationStore();
-const applicationService = useApplicationService();
+const resourceStore = useResourceStore();
+const applications = computed(() => resourceStore.getByType('application'));
 
 const apiStore = useApiStore();
 
@@ -45,18 +44,18 @@ function getUnusedApiCount(applicationId: string) {
 const tempUrl = ref<string | null>(null);
 
 onMounted(() => {
-    applicationService.fetchApplications();
+    resourceStore.fetchResources();
     apiStore.fetchApis();
 });
 
 function addApplication(){
     if(!newApplicationName.value.trim()) return;
-    applicationService.createAppliction(newApplicationName.value.trim());
+    resourceStore.createResource('application', newApplicationName.value.trim());
     newApplicationName.value = ''
 }
 
 function removeApplication(id: string){
-    applicationService.deleteApplication(id);
+    resourceStore.deleteResource(id);
 }
 
 function addTempApi(applicationId: string) {
@@ -92,7 +91,7 @@ function deleteApi(id: string) {
         >
             <span class="sidebar-section-icon application"><i class="pi pi-desktop" /></span>
             <span class="sidebar-section-title">Applications</span>
-            <span class="sidebar-section-count">{{ applicationStore.applications.length }}</span>
+            <span class="sidebar-section-count">{{ applications.length }}</span>
             <i class="pi pi-chevron-right sidebar-section-chevron" :class="{ expanded }" />
         </button>
 
@@ -116,12 +115,12 @@ function deleteApi(id: string) {
                 </button>
             </div>
 
-            <div v-if="!applicationStore.applications.length" class="sidebar-empty">
+            <div v-if="!applications.length" class="sidebar-empty">
                 No applications yet
             </div>
 
             <ul class="sidebar-list">
-                <li v-for="application in applicationStore.applications" :key="application.id">
+                <li v-for="application in applications" :key="application.id">
                     <div class="sidebar-item">
                         <button
                             v-if="apiStore.getApplicationApis(application.id).length"

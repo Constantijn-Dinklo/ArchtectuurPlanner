@@ -3,23 +3,36 @@
     import { computed, ref } from 'vue';
     import { Select } from 'primevue';
     import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
-    import { useExternalService } from '../../services/resources/external.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import { EXTERNAL_KINDS, getExternalKindInfo, type ExternalKind, type ResolvedExternal } from '../../types/external.types';
+    import { EXTERNAL_KINDS, getExternalKindInfo } from '../../types/external.types';
+    import type { ExternalKind, Kind } from '../../types/resource.type';
     import type { InformationField } from '../../types/informationField.type';
     import type { InformationObject } from '../../types/informationObject.type';
     import ConnectionsDetail from '../ConnectionsDetail.vue';
     import ApisSection from './ApisSection.vue';
 
     const selectedNodeProjection = useSelectedNodeProjection();
-    const externalService = useExternalService();
+    const resourceStore = useResourceStore();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
 
-    const external = computed(
-        () => selectedNodeProjection.nodeInfo.value?.node as ResolvedExternal | undefined
-    );
+    const external = computed(() => selectedNodeProjection.nodeInfo.value?.node);
+
+    // What it provides is set by hand; what it receives follows the relations to it
+    const providedFields = computed(() => resourceStore.getSlotFields(external.value, 'provides'));
+    const providedObjects = computed(() => resourceStore.getSlotObjects(external.value, 'provides'));
+    const receivedFields = computed(() => resourceStore.getSlotFields(external.value, 'receives'));
+    const receivedObjects = computed(() => resourceStore.getSlotObjects(external.value, 'receives'));
+
+    function addProvided(kind: Kind, information: object) {
+        if (external.value) resourceStore.addInformation(external.value.id, 'provides', kind, information);
+    }
+
+    function removeProvided(kind: Kind, informationId: string) {
+        if (external.value) resourceStore.removeInformation(external.value.id, 'provides', kind, informationId);
+    }
 
     const newProvidedFieldName = ref('');
     const newProvidedObjectName = ref('');
@@ -35,25 +48,25 @@
     function updateProperty(property: 'name' | 'externalOrganisation' | 'owner' | 'description', value: string) {
         if (!external.value) return;
         if (property === 'name' && !value.trim()) return;
-        externalService.updateExternal(external.value.id, { [property]: value });
+        resourceStore.updateResource(external.value.id, { [property]: value });
     }
 
     function updateKind(kind: ExternalKind) {
         if (!external.value) return;
-        externalService.updateExternal(external.value.id, { kind });
+        resourceStore.updateResource(external.value.id, { kind });
     }
 
     function addNewProvidedField() {
         const fieldName = newProvidedFieldName.value.trim();
         if (!external.value || !fieldName) return;
-        externalService.addProvidedInformationField(external.value.id, { fieldName });
+        addProvided('field', { fieldName });
         newProvidedFieldName.value = '';
     }
 
     function addNewProvidedObject() {
         const objectName = newProvidedObjectName.value.trim();
         if (!external.value || !objectName) return;
-        externalService.addProvidedInformationObject(external.value.id, { objectName });
+        addProvided('object', { objectName });
         newProvidedObjectName.value = '';
     }
 </script>
@@ -61,7 +74,7 @@
 <template>
     <div v-if="external">
         <header class="detail-header">
-            <span class="detail-header-icon external"><i :class="getExternalKindInfo(external.kind).icon" /></span>
+            <span class="detail-header-icon external"><i :class="getExternalKindInfo(external.kind ?? 'unknown').icon" /></span>
             <div class="detail-header-text">
                 <span class="detail-type-label">External</span>
                 <h2>{{ external.name }}</h2>
@@ -137,49 +150,49 @@
             <div class="detail-section-title">
                 <span>Provides</span>
                 <span class="detail-count">
-                    {{ external.providedInformationObjects.length + external.providedInformationFields.length }}
+                    {{ providedObjects.length + providedFields.length }}
                 </span>
             </div>
 
             <div
-                v-if="!external.providedInformationObjects.length && !external.providedInformationFields.length"
+                v-if="!providedObjects.length && !providedFields.length"
                 class="detail-empty"
             >
                 Nothing provided yet. Add the information that can be read from this element.
             </div>
 
-            <div class="detail-subtitle" v-if="external.providedInformationObjects.length">Information objects</div>
+            <div class="detail-subtitle" v-if="providedObjects.length">Information objects</div>
             <div
-                v-for="reference in external.providedInformationObjects"
-                :key="reference.informationObject.id"
+                v-for="informationObject in providedObjects"
+                :key="informationObject.id"
                 class="detail-row"
-                :title="reference.informationObject.informationFields.map(field => field.fieldName).join(', ') || 'No fields'"
+                :title="informationObject.informationFields.map(field => field.fieldName).join(', ') || 'No fields'"
             >
                 <span class="detail-row-icon object-icon">▱</span>
-                <span class="detail-row-name">{{ reference.informationObject.objectName }}</span>
-                <span class="detail-count">{{ reference.informationObject.informationFields.length }}</span>
+                <span class="detail-row-name">{{ informationObject.objectName }}</span>
+                <span class="detail-count">{{ informationObject.informationFields.length }}</span>
                 <button
                     type="button"
                     class="detail-delete-button"
                     title="No longer provided"
-                    @click="externalService.removeProvidedInformationObject(external.id, reference.informationObject.id)"
+                    @click="removeProvided('object', informationObject.id)"
                 >
                     ×
                 </button>
             </div>
 
-            <div class="detail-subtitle" v-if="external.providedInformationFields.length">Information fields</div>
+            <div class="detail-subtitle" v-if="providedFields.length">Information fields</div>
             <div
-                v-for="reference in external.providedInformationFields"
-                :key="reference.informationField.id"
+                v-for="field in providedFields"
+                :key="field.id"
                 class="detail-row"
             >
-                <span class="detail-row-name">{{ reference.informationField.fieldName }}</span>
+                <span class="detail-row-name">{{ field.fieldName }}</span>
                 <button
                     type="button"
                     class="detail-delete-button"
                     title="No longer provided"
-                    @click="externalService.removeProvidedInformationField(external.id, reference.informationField.id)"
+                    @click="removeProvided('field', field.id)"
                 >
                     ×
                 </button>
@@ -190,14 +203,14 @@
                 :options="allInformationObjects"
                 option-label="objectName"
                 :option-disabled="(informationObject: InformationObject) =>
-                    external!.providedInformationObjects.some(reference => reference.informationObject.id === informationObject.id)"
+                    providedObjects.some(provided => provided.id === informationObject.id)"
                 placeholder="+ Add existing object"
                 filter
                 filter-placeholder="Search object"
                 empty-message="No information objects yet"
                 size="small"
                 class="detail-prime-select"
-                @change="event => event.value && externalService.addProvidedInformationObject(external!.id, { informationObjectId: event.value.id })"
+                @change="event => event.value && addProvided('object', { informationObjectId: event.value.id })"
             />
 
             <div class="detail-add-row">
@@ -224,14 +237,14 @@
                 :options="allInformationFields"
                 option-label="fieldName"
                 :option-disabled="(field: InformationField) =>
-                    external!.providedInformationFields.some(reference => reference.informationField.id === field.id)"
+                    providedFields.some(provided => provided.id === field.id)"
                 placeholder="+ Add existing field"
                 filter
                 filter-placeholder="Search field"
                 empty-message="No information fields yet"
                 size="small"
                 class="detail-prime-select"
-                @change="event => event.value && externalService.addProvidedInformationField(external!.id, { informationFieldId: event.value.id })"
+                @change="event => event.value && addProvided('field', { informationFieldId: event.value.id })"
             />
 
             <div class="detail-add-row">
@@ -262,32 +275,32 @@
             <div class="detail-section-title">
                 <span>Receives</span>
                 <span class="detail-count">
-                    {{ external.receivedInformationObjects.length + external.receivedInformationFields.length }}
+                    {{ receivedObjects.length + receivedFields.length }}
                 </span>
             </div>
 
             <div
-                v-if="!external.receivedInformationObjects.length && !external.receivedInformationFields.length"
+                v-if="!receivedObjects.length && !receivedFields.length"
                 class="detail-empty"
             >
                 Nothing is sent to this element yet
             </div>
 
             <div
-                v-for="reference in external.receivedInformationObjects"
-                :key="reference.informationObject.id"
+                v-for="informationObject in receivedObjects"
+                :key="informationObject.id"
                 class="detail-row"
             >
                 <span class="detail-row-icon object-icon">▱</span>
-                <span class="detail-row-name">{{ reference.informationObject.objectName }}</span>
+                <span class="detail-row-name">{{ informationObject.objectName }}</span>
             </div>
 
             <div
-                v-for="reference in external.receivedInformationFields"
-                :key="reference.informationField.id"
+                v-for="field in receivedFields"
+                :key="field.id"
                 class="detail-row"
             >
-                <span class="detail-row-name">{{ reference.informationField.fieldName }}</span>
+                <span class="detail-row-name">{{ field.fieldName }}</span>
             </div>
         </section>
 

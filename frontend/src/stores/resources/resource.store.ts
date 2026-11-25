@@ -1,52 +1,20 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { useToast } from "primevue";
 import api from "../../helpers/axios";
+import { mergeById, shareRequest, updateInPlace } from "../../helpers/mergeById";
 import type { InformationField } from "../../types/informationField.type";
-import type { InformationObject } from "../../types/informationObject.type";
+import type { InformationObject, ResolvedInformationObject } from "../../types/informationObject.type";
+import type { Kind, Resource, ResourceType, Slot, SlotInformation } from "../../types/resource.type";
 import { useInformationFieldStore } from "../information/informationField.store";
 import { useInformationObjectStore } from "../information/informationObject.store";
-import { useInformationRelationStore } from "../information/informationRelation.store";
 import { useViewStore } from "../canvas/view.store";
+import { refreshAfterChange, refreshAfterDelete } from "../../services/refresh";
 
-// Every resource as the backend stores it: one model for servers, applications, scripts, databases, tables, ...
-// The stores per type (applications, databases, components, ...) show these resources in the shape the rest of the
-// app still uses
-
-export type StoredResourceType = 'server' | 'application' | 'database' | 'fileLocation' | 'external' | 'script' | 'file' | 'table';
-
-// Where a resource holds information. Only the slots of its type are there
-export type Slot = 'input' | 'output' | 'contains' | 'provides' | 'receives';
-
-export interface SlotInformation {
-    fieldIds: string[];
-    objectIds: string[];
-}
-
-export interface StoredResource {
-    id: string;
-    type: StoredResourceType;
-    name: string;
-    description: string;
-    // The resource it is inside of; null when it is on its own
-    parentId: string | null;
-    information: Partial<Record<Slot, SlotInformation>>;
-
-    // The fields only some types have
-    version?: string;
-    developer?: string;
-    hosting?: 'unknown' | 'saas' | 'onPremise';
-    websiteUrl?: string;
-    engine?: string;
-    ip?: string;
-    externalOrganisation?: string;
-    owner?: string;
-    kind?: 'unknown' | 'system' | 'database' | 'file' | 'organisation';
-    fileType?: 'excel' | 'csv' | 'word' | 'pdf' | 'other';
-}
+// Every resource: servers, applications, scripts, databases, tables, ... What a type can do is in RESOURCE_TYPES
 
 interface ResourceWithInformation {
-    resource: StoredResource;
+    resource: Resource;
     informationFields: InformationField[];
     informationObjects: InformationObject[];
 }
@@ -58,41 +26,102 @@ interface DeleteResponse {
     viewNodeIds: string[];
 }
 
-export type Kind = 'field' | 'object';
+const NO_INFORMATION: SlotInformation = Object.freeze({ fieldIds: [], objectIds: [] }) as SlotInformation;
 
 export const useResourceStore = defineStore('resource', () => {
-    const resources = ref<StoredResource[]>([]);
+    const resources = ref<Resource[]>([]);
 
     const toast = useToast();
+    const informationFieldStore = useInformationFieldStore();
+    const informationObjectStore = useInformationObjectStore();
 
-    function getResource(id: string) {
-        return resources.value.find(resource => resource.id === id);
+    // <-- Looking up -->
+    // Built once per change of the list, so a lookup never walks all resources
+
+    const byId = computed(() => new Map(resources.value.map(resource => [resource.id, resource])));
+
+    const byParent = computed(() => {
+        const map = new Map<string, Resource[]>();
+        for (const resource of resources.value) {
+            if (!resource.parentId) continue;
+            const children = map.get(resource.parentId);
+            if (children) children.push(resource);
+            else map.set(resource.parentId, [resource]);
+        }
+        return map;
+    });
+
+    const byType = computed(() => {
+        const map = new Map<ResourceType, Resource[]>();
+        for (const resource of resources.value) {
+            const ofType = map.get(resource.type);
+            if (ofType) ofType.push(resource);
+            else map.set(resource.type, [resource]);
+        }
+        return map;
+    });
+
+    function getResource(id: string | null | undefined) {
+        return id ? byId.value.get(id) : undefined;
     }
 
-    function getChildren(parentId: string) {
-        return resources.value.filter(resource => resource.parentId === parentId);
+    function getParent(id: string | null | undefined) {
+        return getResource(getResource(id)?.parentId);
     }
 
-    function getSlot(resource: StoredResource | undefined, slot: Slot): SlotInformation {
-        return resource?.information?.[slot] ?? { fieldIds: [], objectIds: [] };
+    function getChildren(parentId: string, type?: ResourceType): Resource[] {
+        const children = byParent.value.get(parentId) ?? [];
+        return type ? children.filter(child => child.type === type) : children;
     }
+
+    function getByType(...types: ResourceType[]): Resource[] {
+        if (types.length === 1) return byType.value.get(types[0]!) ?? [];
+        return types.flatMap(type => byType.value.get(type) ?? []);
+    }
+
+    function getSlot(resource: Resource | string | undefined, slot: Slot): SlotInformation {
+        const found = typeof resource === 'string' ? getResource(resource) : resource;
+        return found?.information?.[slot] ?? NO_INFORMATION;
+    }
+
+    function getSlotFields(resource: Resource | string | undefined, slot: Slot): InformationField[] {
+        return getSlot(resource, slot).fieldIds
+            .map(id => informationFieldStore.getInformationField(id))
+            .filter(field => field !== undefined);
+    }
+
+    function getSlotObjects(resource: Resource | string | undefined, slot: Slot): ResolvedInformationObject[] {
+        return getSlot(resource, slot).objectIds
+            .map(id => informationObjectStore.getResolvedInformationObject(id))
+            .filter(informationObject => informationObject !== undefined);
+    }
+
+    // The name, with the parent for a resource inside an application, e.g. "Nightly import (on Webshop)"
+    function getLabel(id: string) {
+        const resource = getResource(id);
+        if (!resource) return 'Unknown';
+        const parent = getResource(resource.parentId);
+        return resource.type === 'script' && parent ? `${resource.name} (on ${parent.name})` : resource.name;
+    }
+
+    // <-- Taking over what the backend sent -->
 
     // Fields first, so a resource never references a field that is not in the store yet
     function setInformation(informationFields: InformationField[], informationObjects: InformationObject[]) {
-        useInformationFieldStore().setInformationFields(informationFields);
-        useInformationObjectStore().setInformationObjects(informationObjects);
+        informationFieldStore.setInformationFields(informationFields);
+        informationObjectStore.setInformationObjects(informationObjects);
     }
 
-    function setResource(resource: StoredResource) {
+    function setResource(resource: Resource) {
         const existing = getResource(resource.id);
-        if (existing) Object.assign(existing, resource);
-        else resources.value.push(resource);
+        if (existing) updateInPlace(existing, resource);
+        else resources.value = [...resources.value, resource];
+        return getResource(resource.id)!;
     }
 
     function apply(data: ResourceWithInformation) {
         setInformation(data.informationFields, data.informationObjects);
-        setResource(data.resource);
-        return data.resource;
+        return setResource(data.resource);
     }
 
     function showError(error: any, fallback: string) {
@@ -104,42 +133,33 @@ export const useResourceStore = defineStore('resource', () => {
     }
 
     // Many parts of the app ask for the resources at the same time: they share one request
-    let fetching: Promise<void> | undefined;
+    const fetchResources = shareRequest(async () => {
+        const res = await api.get<{ resources: Resource[], informationFields: InformationField[], informationObjects: InformationObject[] }>('/resources');
+        setInformation(res.data.informationFields, res.data.informationObjects);
+        resources.value = mergeById(resources.value, res.data.resources);
 
-    function fetchResources() {
-        fetching ??= (async () => {
-            try {
-                const res = await api.get<{ resources: StoredResource[], informationFields: InformationField[], informationObjects: InformationObject[] }>('/resources');
-                setInformation(res.data.informationFields, res.data.informationObjects);
-                resources.value = res.data.resources;
+        // Resources that were removed with another one no longer have a node on the canvas
+        const viewStore = useViewStore();
+        viewStore.viewNodes
+            .filter(viewNode => !byId.value.has(viewNode.entityId))
+            .forEach(viewNode => viewStore.removeViewNode(viewNode.id));
+    });
 
-                // Resources that were removed with another one no longer have a node on the canvas
-                const viewStore = useViewStore();
-                const resourceIds = new Set(resources.value.map(resource => resource.id));
-                viewStore.viewNodes
-                    .filter(viewNode => !resourceIds.has(viewNode.entityId))
-                    .forEach(viewNode => viewStore.removeViewNode(viewNode.id));
-            }
-            finally {
-                fetching = undefined;
-            }
-        })();
-        return fetching;
-    }
+    // <-- Changing -->
 
     // Returns the new resource, or undefined when it could not be made
-    async function createResource(type: StoredResourceType, name: string, extra: { parentId?: string, fileType?: StoredResource['fileType'] } = {}) {
+    async function createResource(type: ResourceType, name: string, extra: { parentId?: string, fileType?: Resource['fileType'] } = {}) {
         const viewStore = useViewStore();
         try {
-            const res = await api.post<{ resource: StoredResource, viewNode: any }>('/resources', {
+            const res = await api.post<{ resource: Resource, viewNode: any }>('/resources', {
                 type,
                 name,
                 ...extra,
                 viewId: viewStore.currentViewId
             });
-            setResource(res.data.resource);
+            const resource = setResource(res.data.resource);
             viewStore.addViewNode(res.data.viewNode);
-            return res.data.resource;
+            return resource;
         }
         catch (error: any) {
             showError(error, 'Could not add it');
@@ -147,13 +167,16 @@ export const useResourceStore = defineStore('resource', () => {
         }
     }
 
-    async function updateResource(id: string, patch: Partial<StoredResource>) {
+    // Its own fields: the name, the description and what only its type has
+    async function updateResource(id: string, patch: Partial<Omit<Resource, 'id' | 'type' | 'parentId' | 'information'>>) {
         try {
             const res = await api.patch<ResourceWithInformation>(`/resources/${id}`, patch);
             return apply(res.data);
         }
         catch (error: any) {
             showError(error, 'Could not change it');
+            // A field edited in place goes back to what is stored
+            await fetchResources();
             return undefined;
         }
     }
@@ -161,15 +184,17 @@ export const useResourceStore = defineStore('resource', () => {
     // Moves the resource into another one, or out of it (null)
     async function setParent(id: string, parentId: string | null) {
         try {
-            const res = await api.patch<StoredResource>(`/resources/${id}/parent`, { parentId });
+            const res = await api.patch<Resource>(`/resources/${id}/parent`, { parentId });
             setResource(res.data);
+            await refreshAfterChange();
         }
         catch (error: any) {
             showError(error, 'Could not move it');
         }
     }
 
-    // What is inside the resource goes with it; undefined when it could not be removed, e.g. because it is still connected
+    // What is inside the resource goes with it, and so do its connections, relations, endpoints and apis. Undefined
+    // when it could not be removed, e.g. because it is still connected
     async function deleteResource(id: string) {
         try {
             const res = await api.delete<DeleteResponse>(`/resources/${id}`);
@@ -177,6 +202,7 @@ export const useResourceStore = defineStore('resource', () => {
             resources.value = resources.value.filter(resource => !removedIds.has(resource.id));
             const viewStore = useViewStore();
             res.data.viewNodeIds.forEach(viewNodeId => viewStore.removeViewNode(viewNodeId));
+            await refreshAfterDelete();
             return res.data;
         }
         catch (error: any) {
@@ -189,14 +215,15 @@ export const useResourceStore = defineStore('resource', () => {
         return `/resources/${id}/information/${slot}/${kind === 'field' ? 'fields' : 'objects'}`;
     }
 
-    // A new field or object, or an existing one. One that comes from another resource also gets the relation from there
+    // A new field or object, or an existing one. One that comes from another resource also gets the relation from
+    // there, and a connection when there was none
     async function addInformation(id: string, slot: Slot, kind: Kind, information: object) {
         try {
             const res = await api.post<ResourceWithInformation>(getInformationPath(id, slot, kind), kind === 'field'
                 ? { informationField: information }
                 : { informationObject: information });
             apply(res.data);
-            if ('sourceResourceId' in information) await useInformationRelationStore().fetchInformationRelations();
+            await refreshAfterChange();
         }
         catch (error: any) {
             showError(error, 'Could not add the information');
@@ -208,7 +235,7 @@ export const useResourceStore = defineStore('resource', () => {
         try {
             const res = await api.delete<ResourceWithInformation>(`${getInformationPath(id, slot, kind)}/${informationId}`);
             apply(res.data);
-            await useInformationRelationStore().fetchInformationRelations();
+            await refreshAfterChange();
         }
         catch (error: any) {
             showError(error, 'Could not remove the information');
@@ -218,8 +245,13 @@ export const useResourceStore = defineStore('resource', () => {
     return {
         resources,
         getResource,
+        getParent,
         getChildren,
+        getByType,
         getSlot,
+        getSlotFields,
+        getSlotObjects,
+        getLabel,
         setResource,
         fetchResources,
         createResource,

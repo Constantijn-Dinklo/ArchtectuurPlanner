@@ -9,9 +9,14 @@ import {
     setResourceParent,
     updateResource
 } from "../services/resource.service";
+import { keepExternalSourceRelationsInSync } from "../services/externalSourceRelation.service";
 
-// Every type of resource goes through these routes; what a type can do is checked in the resource service
+// Every type of resource goes through these routes; what a type can do is checked in the resource service.
+// The relations from external elements are synced after the changes that can change them: moving a resource (what is
+// reached through a parent), deleting one (its connections go with it) and changing what it holds. A new resource and
+// its own fields (a name, a version) cannot, so they skip the sync and answer at once
 const router: Router = express.Router();
+const syncsExternalSources = keepExternalSourceRelationsInSync;
 
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     try {
@@ -42,7 +47,7 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Moves the resource into another one: { parentId }, or out of it: { parentId: null }
-router.patch('/:id/parent', async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/:id/parent', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await setResourceParent(getUser(req), req.params.id as string, req.body.parentId ?? null));
     }
@@ -51,7 +56,7 @@ router.patch('/:id/parent', async (req: AuthenticatedRequest, res: Response) => 
     }
 });
 
-router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
         const result = await deleteResource(getUser(req), req.params.id as string);
         res.status(result.status).json(result);
@@ -63,7 +68,7 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
 
 // <-- The information in a slot of the resource: { informationField } or { informationObject } -->
 
-router.post('/:id/information/:slot/fields', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/information/:slot/fields', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.slot, 'field', req.body.informationField ?? {}));
     }
@@ -72,7 +77,7 @@ router.post('/:id/information/:slot/fields', async (req: AuthenticatedRequest, r
     }
 });
 
-router.delete('/:id/information/:slot/fields/:informationId', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:slot/fields/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await removeInformation(getUser(req), req.params.id as string, req.params.slot, 'field', req.params.informationId as string));
     }
@@ -81,7 +86,7 @@ router.delete('/:id/information/:slot/fields/:informationId', async (req: Authen
     }
 });
 
-router.post('/:id/information/:slot/objects', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/information/:slot/objects', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.slot, 'object', req.body.informationObject ?? {}));
     }
@@ -90,7 +95,7 @@ router.post('/:id/information/:slot/objects', async (req: AuthenticatedRequest, 
     }
 });
 
-router.delete('/:id/information/:slot/objects/:informationId', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:slot/objects/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await removeInformation(getUser(req), req.params.id as string, req.params.slot, 'object', req.params.informationId as string));
     }

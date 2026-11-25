@@ -13,30 +13,26 @@
     import ComponentDetails from './ComponentDetails.vue';
     import ComponentsSection from './ComponentsSection.vue';
     import { computed } from 'vue';
-    import { useUIStore } from '../../stores/canvas/ui.store';
-    import { useViewStore } from '../../stores/canvas/view.store';
-    import { useComponentStore } from '../../stores/resources/component.store';
+    import { RESOURCE_TYPES, getResourceIcon, getTypeLabel } from '../../types/resource.type';
 
     const selectedNodeProjection = useSelectedNodeProjection();
     const selectedEdgeProjection = useSelectedEdgeProjection();
 
-    const UIStore = useUIStore();
-    const viewStore = useViewStore();
-    const componentStore = useComponentStore();
+    const selectedResource = computed(() =>
+        selectedNodeProjection.isNodeSelected() ? selectedNodeProjection.nodeInfo.value?.node : undefined
+    );
 
-    // A selected node can also be a component (a script, a file or a table) instead of a resource
-    const selectedComponent = computed(() => {
-        if (UIStore.selectedEntityType !== 'node') return undefined;
-        const viewNode = viewStore.viewNodes.find(node => node.id === UIStore.selectedEntityId);
-        return viewNode?.entityType === 'component' ? componentStore.getComponent(viewNode.entityId) : undefined;
-    });
+    // A resource that has to be inside another one (a script, a file, a table) has the details of a component
+    const selectedComponent = computed(() =>
+        selectedResource.value && !RESOURCE_TYPES[selectedResource.value.type].standalone ? selectedResource.value : undefined
+    );
 </script>
 
 <template>
     <div class="detail-panel">
         <!-- A table has its own details: its columns -->
         <TableDetails
-            v-if="selectedComponent?.kind === 'table'"
+            v-if="selectedComponent?.type === 'table'"
             :key="selectedComponent.id"
             :table-id="selectedComponent.id"
         />
@@ -47,7 +43,7 @@
             :component-id="selectedComponent.id"
         />
 
-        <template v-else-if="selectedNodeProjection.isNodeSelected() && selectedNodeProjection.nodeInfo.value">
+        <template v-else-if="selectedResource && selectedNodeProjection.nodeInfo.value">
             <ApplicationDetails v-if="selectedNodeProjection.nodeInfo.value.node.type === 'application'" />
 
             <DatabaseDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'database'" />
@@ -58,9 +54,9 @@
 
             <template v-else>
                 <header class="detail-header">
-                    <span class="detail-header-icon"><i class="pi pi-box" /></span>
+                    <span class="detail-header-icon"><i :class="getResourceIcon(selectedResource)" /></span>
                     <div class="detail-header-text">
-                        <span class="detail-type-label">{{ selectedNodeProjection.nodeInfo.value.node.type }}</span>
+                        <span class="detail-type-label">{{ getTypeLabel(selectedResource.type) }}</span>
                         <h2>{{ selectedNodeProjection.nodeInfo.value.node.name }}</h2>
                     </div>
                 </header>
@@ -68,7 +64,6 @@
                 <ComponentsSection
                     v-if="selectedNodeProjection.nodeInfo.value.node.type === 'fileLocation'"
                     :resource-id="selectedNodeProjection.nodeInfo.value.node.id"
-                    resource-type="fileLocation"
                 />
                 <ConnectionsDetail :connections="selectedNodeProjection.nodeInfo.value.connections" />
             </template>
@@ -95,8 +90,7 @@
         </template>
 
         <div
-            v-if="!selectedComponent
-                && !(selectedNodeProjection.isNodeSelected() && selectedNodeProjection.nodeInfo.value)
+            v-if="!selectedResource
                 && !(selectedEdgeProjection.isEdgeSelected() && selectedEdgeProjection.connectionsInfo.value)"
             class="detail-placeholder"
         >

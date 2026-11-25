@@ -3,18 +3,23 @@ import { useInformationFieldStore } from "../stores/information/informationField
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationRelationStore, type ResourceRelation } from "../stores/information/informationRelation.store";
 import { useEndpointStore, getEndpointTypeInfo } from "../stores/endpoint.store";
-import { useApplicationStore } from "../stores/resources/application.store";
-import { useTableStore } from "../stores/resources/table.store";
-import { useExternalStore } from "../stores/resources/external.store";
-import { useComponentStore } from "../stores/resources/component.store";
+import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { useResourceService } from "./resources/resource.service";
+import { useResourceInformationService } from "./resourceInformation.service";
 import { useEndpointInformationService } from "./endpointInformation.service";
 import { useInformationEndpointService } from "./informationEndpoint.service";
-import { getComponentIcon, getInformationSlotIds, type InformationSlot } from "../types/component.types";
 import type { InformationSource } from "../types/informationField.type";
-import { RESOURCE_ICONS } from "../types/resource.type";
+import { getDisplay, getResourceIcon, RESOURCE_TYPES, type Slot, type SlotInformation } from "../types/resource.type";
+
+// The role a holder has for each slot of a resource. A resource that only holds fields (a table) holds them as columns
+const SLOT_ROLES: Record<Slot, HolderRole> = {
+    input: 'input',
+    output: 'output',
+    contains: 'contains',
+    provides: 'provided',
+    receives: 'received'
+};
 
 // Information is always identified by its id; the name is only used to show it
 export type InformationKind = 'field' | 'object';
@@ -141,14 +146,11 @@ export function useInformationChainService() {
     const informationObjectStore = useInformationObjectStore();
     const informationRelationStore = useInformationRelationStore();
     const endpointStore = useEndpointStore();
-    const applicationStore = useApplicationStore();
-    const tableStore = useTableStore();
-    const externalStore = useExternalStore();
+    const resourceStore = useResourceStore();
     const partService = usePartService();
-    const componentStore = useComponentStore();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
-    const resourceService = useResourceService();
+    const resourceInformationService = useResourceInformationService();
     const endpointInformationService = useEndpointInformationService();
     const informationEndpointService = useInformationEndpointService();
 
@@ -195,7 +197,7 @@ export function useInformationChainService() {
             steps.set(stepKey(edge.target), edge.target);
         });
 
-        const sourceStep = source && resourceService.getResource(source.resourceId) ? getSourceStep(source) : undefined;
+        const sourceStep = source && resourceStore.getResource(source.resourceId) ? getSourceStep(source) : undefined;
         const flowEdges = sourceStep ? toSourceFlow([...edges, ...throughEdges], sourceStep) : [...edges, ...throughEdges];
         const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.source), stepKey(edge.target)]));
         const ownInputKey = sourceStep?.side === 'output' ? stepKey({ resourceId: sourceStep.resourceId, side: 'input' }) : undefined;
@@ -325,12 +327,12 @@ export function useInformationChainService() {
         ];
     }
 
-    // The step of a part: a script or file is a step inside its resource. A table is still a step of its own, like a
-    // resource
+    // The step of a part: a resource drawn as a row (a script, a file) is a step inside its parent. A table is still a
+    // step of its own, like a resource
     function getPartStep(partId: string): ChainStep {
-        const component = componentStore.getComponent(partId);
-        if (!component || component.kind === 'table') return { resourceId: partId };
-        return { resourceId: component.resourceId, componentId: partId };
+        const resource = resourceStore.getResource(partId);
+        if (!resource?.parentId || getDisplay(resource) !== 'row') return { resourceId: partId };
+        return { resourceId: resource.parentId, componentId: partId };
     }
 
     // The part a holder is: a script (or file) itself, otherwise the resource
@@ -363,17 +365,12 @@ export function useInformationChainService() {
         };
     }
 
-    interface OutputRefs {
-        outputInformationFieldRefs: { informationFieldId: string }[];
-        outputInformationObjectRefs: { informationObjectId: string }[];
-    }
-
     // Information that is used in an endpoint gets an extra step from the resource to that endpoint.
     // In an application the step starts at the output when the application outputs the information, otherwise at the input
-    function getEndpointSourceStep(resourceId: string, isOutput: (resource: OutputRefs) => boolean): ChainStep {
-        const resource = resourceService.getResource(resourceId);
+    function getEndpointSourceStep(resourceId: string, isOutput: (output: SlotInformation) => boolean): ChainStep {
+        const resource = resourceStore.getResource(resourceId);
         if (resource?.type !== 'application') return { resourceId };
-        return { resourceId, side: isOutput(resource) ? 'output' : 'input' };
+        return { resourceId, side: isOutput(resourceStore.getSlot(resource, 'output')) ? 'output' : 'input' };
     }
 
     function getFieldEndpointEdges(informationFieldId: string, containingObjectIds: string[]): ChainEdge[] {
@@ -382,9 +379,9 @@ export function useInformationChainService() {
             const usedInObjectIds = endpoint.informationObjectIds.filter(objectId => containingObjectIds.includes(objectId));
             if (!usedDirectly && !usedInObjectIds.length) return [];
 
-            const source = getEndpointSourceStep(endpoint.resourceId, resource =>
-                resource.outputInformationFieldRefs.some(ref => ref.informationFieldId === informationFieldId) ||
-                resource.outputInformationObjectRefs.some(ref => containingObjectIds.includes(ref.informationObjectId))
+            const source = getEndpointSourceStep(endpoint.resourceId, output =>
+                output.fieldIds.includes(informationFieldId) ||
+                output.objectIds.some(objectId => containingObjectIds.includes(objectId))
             );
             return [{
                 source,
@@ -398,9 +395,7 @@ export function useInformationChainService() {
         return endpointStore.endpoints
             .filter(endpoint => endpoint.informationObjectIds.includes(informationObjectId))
             .map(endpoint => ({
-                source: getEndpointSourceStep(endpoint.resourceId, resource =>
-                    resource.outputInformationObjectRefs.some(ref => ref.informationObjectId === informationObjectId)
-                ),
+                source: getEndpointSourceStep(endpoint.resourceId, output => output.objectIds.includes(informationObjectId)),
                 target: { resourceId: endpoint.resourceId, endpointId: endpoint.id },
                 carriedByObjectIds: []
             }));
@@ -408,16 +403,10 @@ export function useInformationChainService() {
 
     // The objects (out of the given ones) that are present on this side of the resource
     function getStepObjectIds(step: ChainStep, objectIds: string[]): string[] {
-        const resource = resourceService.getResource(step.resourceId);
+        const resource = resourceStore.getResource(step.resourceId);
         if (resource?.type !== 'application' || !step.side || step.endpointId || step.componentId) return [];
 
-        const objectRefs = step.side === 'input'
-            ? resource.inputInformationObjectRefs
-            : resource.outputInformationObjectRefs;
-
-        return objectRefs
-            .map(objectRef => objectRef.informationObjectId)
-            .filter(objectId => objectIds.includes(objectId));
+        return resourceStore.getSlot(resource, step.side).objectIds.filter(objectId => objectIds.includes(objectId));
     }
 
     function getObjectNames(objectIds: string[]) {
@@ -569,51 +558,23 @@ export function useInformationChainService() {
             objectIds: string[]
         ) => holders.push(...toHolder(place, kind, id, containingObjectIds, fieldIds, objectIds));
 
-        for (const application of applicationStore.applications) {
-            add(
-                { resourceId: application.id, role: 'input' },
-                application.inputInformationFieldRefs.map(ref => ref.informationFieldId),
-                application.inputInformationObjectRefs.map(ref => ref.informationObjectId)
-            );
-            add(
-                { resourceId: application.id, role: 'output' },
-                application.outputInformationFieldRefs.map(ref => ref.informationFieldId),
-                application.outputInformationObjectRefs.map(ref => ref.informationObjectId)
-            );
-        }
-
-        // A table only has fields: it holds an object when it has a column for each of the fields of the object
+        // Every slot of every resource. A resource drawn as a row (a script, a file) is a place inside its parent
         const objectFieldIds = kind === 'object' ? informationObjectStore.getInformationObject(id)?.informationFieldIds ?? [] : [];
-        for (const table of tableStore.tables) {
-            const columnIds = table.columns.map(column => column.id);
-            const holdsObject = objectFieldIds.length > 0 && objectFieldIds.every(fieldId => columnIds.includes(fieldId));
-            add({ resourceId: table.id, role: 'column' }, columnIds, holdsObject ? [id] : []);
-        }
-
-        for (const external of externalStore.externals) {
-            add(
-                { resourceId: external.id, role: 'provided' },
-                external.providedInformationFieldRefs.map(ref => ref.informationFieldId),
-                external.providedInformationObjectRefs.map(ref => ref.informationObjectId)
-            );
-            add(
-                { resourceId: external.id, role: 'received' },
-                external.receivedInformationFieldRefs.map(ref => ref.informationFieldId),
-                external.receivedInformationObjectRefs.map(ref => ref.informationObjectId)
-            );
-        }
-
-        for (const component of componentStore.components) {
-            // A table holds its columns like a resource does, above
-            if (component.kind === 'table') continue;
-            const slots: InformationSlot[] = component.kind === 'script' ? ['input', 'output'] : ['contains'];
-            for (const slot of slots) {
-                const ids = getInformationSlotIds(component, slot);
-                add(
-                    { resourceId: component.resourceId, componentId: component.id, role: slot },
-                    ids.informationFieldIds,
-                    ids.informationObjectIds
-                );
+        for (const resource of resourceStore.resources) {
+            const rule = RESOURCE_TYPES[resource.type];
+            const place = resource.parentId && getDisplay(resource) === 'row'
+                ? { resourceId: resource.parentId, componentId: resource.id }
+                : { resourceId: resource.id };
+            for (const slot of rule.slots) {
+                const { fieldIds, objectIds } = resourceStore.getSlot(resource, slot);
+                if (rule.onlyFields) {
+                    // A table only has fields: it holds an object when it has a column for each of the fields of the object
+                    const holdsObject = objectFieldIds.length > 0 && objectFieldIds.every(fieldId => fieldIds.includes(fieldId));
+                    add({ ...place, role: 'column' }, fieldIds, holdsObject ? [id] : []);
+                }
+                else {
+                    add({ ...place, role: SLOT_ROLES[slot] }, fieldIds, objectIds);
+                }
             }
         }
 
@@ -657,7 +618,7 @@ export function useInformationChainService() {
             if (receiver.role !== 'input' && receiver.role !== 'column' && receiver.role !== 'contains') continue;
 
             const partId = getHolderPartId(receiver);
-            const upstreamIds = new Set(partService.getHolderIds(partId).flatMap(id => resourceService.getUpstreamResourceIds(id)));
+            const upstreamIds = new Set(partService.getHolderIds(partId).flatMap(id => resourceInformationService.getUpstreamResourceIds(id)));
             for (const provider of providers) {
                 if (!upstreamIds.has(provider.resourceId)) continue;
                 // A relation from the external element already shows how the information gets there
@@ -699,7 +660,7 @@ export function useInformationChainService() {
         const noun = kind === 'field' ? 'field' : 'object';
 
         // The source: set, still in the architecture, and holding the information
-        const source = sourceId ? resourceService.getResource(sourceId) : undefined;
+        const source = sourceId ? resourceStore.getResource(sourceId) : undefined;
         if (!source) {
             breaks.push({ kind: 'noSource', severity: 'warning', message: `No source is set for this ${noun}` });
         }
@@ -797,10 +758,10 @@ export function useInformationChainService() {
     // ---- Showing steps ----
 
     function getStepLabel(step: ChainStep) {
-        const name = resourceService.getResource(step.resourceId)?.name ?? 'Unknown resource';
+        const name = resourceStore.getResource(step.resourceId)?.name ?? 'Unknown resource';
         if (step.componentId) {
-            const component = componentStore.getComponent(step.componentId);
-            if (component?.kind === 'file') return `${component.name} (file in ${name})`;
+            const component = resourceStore.getResource(step.componentId);
+            if (component?.type === 'file') return `${component.name} (file in ${name})`;
             return `${component?.name ?? 'Unknown script'} (script on ${name})`;
         }
         if (step.endpointId) {
@@ -812,12 +773,12 @@ export function useInformationChainService() {
 
     // What kind of step it is: a script or file, an endpoint, or otherwise the type of the resource
     function getStepIcon(step: ChainStep) {
-        const component = step.componentId ? componentStore.getComponent(step.componentId) : undefined;
-        if (component) return getComponentIcon(component);
+        const component = resourceStore.getResource(step.componentId);
+        if (component) return getResourceIcon(component);
         const endpoint = endpointStore.endpoints.find(endpoint => endpoint.id === step.endpointId);
         if (endpoint) return getEndpointTypeInfo(endpoint.type).icon;
-        const resource = resourceService.getResource(step.resourceId);
-        return resource ? RESOURCE_ICONS[resource.type] : 'pi pi-box';
+        const resource = resourceStore.getResource(step.resourceId);
+        return resource ? getResourceIcon(resource) : 'pi pi-box';
     }
 
     return { getChain, getStepLabel, getStepIcon };

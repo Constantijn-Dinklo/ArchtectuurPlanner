@@ -1,7 +1,9 @@
 import api from "../helpers/axios";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useResourceStore, type StoredResource } from "../stores/resources/resource.store";
+import { useResourceStore } from "../stores/resources/resource.store";
+import { refreshAfterChange } from "./refresh";
+import type { Resource } from "../types/resource.type";
 import type { InformationField } from "../types/informationField.type";
 import type { InformationObject } from "../types/informationObject.type";
 
@@ -16,7 +18,7 @@ type AddInformationObjectFieldRequest =
 interface AddInformationObjectFieldResponse {
     informationObject: InformationObject;
     informationFields: InformationField[];
-    resource?: StoredResource;
+    resource?: Resource;
 }
 
 // The application whose standalone field list the field is moved out of or into
@@ -27,7 +29,7 @@ export interface FieldApplicationOrigin {
 
 interface DeleteInformationObjectFieldResponse {
     informationObject: InformationObject;
-    resource?: StoredResource;
+    resource?: Resource;
 }
 
 export function useInformationObjectService() {
@@ -53,6 +55,8 @@ export function useInformationObjectService() {
         // Fields first, so the object never references a field that is not in the store yet
         informationFieldStore.setInformationFields(res.data.informationFields);
         informationObjectStore.setInformationObjects([res.data.informationObject]);
+        // What an object holds decides what goes along the relations of the places that hold it
+        await refreshAfterChange();
     }
 
     async function deleteInformationFieldFromInformationObject(
@@ -70,6 +74,7 @@ export function useInformationObjectService() {
         if (res.data.resource) {
             resourceStore.setResource(res.data.resource);
         }
+        await refreshAfterChange();
     }
 
     // fromApplication: the field is removed from the standalone list of this application

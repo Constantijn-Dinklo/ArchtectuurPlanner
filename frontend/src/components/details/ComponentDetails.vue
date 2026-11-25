@@ -1,14 +1,13 @@
 <script setup lang="ts">
     import { computed, ref } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
-    import { useComponentStore } from '../../stores/resources/component.store';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import { useResourceService } from '../../services/resources/resource.service';
     import { byLabel } from '../../services/connectionEndOptions.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationRelationStore } from '../../stores/information/informationRelation.store';
-    import { FILE_TYPES, getComponentIcon, getInformationSlotIds, type FileType, type InformationSlot } from '../../types/component.types';
+    import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type Slot } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRelationsSection from './InformationRelationsSection.vue';
     import InformationEditor from './InformationEditor.vue';
@@ -18,15 +17,14 @@
         componentId: string;
     }>();
 
-    const componentStore = useComponentStore();
+    const resourceStore = useResourceStore();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
-    const resourceService = useResourceService();
     const partService = usePartService();
     const informationRelationStore = useInformationRelationStore();
 
-    const component = computed(() => componentStore.getComponent(props.componentId));
-    const host = computed(() => component.value ? resourceService.getResource(component.value.resourceId) : undefined);
+    const component = computed(() => resourceStore.getResource(props.componentId));
+    const host = computed(() => resourceStore.getParent(props.componentId));
 
     // <-- What a script produces and a file contains: only what actually gets there, or new information -->
 
@@ -48,14 +46,14 @@
     }
 
     // A script can only write what it takes in (or new information it makes itself)
-    const producible = computed(() => component.value
-        ? toOptions(component.value.inputInformationFieldIds, component.value.inputInformationObjectIds)
-        : { fields: [], objects: [] }
-    );
+    const producible = computed(() => {
+        const input = resourceStore.getSlot(component.value, 'input');
+        return toOptions(input.fieldIds, input.objectIds);
+    });
 
 
     interface InformationSection {
-        slot: InformationSlot;
+        slot: Slot;
         title: string;
         empty: string;
         fieldOptions: InformationOption[];
@@ -66,10 +64,9 @@
         allowNew: boolean;
     }
 
-    // A script has inputs and outputs like an application, a file contains information
-    const informationSections = computed<InformationSection[]>(() => component.value?.kind === 'script'
-        ? [
-            {
+    // A section per slot of its type: a script has inputs and outputs like an application, a file contains information
+    const slotSections = computed<Partial<Record<Slot, InformationSection>>>(() => ({
+            input: {
                 slot: 'input',
                 title: 'Inputs',
                 // Like an application: what it reads is chosen under Reads from, here only new information is made
@@ -80,7 +77,7 @@
                 objectOptionsEmpty: 'Choose what the script reads under Reads from',
                 allowNew: true
             },
-            {
+            output: {
                 slot: 'output',
                 title: 'Outputs',
                 empty: 'Nothing produced yet. Add what the script delivers, then choose where it goes under Writes to.',
@@ -89,10 +86,8 @@
                 fieldOptionsEmpty: 'The script takes in no fields yet',
                 objectOptionsEmpty: 'The script takes in no objects yet',
                 allowNew: true
-            }
-        ]
-        : [
-            {
+            },
+            contains: {
                 slot: 'contains',
                 title: 'Contains',
                 // Like a table: what is written to it is added here, here only new information is made
@@ -103,25 +98,25 @@
                 objectOptionsEmpty: 'Write to it from an application or script',
                 allowNew: true
             }
-        ]);
+        }));
 
-    function getSlotIds(slot: InformationSlot) {
-        return component.value
-            ? getInformationSlotIds(component.value, slot)
-            : { informationFieldIds: [], informationObjectIds: [] };
-    }
+    const informationSections = computed(() => component.value
+        ? RESOURCE_TYPES[component.value.type].slots
+            .map(slot => slotSections.value[slot])
+            .filter(section => section !== undefined)
+        : []
+    );
 
-    function getSlotCount(slot: InformationSlot) {
-        const ids = getSlotIds(slot);
-        return ids.informationFieldIds.length + ids.informationObjectIds.length;
+    function getSlotCount(slot: Slot) {
+        const information = resourceStore.getSlot(component.value, slot);
+        return information.fieldIds.length + information.objectIds.length;
     }
 
     // The parts that write to this file and that read from it: the other ends of its relations
     function getOtherEnds(side: 'writers' | 'readers') {
-        const relations = [...informationRelationStore.fieldRelations, ...informationRelationStore.objectRelations];
         const ids = new Set(side === 'writers'
-            ? relations.filter(relation => relation.targetResourceId === props.componentId).map(relation => relation.sourceResourceId)
-            : relations.filter(relation => relation.sourceResourceId === props.componentId).map(relation => relation.targetResourceId));
+            ? informationRelationStore.getRelationsInto(props.componentId).map(relation => relation.sourceResourceId)
+            : informationRelationStore.getRelationsOutOf(props.componentId).map(relation => relation.targetResourceId));
         ids.delete(props.componentId);
         return [...ids]
             .map(id => ({ id, label: partService.getPartLabel(id), icon: partService.getPart(id)?.icon ?? 'pi pi-box' }))
@@ -135,7 +130,7 @@
 
     function updateProperty(property: 'name' | 'description', value: string) {
         if (!component.value || (property === 'name' && !value.trim())) return;
-        componentStore.updateComponent(component.value.id, { [property]: value });
+        resourceStore.updateResource(component.value.id, { [property]: value });
     }
 
     // Deleting asks for a second click, so a component is not removed by accident
@@ -151,18 +146,18 @@
         }
         clearTimeout(confirmTimeout);
         isConfirmingDelete.value = false;
-        componentStore.deleteComponent(component.value.id);
+        resourceStore.deleteResource(component.value.id);
     }
 </script>
 
 <template>
     <div v-if="component">
         <header class="detail-header">
-            <span class="detail-header-icon" :class="component.kind">
-                <i :class="getComponentIcon(component)" />
+            <span class="detail-header-icon" :class="component.type">
+                <i :class="getResourceIcon(component)" />
             </span>
             <div class="detail-header-text">
-                <span class="detail-type-label">{{ component.kind === 'script' ? 'Script' : 'File' }} · part of {{ host?.name ?? '?' }}</span>
+                <span class="detail-type-label">{{ getTypeLabel(component.type) }} · part of {{ host?.name ?? '?' }}</span>
                 <h2>{{ component.name }}</h2>
             </div>
             <button
@@ -189,12 +184,12 @@
                 />
             </label>
 
-            <label v-if="component.kind === 'file'" class="detail-property">
+            <label v-if="component.type === 'file'" class="detail-property">
                 <span class="detail-property-label">File type</span>
                 <select
                     :value="component.fileType"
                     class="detail-select"
-                    @change="componentStore.updateComponent(component.id, { fileType: ($event.target as HTMLSelectElement).value as FileType })"
+                    @change="resourceStore.updateResource(component.id, { fileType: ($event.target as HTMLSelectElement).value as FileType })"
                 >
                     <option v-for="option in FILE_TYPES" :key="option.fileType" :value="option.fileType">
                         {{ option.label }}
@@ -208,14 +203,14 @@
                     :value="component.description"
                     class="detail-input detail-textarea"
                     rows="2"
-                    :placeholder="component.kind === 'script' ? 'What does the script do?' : 'What is the file used for?'"
+                    :placeholder="component.type === 'script' ? 'What does the script do?' : 'What is the file used for?'"
                     @change="updateProperty('description', ($event.target as HTMLTextAreaElement).value)"
                 />
             </label>
         </section>
 
         <!-- Script: what it reads from and writes to -->
-        <template v-if="component.kind === 'script'">
+        <template v-if="component.type === 'script'">
             <InformationRelationsSection :resource-id="component.id" direction="incoming" />
             <InformationRelationsSection :resource-id="component.id" direction="outgoing" />
         </template>
@@ -234,23 +229,23 @@
 
             <!-- Outputs of a script and the contents of a file can also be new information -->
             <InformationEditor
-                :information-field-ids="getSlotIds(section.slot).informationFieldIds"
-                :information-object-ids="getSlotIds(section.slot).informationObjectIds"
+                :information-field-ids="resourceStore.getSlot(component, section.slot).fieldIds"
+                :information-object-ids="resourceStore.getSlot(component, section.slot).objectIds"
                 :field-options="section.fieldOptions"
                 :object-options="section.objectOptions"
                 :empty-text="section.empty"
                 :field-options-empty="section.fieldOptionsEmpty"
                 :object-options-empty="section.objectOptionsEmpty"
                 :allow-new="section.allowNew"
-                @add-field="information => componentStore.addInformationField(component!.id, section.slot, information)"
-                @remove-field="id => componentStore.removeInformationField(component!.id, section.slot, id)"
-                @add-object="information => componentStore.addInformationObject(component!.id, section.slot, information)"
-                @remove-object="id => componentStore.removeInformationObject(component!.id, section.slot, id)"
+                @add-field="information => resourceStore.addInformation(component!.id, section.slot, 'field', information)"
+                @remove-field="id => resourceStore.removeInformation(component!.id, section.slot, 'field', id)"
+                @add-object="information => resourceStore.addInformation(component!.id, section.slot, 'object', information)"
+                @remove-object="id => resourceStore.removeInformation(component!.id, section.slot, 'object', id)"
             />
         </section>
 
         <!-- File: what writes to it and reads from it, changed under Sends to / Receives from of those parts -->
-        <template v-if="component.kind === 'file'">
+        <template v-if="component.type === 'file'">
             <section v-for="users in fileUsers" :key="users.key" v-collapsible class="detail-section">
                 <div class="detail-section-title">
                     <span>{{ users.title }}</span>

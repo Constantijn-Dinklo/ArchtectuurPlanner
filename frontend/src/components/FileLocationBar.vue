@@ -1,26 +1,26 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { useFileLocationStore } from '../stores/resources/fileLocation.store';
-import { useFileLocationService } from '../services/resources/fileLocation.service';
+import { computed, onMounted, ref } from 'vue';
+import { useResourceStore } from '../stores/resources/resource.store';
 
-const fileLocationStore = useFileLocationStore();
-const fileLocationService = useFileLocationService();
+const resourceStore = useResourceStore();
+const fileLocations = computed(() => resourceStore.getByType('fileLocation'));
 
 const newFileLocation = ref('');
 const expanded = ref(true);
 
 onMounted(() => {
-    fileLocationStore.fetchFileLocations();
+    resourceStore.fetchResources();
 });
 
 function addFileLocation() {
     if(!newFileLocation.value.trim()) return;
-    fileLocationService.createFileLocation(newFileLocation.value.trim());
+    resourceStore.createResource('fileLocation', newFileLocation.value.trim());
     newFileLocation.value = '';
 }
 
+// Its files and scripts go with it
 function removeFileLocation(id: string) {
-    fileLocationService.deleteFileLocation(id);
+    resourceStore.deleteResource(id);
 }
 
 </script>
@@ -34,7 +34,7 @@ function removeFileLocation(id: string) {
         >
             <span class="sidebar-section-icon file-location"><i class="pi pi-folder" /></span>
             <span class="sidebar-section-title">File Locations</span>
-            <span class="sidebar-section-count">{{ fileLocationStore.fileLocations.length }}</span>
+            <span class="sidebar-section-count">{{ fileLocations.length }}</span>
             <i class="pi pi-chevron-right sidebar-section-chevron" :class="{ expanded }" />
         </button>
 
@@ -58,13 +58,13 @@ function removeFileLocation(id: string) {
                 </button>
             </div>
 
-            <div v-if="!fileLocationStore.fileLocations.length" class="sidebar-empty">
+            <div v-if="!fileLocations.length" class="sidebar-empty">
                 No file locations yet
             </div>
 
             <ul class="sidebar-list">
                 <li
-                    v-for="fileLocation in fileLocationStore.fileLocations"
+                    v-for="fileLocation in fileLocations"
                     :key="fileLocation.id"
                     class="sidebar-item"
                 >

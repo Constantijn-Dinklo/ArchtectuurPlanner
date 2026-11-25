@@ -1,8 +1,7 @@
-import type { InformationFieldReference, ResolvedInformationFieldReference } from "./informationField.type";
-import type { InformationObjectReference, ResolvedInformationObjectReference } from "./informationObject.type";
-import type { BaseResource } from "./resource.type";
+import type { ExternalKind } from "./resource.type";
 
-export type ExternalKind = 'unknown' | 'system' | 'database' | 'file' | 'organisation';
+// An element outside the domain (company). It is a black box: we only know which information we send to it
+// (receives) and which information we read from it (provides), not what happens inside
 
 export const EXTERNAL_KINDS: { kind: ExternalKind, label: string, icon: string }[] = [
     { kind: 'unknown', label: 'Unknown', icon: 'pi pi-globe' },
@@ -15,34 +14,3 @@ export const EXTERNAL_KINDS: { kind: ExternalKind, label: string, icon: string }
 export function getExternalKindInfo(kind: ExternalKind) {
     return EXTERNAL_KINDS.find(externalKind => externalKind.kind === kind) ?? EXTERNAL_KINDS[0]!;
 }
-
-// An element outside the domain (company). It is a black box: we only know which information we send to it
-// (received) and which information we read from it (provided), not what happens inside.
-export interface External extends BaseResource {
-    type: 'external';
-    externalOrganisation: string;
-    owner: string;
-    kind: ExternalKind;
-    description: string;
-
-    providedInformationFieldRefs: InformationFieldReference[];
-    providedInformationObjectRefs: InformationObjectReference[];
-    receivedInformationFieldRefs: InformationFieldReference[];
-    receivedInformationObjectRefs: InformationObjectReference[];
-}
-
-export interface ResolvedExternal
-    extends Omit<
-        External,
-        | 'providedInformationFieldRefs'
-        | 'providedInformationObjectRefs'
-        | 'receivedInformationFieldRefs'
-        | 'receivedInformationObjectRefs'
-    > {
-    providedInformationFields: ResolvedInformationFieldReference[];
-    providedInformationObjects: ResolvedInformationObjectReference[];
-    receivedInformationFields: ResolvedInformationFieldReference[];
-    receivedInformationObjects: ResolvedInformationObjectReference[];
-}
-
-

@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
-    import { useComponentStore } from '../../stores/resources/component.store';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import type { CanvasComponentRow } from '../../types/component.types';
     import ComponentRows from './ComponentRows.vue';
 
@@ -17,9 +17,9 @@
 
     const props = defineProps<NodeProps<FileLocationNodeData>>();
 
-    const componentStore = useComponentStore();
+    const resourceStore = useResourceStore();
 
-    const fileCount = computed(() => componentStore.getResourceComponents(props.data.resourceId).length);
+    const fileCount = computed(() => resourceStore.getChildren(props.data.resourceId).length);
 </script>
 
 <template>

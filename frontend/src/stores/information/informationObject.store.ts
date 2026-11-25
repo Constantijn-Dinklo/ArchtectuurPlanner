@@ -3,20 +3,37 @@ import { ref } from "vue";
 
 import api from "../../helpers/axios";
 import type { SourceMethod, SourceTarget } from "../../types/informationField.type";
-import type { InformationObject } from "../../types/informationObject.type";
+import type { InformationObject, ResolvedInformationObject } from "../../types/informationObject.type";
+import { useInformationFieldStore } from "./informationField.store";
 
 
 export const useInformationObjectStore = defineStore('informationObject', () => {
     const informationObjects = ref<Map<string, InformationObject>>(new Map());
 
+    // An object that did not change stays the same object, so what shows it is not drawn again
     function setInformationObjects(objects: InformationObject[]) {
         objects.forEach(object => {
-            informationObjects.value.set(object.id, object);
+            const known = informationObjects.value.get(object.id);
+            if (!known || JSON.stringify(known) !== JSON.stringify(object)) informationObjects.value.set(object.id, object);
         });
     }
 
     function getInformationObject(id: string) {
         return informationObjects.value.get(id);
+    }
+
+    // The object with its fields
+    function getResolvedInformationObject(id: string): ResolvedInformationObject | undefined {
+        const informationObject = informationObjects.value.get(id);
+        if (!informationObject) return undefined;
+        const informationFieldStore = useInformationFieldStore();
+        const { informationFieldIds, ...rest } = informationObject;
+        return {
+            ...rest,
+            informationFields: informationFieldIds
+                .map(fieldId => informationFieldStore.getInformationField(fieldId))
+                .filter(field => field !== undefined)
+        };
     }
 
     // All objects of the environment; the resources only bring in the objects they use
@@ -49,6 +66,6 @@ export const useInformationObjectStore = defineStore('informationObject', () => 
         informationObjects.value.delete(id);
     }
 
-    return { informationObjects, setInformationObjects, getInformationObject, fetchInformationObjects, setSource, setSourceMethod, fetchUsage, deleteInformationObject };
+    return { informationObjects, setInformationObjects, getInformationObject, getResolvedInformationObject, fetchInformationObjects, setSource, setSourceMethod, fetchUsage, deleteInformationObject };
 
 });

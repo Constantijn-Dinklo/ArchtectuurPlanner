@@ -1,55 +1,44 @@
-import { useComponentStore } from "../stores/resources/component.store";
-import { useResourceService } from "./resources/resource.service";
-import { getComponentIcon, KINDS_CONNECTED_THROUGH_RESOURCE } from "../types/component.types";
-import { RESOURCE_ICONS } from "../types/resource.type";
+import { useResourceStore } from "../stores/resources/resource.store";
+import { getChildRule, getResourceIcon, type ResourceType } from "../types/resource.type";
 
-// A part is anything a connection or relation can end at: a resource, or a component inside one (a script, a table,
-// a file)
+// A part is anything a connection or relation can end at: a resource that holds information, or one through which
+// those are reached (a database, a file location)
 export interface PartInfo {
     id: string;
     name: string;
-    type: string;
+    type: ResourceType;
     icon: string;
-    // For a component: the resource it is part of
+    // The resource it is inside of
     hostId?: string;
 }
 
 export function usePartService() {
-    const resourceService = useResourceService();
-    const componentStore = useComponentStore();
+    const resourceStore = useResourceStore();
 
     function getPart(id: string): PartInfo | undefined {
-        const resource = resourceService.getResource(id);
-        if (resource) return { id, name: resource.name, type: resource.type, icon: RESOURCE_ICONS[resource.type] };
-        const component = componentStore.getComponent(id);
-        if (component) return { id, name: component.name, type: component.kind, icon: getComponentIcon(component), hostId: component.resourceId };
-        return undefined;
+        const resource = resourceStore.getResource(id);
+        if (!resource) return undefined;
+        return { id, name: resource.name, type: resource.type, icon: getResourceIcon(resource), hostId: resource.parentId ?? undefined };
     }
 
     // E.g. "Webshop", or "Nightly import (on Webshop)"
     function getPartLabel(id: string) {
-        const part = getPart(id);
-        if (!part) return 'Unknown';
-        if (part.type !== 'script' || !part.hostId) return part.name;
-        return `${part.name} (on ${resourceService.getResource(part.hostId)?.name ?? '?'})`;
+        return resourceStore.getLabel(id);
     }
 
-    // The resource a table or file is reached through (its database or file location), or undefined for any other part
+    // The resource a table or file is reached through from outside (its database or file location), or undefined for
+    // a resource that is connected itself
     function getContainerId(id: string) {
-        const component = componentStore.getComponent(id);
-        return component && KINDS_CONNECTED_THROUGH_RESOURCE.includes(component.kind) ? component.resourceId : undefined;
+        const resource = resourceStore.getResource(id);
+        const parent = resourceStore.getResource(resource?.parentId);
+        return resource && parent && getChildRule(parent.type, resource.type)?.connectedThroughParent ? parent.id : undefined;
     }
 
-    // A part and the part it is inside of. A connection end holds a relation end when it is one of these
+    // A part and the part it is reached through. A connection end holds a relation end when it is one of these
     function getHolderIds(id: string) {
         const containerId = getContainerId(id);
         return containerId ? [id, containerId] : [id];
     }
 
-    // The scripts, which can be connected like an application
-    function getScripts() {
-        return componentStore.components.filter(component => component.kind === 'script');
-    }
-
-    return { getPart, getPartLabel, getContainerId, getHolderIds, getScripts };
+    return { getPart, getPartLabel, getContainerId, getHolderIds };
 }

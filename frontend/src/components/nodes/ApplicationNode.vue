@@ -19,7 +19,7 @@
     import { useInformationObjectService } from '../../services/informationObject.service';
 import { useInformationEndpointService } from '../../services/informationEndpoint.service';
 import { useInformationTransferService } from '../../services/informationTransfer.service';
-import { useResourceService } from '../../services/resources/resource.service';
+import { useResourceStore } from '../../stores/resources/resource.store';
 import ComponentRows from './ComponentRows.vue';
 
     const props = defineProps<NodeProps<ApplicationNodeData>>();
@@ -27,19 +27,19 @@ import ComponentRows from './ComponentRows.vue';
     const informationObjectService = useInformationObjectService();
     const informationEndpointService = useInformationEndpointService();
     const informationTransferService = useInformationTransferService();
-    const resourceService = useResourceService();
+    const resourceStore = useResourceStore();
 
     // Returns a warning when the input comes from another application without an api url that sends it
     function getUnsentFieldWarning(informationFieldId: string) {
         const sourceId = informationTransferService.getUnsentInputFieldSource(props.data.resourceId, informationFieldId);
         if (!sourceId) return undefined;
-        return `Sent from ${resourceService.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
+        return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
     }
 
     function getUnsentObjectWarning(informationObjectId: string) {
         const sourceId = informationTransferService.getUnsentInputObjectSource(props.data.resourceId, informationObjectId);
         if (!sourceId) return undefined;
-        return `Sent from ${resourceService.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
+        return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
     }
 
     const nodeElement = ref<HTMLElement>();
@@ -264,24 +264,24 @@ import ComponentRows from './ComponentRows.vue';
                 <!-- Input information objects -->
                 <div
                     v-for="informationObject in props.data.inputInformationObjects"
-                    :key="informationObject.informationObject.id"
+                    :key="informationObject.id"
                     class="information-object"
                     :class="{
-                        'drop-target': dragOverInformationObjectId === informationObject.informationObject.id,
-                        'not-sent': getUnsentObjectWarning(informationObject.informationObject.id)
+                        'drop-target': dragOverInformationObjectId === informationObject.id,
+                        'not-sent': getUnsentObjectWarning(informationObject.id)
                     }"
-                    :title="getUnsentObjectWarning(informationObject.informationObject.id)"
-                    @dragover="onInformationObjectDragOver($event, informationObject.informationObject.id)"
+                    :title="getUnsentObjectWarning(informationObject.id)"
+                    @dragover="onInformationObjectDragOver($event, informationObject.id)"
                     @dragleave="onInformationObjectDragLeave"
-                    @drop.prevent.stop="onInformationObjectDrop(informationObject.informationObject.id)"
+                    @drop.prevent.stop="onInformationObjectDrop(informationObject.id)"
                 >
                     <div
                         class="information-object-row"
-                        @click.stop="toggleInformationObject(informationObject.informationObject.id)"
+                        @click.stop="toggleInformationObject(informationObject.id)"
                     >
                         <span
                             class="expand-icon"
-                            :class="{ expanded: isInformationObjectExpanded(informationObject.informationObject.id) }"
+                            :class="{ expanded: isInformationObjectExpanded(informationObject.id) }"
                         >
                             <svg viewBox="0 0 8 8" aria-hidden="true">
                                 <path d="M3 1.5 5.5 4 3 6.5" />
@@ -289,24 +289,24 @@ import ComponentRows from './ComponentRows.vue';
                         </span>
 
                         <span class="information-object-name">
-                            {{ informationObject.informationObject.objectName }}
+                            {{ informationObject.objectName }}
                         </span>
 
                         <span class="object-field-count">
-                            {{ informationObject.informationObject.informationFields.length }}
+                            {{ informationObject.informationFields.length }}
                         </span>
                     </div>
 
                     <ul
-                        v-if="isInformationObjectExpanded(informationObject.informationObject.id)"
+                        v-if="isInformationObjectExpanded(informationObject.id)"
                         class="object-information-fields"
                     >
                         <li
-                            v-for="informationField in informationObject.informationObject.informationFields"
+                            v-for="informationField in informationObject.informationFields"
                             :key="informationField.id"
                             class="nodrag"
                             draggable="true"
-                            @dragstart.stop="onFieldDragStart($event, informationField.id, informationObject.informationObject.id)"
+                            @dragstart.stop="onFieldDragStart($event, informationField.id, informationObject.id)"
                             @dragend="onObjectFieldDragEnd"
                         >
                             {{ informationField.fieldName }}
@@ -318,15 +318,15 @@ import ComponentRows from './ComponentRows.vue';
                 <ul class="information-fields-list">
                     <li
                         v-for="informationField in props.data.inputInformationFields"
-                        :key="informationField.informationField.id"
+                        :key="informationField.id"
                         class="nodrag"
-                        :class="{ 'not-sent': getUnsentFieldWarning(informationField.informationField.id) }"
-                        :title="getUnsentFieldWarning(informationField.informationField.id)"
+                        :class="{ 'not-sent': getUnsentFieldWarning(informationField.id) }"
+                        :title="getUnsentFieldWarning(informationField.id)"
                         draggable="true"
-                        @dragstart.stop="onStandaloneFieldDragStart($event, informationField.informationField.id, 'input')"
+                        @dragstart.stop="onStandaloneFieldDragStart($event, informationField.id, 'input')"
                         @dragend="onFieldDragEnd"
                     >
-                        {{ informationField.informationField.fieldName }}
+                        {{ informationField.fieldName }}
                     </li>
                 </ul>
             </div>
@@ -345,26 +345,26 @@ import ComponentRows from './ComponentRows.vue';
                 <!-- Output information objects -->
                 <div
                     v-for="informationObject in props.data.outputInformationObjects"
-                    :key="informationObject.informationObject.id"
+                    :key="informationObject.id"
                     class="information-object"
                     :class="{
-                        'drop-target': dragOverInformationObjectId === informationObject.informationObject.id,
-                        unused: informationEndpointService.isUnusedOutputObject(props.data.resourceId, informationObject.informationObject.id)
+                        'drop-target': dragOverInformationObjectId === informationObject.id,
+                        unused: informationEndpointService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
                     }"
-                    :title="informationEndpointService.isUnusedOutputObject(props.data.resourceId, informationObject.informationObject.id)
+                    :title="informationEndpointService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
                         ? 'Not used by any other resource'
                         : undefined"
-                    @dragover="onInformationObjectDragOver($event, informationObject.informationObject.id)"
+                    @dragover="onInformationObjectDragOver($event, informationObject.id)"
                     @dragleave="onInformationObjectDragLeave"
-                    @drop.prevent.stop="onInformationObjectDrop(informationObject.informationObject.id)"
+                    @drop.prevent.stop="onInformationObjectDrop(informationObject.id)"
                 >
                     <div
                         class="information-object-row"
-                        @click.stop="toggleInformationObject(informationObject.informationObject.id)"
+                        @click.stop="toggleInformationObject(informationObject.id)"
                     >
                         <span
                             class="expand-icon"
-                            :class="{ expanded: isInformationObjectExpanded(informationObject.informationObject.id) }"
+                            :class="{ expanded: isInformationObjectExpanded(informationObject.id) }"
                         >
                             <svg viewBox="0 0 8 8" aria-hidden="true">
                                 <path d="M3 1.5 5.5 4 3 6.5" />
@@ -372,24 +372,24 @@ import ComponentRows from './ComponentRows.vue';
                         </span>
 
                         <span class="information-object-name">
-                            {{ informationObject.informationObject.objectName }}
+                            {{ informationObject.objectName }}
                         </span>
 
                         <span class="object-field-count">
-                            {{ informationObject.informationObject.informationFields.length }}
+                            {{ informationObject.informationFields.length }}
                         </span>
                     </div>
 
                     <ul
-                        v-if="isInformationObjectExpanded(informationObject.informationObject.id)"
+                        v-if="isInformationObjectExpanded(informationObject.id)"
                         class="object-information-fields"
                     >
                         <li
-                            v-for="informationField in informationObject.informationObject.informationFields"
+                            v-for="informationField in informationObject.informationFields"
                             :key="informationField.id"
                             class="nodrag"
                             draggable="true"
-                            @dragstart.stop="onFieldDragStart($event, informationField.id, informationObject.informationObject.id)"
+                            @dragstart.stop="onFieldDragStart($event, informationField.id, informationObject.id)"
                             @dragend="onObjectFieldDragEnd"
                         >
                             {{ informationField.fieldName }}
@@ -401,17 +401,17 @@ import ComponentRows from './ComponentRows.vue';
                 <ul class="information-fields-list">
                     <li
                         v-for="informationField in props.data.outputInformationFields"
-                        :key="informationField.informationField.id"
+                        :key="informationField.id"
                         class="nodrag"
-                        :class="{ unused: informationEndpointService.isUnusedOutputField(props.data.resourceId, informationField.informationField.id) }"
-                        :title="informationEndpointService.isUnusedOutputField(props.data.resourceId, informationField.informationField.id)
+                        :class="{ unused: informationEndpointService.isUnusedOutputField(props.data.resourceId, informationField.id) }"
+                        :title="informationEndpointService.isUnusedOutputField(props.data.resourceId, informationField.id)
                             ? 'Not used by any other resource'
                             : undefined"
                         draggable="true"
-                        @dragstart.stop="onStandaloneFieldDragStart($event, informationField.informationField.id, 'output')"
+                        @dragstart.stop="onStandaloneFieldDragStart($event, informationField.id, 'output')"
                         @dragend="onFieldDragEnd"
                     >
-                        {{ informationField.informationField.fieldName }}
+                        {{ informationField.fieldName }}
                     </li>
                 </ul>
             </div>

@@ -64,7 +64,8 @@ const inEnvironment = [authenticateToken, requireEnvironment];
 const syncsExternalSources = keepExternalSourceRelationsInSync;
 
 // ** Resources: everything in the landscape, from servers to the tables of a database ** //
-app.use('/resources', inEnvironment, syncsExternalSources, resourceRoutes);
+// The routes that can change those relations sync them themselves
+app.use('/resources', inEnvironment, resourceRoutes);
 
 app.use('/apis', inEnvironment, syncsExternalSources, apiRoutes);
 

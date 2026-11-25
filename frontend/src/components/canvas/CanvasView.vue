@@ -17,17 +17,11 @@ import ApplicationNode from "../nodes/ApplicationNode.vue";
 import DatabaseNode from "../nodes/DatabaseNode.vue";
 import ExternalNode from "../nodes/ExternalNode.vue";
 import FileLocationNode from "../nodes/FileLocationNode.vue";
-import { useComponentStore } from "../../stores/resources/component.store";
+import { useResourceStore } from "../../stores/resources/resource.store";
 import ConnectionEdge from "../edges/ConnectionEdge.vue";
 import { useInformationRelationStore } from "../../stores/information/informationRelation.store";
 import { useConnectionStore } from "../../stores/connection.store";
 import { useEndpointStore } from "../../stores/endpoint.store";
-import { useApplicationStore } from "../../stores/resources/application.store";
-import { useTableStore } from "../../stores/resources/table.store";
-import { useDatabaseStore } from "../../stores/resources/database.store";
-import { useFileLocationStore } from "../../stores/resources/fileLocation.store";
-import { useServerStore } from "../../stores/resources/server.store";
-import { useExternalStore } from "../../stores/resources/external.store";
 
 const viewStore = useViewStore();
 const UIStore = useUIStore();
@@ -35,13 +29,7 @@ const architectureViewService = useArchitectureViewService();
 const informationRelationStore = useInformationRelationStore();
 const connectionStore = useConnectionStore();
 const endpointStore = useEndpointStore();
-const componentStore = useComponentStore();
-const applicationStore = useApplicationStore();
-const tableStore = useTableStore();
-const databaseStore = useDatabaseStore();
-const fileLocationStore = useFileLocationStore();
-const serverStore = useServerStore();
-const externalStore = useExternalStore();
+const resourceStore = useResourceStore();
 
 const { getNodes } = useVueFlow();
 const nodeTypes = {
@@ -63,45 +51,12 @@ onMounted(() => {
   informationRelationStore.fetchInformationRelations();
   connectionStore.fetchConnections();
   endpointStore.fetchEndpoints();
-  componentStore.fetchComponents();
+  resourceStore.fetchResources();
 })
 
-// Removing an application or file location also removes its components (scripts, files)
-watch(
-  () => [applicationStore.applications.length, fileLocationStore.fileLocations.length],
-  () => componentStore.fetchComponents()
-);
-
-// Removing a resource also removes its endpoints
-watch(
-  () => [
-    applicationStore.applications.length,
-    tableStore.tables.length,
-    databaseStore.databases.length,
-    fileLocationStore.fileLocations.length,
-    serverStore.servers.length,
-    externalStore.externals.length
-  ],
-  () => endpointStore.fetchEndpoints()
-);
-
-// The relations are changed in the backend whenever information is added to or removed from a resource,
-// and when a resource is removed (its relations and connections are removed with it)
-watch(
-  () => [
-    applicationStore.applications,
-    tableStore.tables,
-    databaseStore.databases.length,
-    fileLocationStore.fileLocations.length,
-    serverStore.servers.length,
-    externalStore.externals.length
-  ],
-  () => {
-    informationRelationStore.fetchInformationRelations();
-    connectionStore.fetchConnections();
-  },
-  { deep: true }
-);
+// What a change in the backend also changes (relations, connections, endpoints, what is inside a removed resource)
+// is reloaded by the change itself (services/refresh.ts), never by watching the stores: a watcher on data that
+// depends on what it fetches keeps fetching
 
 function onNodeClick(event: any) {
   UIStore.setSelectedEntity(event.node.id, 'node');

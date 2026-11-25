@@ -2,18 +2,16 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { computed } from 'vue';
     import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
-    import { useServerStore, type Server } from '../../stores/resources/server.store';
+    import { useResourceStore } from '../../stores/resources/resource.store';
 
     const selectedNodeProjection = useSelectedNodeProjection();
-    const serverStore = useServerStore();
+    const resourceStore = useResourceStore();
 
-    const server = computed(
-        () => selectedNodeProjection.nodeInfo.value?.node as Server | undefined
-    );
+    const server = computed(() => selectedNodeProjection.nodeInfo.value?.node);
 
     function onIPChange(){
         if(!server.value) { return }
-        serverStore.updateServer(server.value.id, server.value);
+        resourceStore.updateResource(server.value.id, { ip: server.value.ip });
     }
 </script>
 
