@@ -1,9 +1,7 @@
 import api from "../helpers/axios";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useApplicationStore } from "../stores/resources/application.store";
-import { mapApplicationDto } from "../mappers/application.mapper";
-import type { ApplicationDto } from "../types/application.types";
+import { useResourceStore, type StoredResource } from "../stores/resources/resource.store";
 import type { InformationField } from "../types/informationField.type";
 import type { InformationObject } from "../types/informationObject.type";
 
@@ -18,7 +16,7 @@ type AddInformationObjectFieldRequest =
 interface AddInformationObjectFieldResponse {
     informationObject: InformationObject;
     informationFields: InformationField[];
-    application?: ApplicationDto;
+    resource?: StoredResource;
 }
 
 // The application whose standalone field list the field is moved out of or into
@@ -29,13 +27,13 @@ export interface FieldApplicationOrigin {
 
 interface DeleteInformationObjectFieldResponse {
     informationObject: InformationObject;
-    application?: ApplicationDto;
+    resource?: StoredResource;
 }
 
 export function useInformationObjectService() {
     const informationObjectStore = useInformationObjectStore();
     const informationFieldStore = useInformationFieldStore();
-    const applicationStore = useApplicationStore();
+    const resourceStore = useResourceStore();
 
     async function addInformationFieldToInformationObject(
         informationObjectId: string,
@@ -46,11 +44,11 @@ export function useInformationObjectService() {
             `/informationObjects/${informationObjectId}/informationFields`,
             {
                 informationField,
-                fromApplication
+                fromResource: fromApplication && { resourceId: fromApplication.applicationId, slot: fromApplication.direction }
             }
         );
-        if (res.data.application) {
-            applicationStore.setApplication(mapApplicationDto(res.data.application));
+        if (res.data.resource) {
+            resourceStore.setResource(res.data.resource);
         }
         // Fields first, so the object never references a field that is not in the store yet
         informationFieldStore.setInformationFields(res.data.informationFields);
@@ -65,12 +63,12 @@ export function useInformationObjectService() {
         const res = await api.delete<DeleteInformationObjectFieldResponse>(
             `/informationObjects/${informationObjectId}/informationFields/${informationFieldId}`,
             {
-                params: toApplication
+                params: toApplication && { resourceId: toApplication.applicationId, slot: toApplication.direction }
             }
         );
         informationObjectStore.setInformationObjects([res.data.informationObject]);
-        if (res.data.application) {
-            applicationStore.setApplication(mapApplicationDto(res.data.application));
+        if (res.data.resource) {
+            resourceStore.setResource(res.data.resource);
         }
     }
 

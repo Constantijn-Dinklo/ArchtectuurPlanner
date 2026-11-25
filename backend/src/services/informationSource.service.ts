@@ -1,65 +1,37 @@
 import { UserJwtPayload } from "../middelware";
-import Component from "../models/component.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
-import { IInformationSource, SOURCE_METHODS, SourceMethod, SourceResourceType } from "../models/information/informationSource.model";
-import Application from "../models/resources/application.model";
-import External from "../models/resources/external.model";
-import { getResourceType } from "./externalRelation.service";
-import { addTableInformation } from "./table.service";
+import { IInformationSource, SOURCE_METHODS, SOURCE_RESOURCE_TYPES, SourceMethod, SourceResourceType } from "../models/information/informationSource.model";
+import { getSendingSlots } from "../types/resource.type";
+import { addToSlot, findResource } from "./resource.service";
 
 // What the client picks as a source: a resource, or a file in a file location. null removes the source
 export type SourceTarget = { resourceId: string, componentId?: string | null } | null;
 
-// Information lives in applications, external elements, tables and files. The type is looked up here,
-// so the client only says which one it is. A database or file location has that through its tables and files.
+// Information lives in the resources that hold information. The type is looked up here, so the client only says which
+// one it is. A database or file location has that through its tables and files.
+// Until the source is only an id, a file is stored as its file location plus the file as componentId
 async function resolveSource(user: UserJwtPayload, target: SourceTarget): Promise<IInformationSource | null> {
     if(!target) return null;
 
-    if(target.componentId) {
-        const file = await Component.findOne({ _id: target.componentId, environmentId: user.environmentId, kind: 'file' });
-        if(!file) throw new Error("The source must be a file in this environment");
-        return { resourceId: file.resourceId, resourceType: 'fileLocation', componentId: file._id as any };
+    const resource = await findResource(user, target.componentId ?? target.resourceId);
+    if(resource?.type === 'file') {
+        return { resourceId: resource.parentId as any, resourceType: 'fileLocation', componentId: resource._id as any };
     }
-
-    const resourceType = await getResourceType(user, target.resourceId);
-    if(resourceType !== 'application' && resourceType !== 'table' && resourceType !== 'external') {
+    if(!resource || !SOURCE_RESOURCE_TYPES.includes(resource.type as SourceResourceType)) {
         throw new Error("The source must be an application, external element, table or file");
     }
-    return { resourceId: target.resourceId as any, resourceType: resourceType as SourceResourceType, componentId: null };
+    return { resourceId: resource._id as any, resourceType: resource.type as SourceResourceType, componentId: null };
 }
 
-// The source is a place the information lives, so it gets the information: an application outputs it,
-// an external element provides it, a table has a column for it and a file contains it.
+// The source is a place the information lives, so it gets the information, in the first slot of its type that sends it
+// on: an application outputs it, an external element provides it, a table has a column for it and a file contains it.
 // What is already there stays as it is, and a place keeps the information when the source changes later
 async function addSourceLocation(user: UserJwtPayload, source: IInformationSource, kind: 'field' | 'object', informationId: string) {
-    const resource = { _id: source.resourceId, environmentId: user.environmentId };
-    const idKey = kind === 'field' ? 'informationFieldId' : 'informationObjectId';
-    const type = kind === 'field' ? 'Fields' : 'Objects';
-
-    if(source.componentId) {
-        await Component.updateOne(
-            { _id: source.componentId, environmentId: user.environmentId },
-            { $addToSet: { [kind === 'field' ? 'informationFieldIds' : 'informationObjectIds']: informationId } }
-        );
-    }
-    else if(source.resourceType === 'application') {
-        const list = `outputInformation${type}`;
-        await Application.updateOne(
-            { ...resource, [`${list}.${idKey}`]: { $ne: informationId } },
-            { $push: { [list]: { [idKey]: informationId, position: 0 } } }
-        );
-    }
-    else if(source.resourceType === 'external') {
-        const list = `providedInformation${type}`;
-        await External.updateOne(
-            { ...resource, [`${list}.${idKey}`]: { $ne: informationId } },
-            { $push: { [list]: { [idKey]: informationId, position: 0 } } }
-        );
-    }
-    else if(source.resourceType === 'table') {
-        await addTableInformation(user, source.resourceId.toString(), kind, informationId);
-    }
+    const resourceId = (source.componentId ?? source.resourceId).toString();
+    const resource = await findResource(user, resourceId);
+    const slot = resource && getSendingSlots(resource.type)[0];
+    if(slot) await addToSlot(user, resourceId, slot, kind, informationId);
 }
 
 export async function setInformationFieldSource(user: UserJwtPayload, informationFieldId: string, target: SourceTarget) {

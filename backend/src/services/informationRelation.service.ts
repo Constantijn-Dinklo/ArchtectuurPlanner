@@ -1,31 +1,21 @@
 import { UserJwtPayload } from "../middelware";
-import Application from "../models/resources/application.model";
-import Component from "../models/component.model";
 import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
 import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
-import { getResourceType, updateReceivedInformation } from "./externalRelation.service";
-import { addTableInformation } from "./table.service";
-import { deleteApplicationInputInformationField, deleteApplicationInputInformationObject } from "./application.service";
+import { getReceivingSlot, getSlotRule, hasInternalFlow, isHolder } from "../types/resource.type";
+import { addToSlot, getResourceType, removeFromSlot, syncSlotsWithRelations } from "./resource.service";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getHolderIds } from "./connection.service";
 
 // Every relation is one piece of information moving from a source to a target, through a connection whose ends hold
-// the ends of the relation: the same part, or the database of a table or file location of a file. The one exception: inside one resource (from
-// its input to its output) there is no connection.
+// the ends of the relation: the same resource, or the database of a table or file location of a file. The one
+// exception: inside one resource whose type has internal flows (from its input to its output) there is no connection.
 //
-// Relations added by hand, from what a resource receives from or sends to another resource, also give the receiver
-// what it receives:
-// - an application or script takes it in as an input
-// - a table gets a column for it; a table only has fields, so an object gives a column for each of its fields
-// - an external element receives it (its received lists follow from the relations to it)
-// - a file contains it
-// A database or file location is never the end of a relation: its information is in its tables and files.
-// When the last relation that brings information into an application or script is removed, the input goes as well.
-// Columns of a table and the contents of a file stay: they keep what was stored in them.
+// Only resources that hold information (holders) are the ends of relations. Relations added by hand, from what a
+// resource receives from or sends to another resource, also give the receiver what it receives, in the slot of its
+// type that receives (types/resource.type.ts). When the last relation that brings it is removed, an input goes as
+// well; what a table or file contains stays.
 
 type Kind = 'field' | 'object';
 type User = Pick<UserJwtPayload, 'environmentId'>;
-
-const END_TYPES = ['application', 'table', 'external', 'script', 'file'];
 
 export interface RelationToCreate {
     kind: Kind;
@@ -55,15 +45,16 @@ export async function checkRelationConnection(user: User, sourceId: string, targ
 
 // Creates the relation, unless the same one already exists. Every relation is made here
 export async function createRelation(user: User, relation: RelationToCreate) {
+    const sourceType = await getResourceType(user, relation.sourceResourceId);
+    const targetType = await getResourceType(user, relation.targetResourceId);
+    if(!sourceType || !isHolder(sourceType)) throw new Error("Unknown source");
+    if(!targetType || !isHolder(targetType)) throw new Error("Unknown target");
+
     const isInside = relation.sourceResourceId === relation.targetResourceId;
+    if(isInside && !hasInternalFlow(sourceType)) throw new Error("Information cannot go from this resource to itself");
     const connectionId = isInside ? null : relation.connectionId ?? null;
     if(!isInside && !connectionId) throw new Error("A relation goes through one connection");
     if(connectionId) await checkRelationConnection(user, relation.sourceResourceId, relation.targetResourceId, connectionId);
-
-    const sourceType = await getResourceType(user as UserJwtPayload, relation.sourceResourceId);
-    const targetType = await getResourceType(user as UserJwtPayload, relation.targetResourceId);
-    if(!sourceType || !END_TYPES.includes(sourceType)) throw new Error("Unknown source");
-    if(!targetType || !END_TYPES.includes(targetType)) throw new Error("Unknown target");
 
     const fields = {
         environmentId: user.environmentId,
@@ -91,7 +82,7 @@ export async function addInformationRelation(user: UserJwtPayload, relation: Rel
     }
 
     const created = await createRelation(user, { ...relation, connectionId });
-    await addToReceiver(user, relation.targetResourceId, created.targetType, relation.kind, relation.informationId);
+    await addToReceiver(user, relation.targetResourceId, relation.kind, relation.informationId);
     return created.relation;
 }
 
@@ -107,36 +98,13 @@ export async function setRelationConnection(user: User, kind: Kind, relationId: 
     return relation;
 }
 
-// The receiver has what it receives. An input of an application that was made there counts as received from now on
-async function addToReceiver(user: UserJwtPayload, resourceId: string, type: string, kind: Kind, informationId: string) {
-    if(type === 'application') {
-        const list = kind === 'field' ? 'inputInformationFields' : 'inputInformationObjects';
-        const idKey = getIdKey(kind);
-        const updated = await Application.updateOne(
-            { _id: resourceId, environmentId: user.environmentId, [`${list}.${idKey}`]: informationId },
-            { $set: { [`${list}.$.position`]: 1 } }
-        );
-        if(!updated.matchedCount) {
-            await Application.updateOne(
-                { _id: resourceId, environmentId: user.environmentId },
-                { $push: { [list]: { [idKey]: informationId, position: 1 } } }
-            );
-        }
-    }
-    if(type === 'script') {
-        await Component.updateOne(
-            { _id: resourceId, environmentId: user.environmentId, kind: 'script' },
-            { $addToSet: { [kind === 'field' ? 'inputInformationFieldIds' : 'inputInformationObjectIds']: informationId } }
-        );
-    }
-    if(type === 'table') await addTableInformation(user, resourceId, kind, informationId);
-    if(type === 'file') {
-        await Component.updateOne(
-            { _id: resourceId, environmentId: user.environmentId, kind: 'file' },
-            { $addToSet: { [kind === 'field' ? 'informationFieldIds' : 'informationObjectIds']: informationId } }
-        );
-    }
-    if(type === 'external') await updateReceivedInformation(user, resourceId);
+// The receiver holds what it receives, in the slot of its type that receives
+export async function addToReceiver(user: User, resourceId: string, kind: Kind, informationId: string) {
+    const type = await getResourceType(user, resourceId);
+    const slot = type && getReceivingSlot(type);
+    if(!slot) return;
+    if(getSlotRule(slot).followsRelations) await syncSlotsWithRelations(user, resourceId);
+    else await addToSlot(user, resourceId, slot, kind, informationId);
 }
 
 export async function removeInformationRelation(user: UserJwtPayload, kind: Kind, relationId: string) {
@@ -150,7 +118,10 @@ export async function removeInformationRelation(user: UserJwtPayload, kind: Kind
         ? (relation as any).informationFieldId
         : (relation as any).informationObjectId).toString();
 
-    if(relation.targetResourceType === 'application') {
+    const type = await getResourceType(user, targetId);
+    const slot = type && getReceivingSlot(type);
+    if(slot && getSlotRule(slot).followsRelations) await syncSlotsWithRelations(user, targetId);
+    if(slot && getSlotRule(slot).removedWithLastRelation) {
         // Still received from another resource: the input stays
         const stillReceived = await Model.exists({
             environmentId: user.environmentId,
@@ -158,21 +129,8 @@ export async function removeInformationRelation(user: UserJwtPayload, kind: Kind
             targetResourceId: targetId,
             sourceResourceId: { $ne: targetId }
         });
-        if(!stillReceived) {
-            if(kind === 'field') await deleteApplicationInputInformationField(user, targetId, informationId);
-            else await deleteApplicationInputInformationObject(user, targetId, informationId);
-        }
+        if(!stillReceived) await removeFromSlot(user, targetId, slot, kind, informationId);
     }
-    if(relation.targetResourceType === 'script') {
-        const stillReceived = await Model.exists({ environmentId: user.environmentId, [getIdKey(kind)]: informationId, targetResourceId: targetId });
-        if(!stillReceived) {
-            await Component.updateOne(
-                { _id: targetId, environmentId: user.environmentId },
-                { $pull: { [kind === 'field' ? 'inputInformationFieldIds' : 'inputInformationObjectIds']: informationId } }
-            );
-        }
-    }
-    if(relation.targetResourceType === 'external') await updateReceivedInformation(user, targetId);
 
     return { status: 200, message: "Relation removed" };
 }

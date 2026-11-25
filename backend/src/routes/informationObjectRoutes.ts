@@ -3,8 +3,8 @@ import express, { Router, Response } from "express";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationObject from "../models/information/informationObject.models";
 import { addInformationFieldToInformationObject, deleteInformationFieldFromInformationObject } from "../services/resourceObject.service";
-import { moveApplicationInformationFieldToInformationObject, moveInformationFieldFromInformationObjectToApplication } from "../services/application.service";
-import { cleanupApisForInformationObject, cleanupApplicationApis } from "../services/api.service";
+import { putFieldBackInSlot, takeFieldOutOfSlot } from "../services/resource.service";
+import { cleanupApisForInformationObject } from "../services/api.service";
 import { setInformationObjectSource, setInformationObjectSourceMethod } from "../services/informationSource.service";
 import { deleteInformation, getInformationUsage } from "../services/informationUsage.service";
 
@@ -25,21 +25,14 @@ router.post('/:id/informationFields', async (req: AuthenticatedRequest, res: Res
     const user = getUser(req);
 
     try {
-        const { informationField, fromApplication } = req.body;
+        const { informationField, fromResource } = req.body;
         const result = await addInformationFieldToInformationObject(user, req.params.id as string, informationField);
 
-        // The field was moved out of the standalone list of an application
-        if(fromApplication && "informationFieldId" in informationField){
-            const application = await moveApplicationInformationFieldToInformationObject(
-                user,
-                fromApplication.applicationId,
-                informationField.informationFieldId,
-                fromApplication.direction
-            );
-            // An api of the application keeps sending the field when it moved into an output object,
-            // but not when it moved into an input object
-            await cleanupApplicationApis(user, fromApplication.applicationId);
-            return res.status(201).json({ ...result, application });
+        // The field was moved out of a slot of a resource, into an object in that slot. An api of the resource keeps
+        // sending the field when it moved into an object it sends on
+        if(fromResource && "informationFieldId" in informationField){
+            const resource = await takeFieldOutOfSlot(user, fromResource.resourceId, fromResource.slot, informationField.informationFieldId);
+            return res.status(201).json({ ...result, resource });
         }
         res.status(201).json(result);
     }
@@ -53,19 +46,14 @@ router.delete('/:id/informationFields/:informationFieldId', async (req: Authenti
 
     try {
         const informationFieldId = req.params.informationFieldId as string;
-        const { applicationId, direction } = req.query;
+        const { resourceId, slot } = req.query;
         const result = await deleteInformationFieldFromInformationObject(user, req.params.id as string, informationFieldId);
 
-        // The field is moved back to the standalone list of an application
-        if(applicationId){
-            const application = await moveInformationFieldFromInformationObjectToApplication(
-                user,
-                applicationId as string,
-                informationFieldId,
-                direction === 'output' ? 'output' : 'input'
-            );
+        // The field is moved back into the slot of the resource itself
+        if(resourceId){
+            const resource = await putFieldBackInSlot(user, resourceId as string, slot as any, informationFieldId);
             await cleanupApisForInformationObject(user, req.params.id as string);
-            return res.status(200).json({ ...result, application });
+            return res.status(200).json({ ...result, resource });
         }
         // Applications that output this object can no longer send the field, unless they still have it some other way
         await cleanupApisForInformationObject(user, req.params.id as string);

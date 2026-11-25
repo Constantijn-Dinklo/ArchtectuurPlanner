@@ -45,33 +45,4 @@ export interface ResolvedExternal
     receivedInformationObjects: ResolvedInformationObjectReference[];
 }
 
-export interface ExternalDto {
-    id: string;
-    name: string;
-    externalOrganisation: string;
-    owner: string;
-    kind: ExternalKind;
-    description: string;
 
-    providedInformationFields: InformationFieldReference[];
-    providedInformationObjects: InformationObjectReference[];
-    receivedInformationFields: InformationFieldReference[];
-    receivedInformationObjects: InformationObjectReference[];
-}
-
-export function mapExternalDto(external: ExternalDto): External {
-    return {
-        id: external.id,
-        type: 'external',
-        name: external.name,
-        externalOrganisation: external.externalOrganisation ?? '',
-        owner: external.owner ?? '',
-        kind: external.kind ?? 'unknown',
-        description: external.description ?? '',
-
-        providedInformationFieldRefs: external.providedInformationFields ?? [],
-        providedInformationObjectRefs: external.providedInformationObjects ?? [],
-        receivedInformationFieldRefs: external.receivedInformationFields ?? [],
-        receivedInformationObjectRefs: external.receivedInformationObjects ?? []
-    };
-}

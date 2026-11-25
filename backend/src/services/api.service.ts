@@ -1,106 +1,64 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
-import Application, { IApplication } from "../models/resources/application.model";
-import External from "../models/resources/external.model";
+import { IResource } from "../models/resource.model";
 import InformationObject from "../models/information/informationObject.models";
+import { describeType, getSendingSlots } from "../types/resource.type";
+import { findResource, findSendersOf, getSlotsIds } from "./resource.service";
 
-// An api belongs to an application or to an external element (its applicationId is the id of the owner).
-// Only what the owner passes on can be sent through the api:
-// - an application: its output fields and objects, and the fields inside its output objects
-// - an external element: the fields and objects it provides, and the fields inside its provided objects
-async function getApiSendableInformation(user: UserJwtPayload, apiId: string) {
-    const api = await Api.findOne({
-        _id: apiId,
-        environmentId: user.environmentId
-    });
-    if(!api) {
-        throw new Error("Api not found");
-    }
+type User = Pick<UserJwtPayload, 'environmentId'>;
 
-    const application = await Application.findOne({
-        _id: api.applicationId,
-        environmentId: user.environmentId
-    });
-    if(application) {
-        return {
-            fieldIds: await getSendableFieldIds(user, application),
-            objectIds: new Set(application.outputInformationObjects.map((object) => object.informationObjectId.toString())),
-            ownerDescription: 'output information of the application'
-        };
-    }
-
-    const external = await External.findOne({
-        _id: api.applicationId,
-        environmentId: user.environmentId
-    });
-    if(external) {
-        const providedObjects = await InformationObject.find({
-            _id: { $in: external.providedInformationObjects.map((object) => object.informationObjectId) },
-            environmentId: user.environmentId
-        });
-        return {
-            fieldIds: new Set([
-                ...external.providedInformationFields.map((field) => field.informationFieldId.toString()),
-                ...providedObjects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
-            ]),
-            objectIds: new Set(external.providedInformationObjects.map((object) => object.informationObjectId.toString())),
-            ownerDescription: 'information the external element provides'
-        };
-    }
-
-    throw new Error("Owner of the api not found");
+// An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what
+// the owner sends on can be sent through the api: what is in its sending slots (the output of an application, what an
+// external element provides), and the fields inside those objects
+export async function getSendableInformation(user: User, owner: IResource) {
+    const slots = getSendingSlots(owner.type);
+    const objectIds = getSlotsIds(owner, slots, 'object');
+    const objects = await InformationObject.find({ _id: { $in: objectIds }, environmentId: user.environmentId });
+    return {
+        fieldIds: new Set([
+            ...getSlotsIds(owner, slots, 'field'),
+            ...objects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
+        ]),
+        objectIds: new Set(objectIds)
+    };
 }
 
-// The fields an application can send through its apis: its standalone output fields
-// and the fields that are part of its output objects
-export async function getSendableFieldIds(user: UserJwtPayload, application: IApplication): Promise<Set<string>> {
-    const outputObjects = await InformationObject.find({
-        _id: { $in: application.outputInformationObjects.map((object) => object.informationObjectId) },
-        environmentId: user.environmentId
-    });
-
-    return new Set([
-        ...application.outputInformationFields.map((field) => field.informationFieldId.toString()),
-        ...outputObjects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
-    ]);
+async function getApiSendableInformation(user: User, apiId: string) {
+    const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
+    if(!api) throw new Error("Api not found");
+    const owner = api.applicationId ? await findResource(user, api.applicationId.toString()) : null;
+    if(!owner) throw new Error("Owner of the api not found");
+    return {
+        ...await getSendableInformation(user, owner),
+        ownerDescription: `what ${describeType(owner.type)} sends on`
+    };
 }
 
-// Removes everything from the apis of the application that the application can no longer send
-export async function cleanupApplicationApis(user: UserJwtPayload, applicationId: string) {
-    const application = await Application.findOne({
-        _id: applicationId,
-        environmentId: user.environmentId
-    });
-    if(!application) return;
+// Removes everything from the apis of the resource that it can no longer send
+export async function cleanupResourceApis(user: User, resourceId: string) {
+    const owner = await findResource(user, resourceId);
+    if(!owner) return;
+    const apis = await Api.find({ environmentId: user.environmentId, applicationId: resourceId });
+    if(!apis.length) return;
 
-    const sendableFieldIds = await getSendableFieldIds(user, application);
-    const outputObjectIds = application.outputInformationObjects.map((object) => object.informationObjectId.toString());
-
-    const apis = await Api.find({
-        environmentId: user.environmentId,
-        applicationId: applicationId
-    });
+    const sendable = await getSendableInformation(user, owner);
     for(const api of apis) {
         await Api.updateOne(
             { _id: api._id },
             {
                 $pull: {
-                    informationFieldIds: { $in: api.informationFieldIds.filter((fieldId) => !sendableFieldIds.has(fieldId.toString())) },
-                    informationObjectIds: { $in: api.informationObjectIds.filter((objectId) => !outputObjectIds.includes(objectId.toString())) }
+                    informationFieldIds: { $in: api.informationFieldIds.filter((fieldId) => !sendable.fieldIds.has(fieldId.toString())) },
+                    informationObjectIds: { $in: api.informationObjectIds.filter((objectId) => !sendable.objectIds.has(objectId.toString())) }
                 }
             }
         );
     }
 }
 
-// An InformationObject changed, so every application that outputs it might no longer be able to send some fields
-export async function cleanupApisForInformationObject(user: UserJwtPayload, informationObjectId: string) {
-    const applications = await Application.find({
-        environmentId: user.environmentId,
-        'outputInformationObjects.informationObjectId': informationObjectId
-    });
-    for(const application of applications) {
-        await cleanupApplicationApis(user, application._id.toString());
+// An InformationObject changed, so every resource that sends it on might no longer be able to send some fields
+export async function cleanupApisForInformationObject(user: User, informationObjectId: string) {
+    for(const sender of await findSendersOf(user, 'object', informationObjectId)) {
+        await cleanupResourceApis(user, sender._id.toString());
     }
 }
 

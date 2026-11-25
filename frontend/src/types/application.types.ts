@@ -48,20 +48,6 @@ export interface ResolvedApplication
     outputInformationFields: ResolvedInformationFieldReference[];
 }
 
-export interface ApplicationDto {
-    id: string;
-    name: string;
-    version: string;
-    developer?: string;
-    hosting?: ApplicationHosting;
-    websiteUrl?: string;
-
-    inputInformationFields: InformationFieldReference[];
-    outputInformationFields: InformationFieldReference[];
-
-    inputInformationObjects: InformationObjectReference[];
-    outputInformationObjects: InformationObjectReference[];
-}
 
 export type ApplicationNode = Node<ApplicationNodeData>;
 

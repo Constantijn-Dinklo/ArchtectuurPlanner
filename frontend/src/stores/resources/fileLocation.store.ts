@@ -1,8 +1,6 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
-import { useToast } from 'primevue';
-
-import api from "../../helpers/axios";
+import { computed } from "vue";
+import { useResourceStore } from "./resource.store";
 
 export interface FileLocation {
     id: string;
@@ -10,52 +8,27 @@ export interface FileLocation {
     type: 'fileLocation';
 }
 
+// The file locations among the resources
 export const useFileLocationStore = defineStore('fileLocations', () => {
-    const fileLocations = ref<FileLocation[]>([]);
+    const resourceStore = useResourceStore();
 
-    const toast = useToast();
+    const fileLocations = computed<FileLocation[]>(() => resourceStore.resources
+        .filter(resource => resource.type === 'fileLocation')
+        .map(resource => ({ id: resource.id, name: resource.name, type: 'fileLocation' }))
+    );
 
-    async function  fetchFileLocations() {
-        const res = await api.get('/fileLocations');
-        const data = res.data as FileLocation[];
-
-        fileLocations.value = data.map((d) => ({ 
-            ...d,
-            type: 'fileLocation'
-        }));;
+    function fetchFileLocations() {
+        return resourceStore.fetchResources();
     }
 
-    async function createFileLocation(name: string, viewId: string) {
-        const res = await api.post('/fileLocations', {
-            name: name,
-            viewId: viewId
-        });
-        const newFileLocation: FileLocation = {
-            id: res.data.fileLocation.id,
-            name: res.data.fileLocation.name,
-            type: 'fileLocation'
-        }
-        fileLocations.value.push(newFileLocation);
-        return res.data;
+    function createFileLocation(name: string) {
+        return resourceStore.createResource('fileLocation', name);
     }
 
-    async function deleteFileLocation(id: string) {
-        try {
-            const res = await api.delete(`/fileLocations/${id}`);
-            fileLocations.value = fileLocations.value.filter((fileLocation) => fileLocation.id !== res.data.resourceId);
-            return res.data;
-        }
-        catch(error: any) {
-            if(error.response?.status === 409){
-                toast.add({
-                    severity: 'warn',
-                    summary: error.response.data.message,
-                    life: 3000
-                })
-            }
-        }
+    // Its files and scripts go with it
+    function deleteFileLocation(id: string) {
+        return resourceStore.deleteResource(id);
     }
-    
 
     return { fileLocations, fetchFileLocations, createFileLocation, deleteFileLocation }
 })

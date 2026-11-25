@@ -1,79 +1,63 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
-import { useToast } from 'primevue';
-
-import api from "../../helpers/axios";
+import { computed } from "vue";
 
 import type { Application } from "../../types/application.types";
-import { mapApplicationDto } from "../../mappers/application.mapper";
+import type { InformationFieldReference } from "../../types/informationField.type";
+import type { InformationObjectReference } from "../../types/informationObject.type";
+import { useResourceStore, type StoredResource } from "./resource.store";
+import { useInformationRelationStore } from "../information/informationRelation.store";
 
+// The applications among the resources, in the shape the app uses for them
 export const useApplicationStore = defineStore('application', () => {
-    const applications = ref<Application[]>([]);
+    const resourceStore = useResourceStore();
+    const informationRelationStore = useInformationRelationStore();
 
-    const toast = useToast();
-
-    function setApplications(data: Application[]) {
-        applications.value = data.map(application => ({
-            ...application,
-            type: 'application'
-        }));
-    }
-
-    function setApplication(app: Application) {
-        const application = applications.value.find(a => a.id === app.id);
-        if(!application) {
-            applications.value.push({
-                ...app,
-                type: 'application'
-            });
-        }
-        else {
-            Object.assign(application, app);
-        }
-    }
-
-    async function createAppliction(name: string, viewId: string) {
-        const res = await api.post('/applications', {
-            name: name,
-            viewId: viewId
+    // Information counts as received (position 1) when a relation brings it into the input from another resource, or
+    // into the output from the input of the application itself. Otherwise it was made in the application (position 0)
+    function isReceived(applicationId: string, informationId: string, slot: 'input' | 'output') {
+        return [...informationRelationStore.fieldRelations, ...informationRelationStore.objectRelations].some(relation => {
+            const id = 'informationFieldId' in relation ? relation.informationFieldId : relation.informationObjectId;
+            if (id !== informationId || relation.targetResourceId !== applicationId) return false;
+            return slot === 'input' ? relation.sourceResourceId !== applicationId : relation.sourceResourceId === applicationId;
         });
-        const newApplication: Application = {
-            id: res.data.application.id,
-            name: res.data.application.name,
+    }
+
+    function toApplication(resource: StoredResource): Application {
+        const fieldRefs = (slot: 'input' | 'output'): InformationFieldReference[] => resourceStore.getSlot(resource, slot).fieldIds
+            .map(informationFieldId => ({ informationFieldId, position: isReceived(resource.id, informationFieldId, slot) ? 1 : 0 }));
+        const objectRefs = (slot: 'input' | 'output'): InformationObjectReference[] => resourceStore.getSlot(resource, slot).objectIds
+            .map(informationObjectId => ({ informationObjectId, position: isReceived(resource.id, informationObjectId, slot) ? 1 : 0 }));
+        return {
+            id: resource.id,
             type: 'application',
-            inputInformationObjectRefs: [],
-            outputInformationObjectRefs: [],
-            inputInformationFieldRefs: [],
-            outputInformationFieldRefs: []
-        }
-        applications.value.push(newApplication);
-        return res.data;
+            name: resource.name,
+            version: resource.version ?? '',
+            developer: resource.developer ?? '',
+            hosting: resource.hosting ?? 'unknown',
+            websiteUrl: resource.websiteUrl ?? '',
+            inputInformationFieldRefs: fieldRefs('input'),
+            outputInformationFieldRefs: fieldRefs('output'),
+            inputInformationObjectRefs: objectRefs('input'),
+            outputInformationObjectRefs: objectRefs('output')
+        };
     }
 
-    async function updateApplication(id: string, patch: Partial<Application>) {
-        const res = await api.patch(`/applications/${id}`, patch);
-        const application = applications.value.find(a => a.id === id);
-        if(!application) return;
-        const result: Application = Object.assign(application, mapApplicationDto(res.data));
-        return result;
+    const applications = computed<Application[]>(() =>
+        resourceStore.resources.filter(resource => resource.type === 'application').map(toApplication)
+    );
+
+    function createAppliction(name: string) {
+        return resourceStore.createResource('application', name);
     }
 
-    async function deleteApplication(id: string) {
-        try {
-            const res = await api.delete(`/applications/${id}`);
-            applications.value = applications.value.filter((application) => application.id !== res.data.resourceId);
-            return res.data;
-        }
-        catch(error: any) {
-            if(error.response?.status === 409){
-                toast.add({
-                    severity: 'warn',
-                    summary: error.response.data.message,
-                    life: 3000
-                })
-            }
-        }
+    async function updateApplication(id: string, patch: Partial<Pick<Application, 'name' | 'version' | 'developer' | 'hosting' | 'websiteUrl'>>) {
+        const resource = await resourceStore.updateResource(id, patch);
+        return resource ? toApplication(resource) : undefined;
     }
 
-    return { applications, setApplications, setApplication, createAppliction, updateApplication, deleteApplication }
+    function deleteApplication(id: string) {
+        return resourceStore.deleteResource(id);
+    }
+
+    return { applications, createAppliction, updateApplication, deleteApplication }
 });

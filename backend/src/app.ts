@@ -11,18 +11,13 @@ import environmentRoutes from './routes/environmentRoutes';
 
 import orgRoutes from './routes/organisationRoutes';
 import authRoutes from './routes/auth';
-import applicationRoutes from './routes/resources/applicationRoutes';
-import databaseRoutes from './routes/resources/databaseRoutes';
-import fileLocationsRoutes from './routes/resources/fileLocationRoutes';
-import serverRoutes from './routes/resources/serverRoutes';
-import externalRoutes from './routes/resources/externalRoutes';
+import resourceRoutes from './routes/resourceRoutes';
 import apiRoutes from './routes/apiRoutes';
 import endpointRoutes from './routes/endpointRoutes';
 import informationFieldRoutes from './routes/informationFieldRoutes';
 import informationObjectRoutes from './routes/informationObjectRoutes';
 import informationRelationRoutes from './routes/informationRelationRoutes';
 import connectionRoutes from './routes/connectionRoutes';
-import componentRoutes from './routes/componentRoutes';
 import { keepExternalSourceRelationsInSync } from './services/externalSourceRelation.service';
 
 
@@ -68,15 +63,8 @@ const inEnvironment = [authenticateToken, requireEnvironment];
 // the relations from external elements are kept up to date after every change
 const syncsExternalSources = keepExternalSourceRelationsInSync;
 
-// ** Resources ** //
-app.use('/applications', inEnvironment, syncsExternalSources, applicationRoutes);
-app.use('/databases', inEnvironment, syncsExternalSources, databaseRoutes);
-app.use('/fileLocations', inEnvironment, fileLocationsRoutes);
-app.use('/servers', inEnvironment, serverRoutes);
-app.use('/externals', inEnvironment, syncsExternalSources, externalRoutes);
-
-// ** Components: the parts of a resource (scripts, files) ** //
-app.use('/components', inEnvironment, syncsExternalSources, componentRoutes);
+// ** Resources: everything in the landscape, from servers to the tables of a database ** //
+app.use('/resources', inEnvironment, syncsExternalSources, resourceRoutes);
 
 app.use('/apis', inEnvironment, syncsExternalSources, apiRoutes);
 

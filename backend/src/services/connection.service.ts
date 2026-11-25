@@ -1,10 +1,10 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
-import Component, { KINDS_CONNECTED_THROUGH_RESOURCE } from "../models/component.model";
 import Connection, { CONNECTION_MODELS, IConnection } from "../models/connection.model";
 import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
 import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
-import { getResourceType } from "./externalRelation.service";
+import { findResource, getResourceType } from "./resource.service";
+import { getChildRule } from "../types/resource.type";
 import {
     CONNECTION_KINDS,
     Connection as ConnectionType,
@@ -65,11 +65,13 @@ export async function getPartConnections(user: User, partId: string) {
     return documents.map(toConnection);
 }
 
-// A part and the part it is inside of: a table is inside its database, a file inside its file location. A connection
-// end holds a relation end when it is one of these
+// A resource, and the parent it is connected through (the type table says which: a table through its database, a file
+// through its file location). A connection end holds a relation end when it is one of these
 export async function getHolderIds(user: User, partId: string) {
-    const component = await Component.findOne({ _id: partId, environmentId: user.environmentId, kind: { $in: KINDS_CONNECTED_THROUGH_RESOURCE } });
-    return component ? [partId, component.resourceId.toString()] : [partId];
+    const resource = await findResource(user, partId);
+    if(!resource?.parentId) return [partId];
+    const parent = await findResource(user, resource.parentId.toString());
+    return parent && getChildRule(parent.type, resource.type)?.connectedThroughParent ? [partId, parent._id.toString()] : [partId];
 }
 
 // The connections that can carry information from the source to the target: their ends are those parts, or hold them
@@ -84,13 +86,10 @@ export async function getCarryingConnections(user: User, sourceId: string, targe
 
 // <-- Checking -->
 
-// What a part is: a resource, or a script or file inside one
+// What a part is: its type, when it can be the end of a connection
 async function getPartType(user: User, partId: string): Promise<PartType | undefined> {
-    const resourceType = await getResourceType(user as UserJwtPayload, partId);
-    if(resourceType) return PART_TYPES.includes(resourceType as PartType) ? resourceType as PartType : undefined;
-
-    const component = await Component.findOne({ _id: partId, environmentId: user.environmentId });
-    return component?.kind;
+    const resourceType = await getResourceType(user, partId);
+    return PART_TYPES.includes(resourceType as PartType) ? resourceType as PartType : undefined;
 }
 
 function parsePart(value: any, name: string): PartRef {

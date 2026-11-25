@@ -1,13 +1,12 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
-import Component from "../models/component.model";
 import Endpoint from "../models/endpoint.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
 import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
 import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
-import Application from "../models/resources/application.model";
-import External from "../models/resources/external.model";
+import Resource from "../models/resource.model";
+import { RESOURCE_TYPES, SLOT_NAMES } from "../types/resource.type";
 
 type Kind = 'field' | 'object';
 
@@ -15,9 +14,7 @@ type Kind = 'field' | 'object';
 // is empty: besides its relations it can be held without a relation, and those places need the information to exist
 export async function getInformationUsage(user: UserJwtPayload, kind: Kind, informationId: string) {
     const type = kind === 'field' ? 'Field' : 'Object';
-    const idKey = `information${type}Id`;
     const idsKey = `information${type}Ids`;
-    const listKey = `Information${type}s`;
     const environmentId = user.environmentId;
 
     const has = (...paths: string[]): any => ({ environmentId, $or: paths.map((path) => ({ [path]: informationId })) });
@@ -28,19 +25,8 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
         : await ResourceObjectRelation.countDocuments({ environmentId, informationObjectId: informationId });
     if(relations) usage.push(`${relations} ${relations === 1 ? 'relation' : 'relations'}`);
 
-    const applications = await Application.find(has(`input${listKey}.${idKey}`, `output${listKey}.${idKey}`));
-    usage.push(...applications.map((application) => `Application ${application.name}`));
-
-    const externals = await External.find(has(`provided${listKey}.${idKey}`, `received${listKey}.${idKey}`));
-    usage.push(...externals.map((external) => `External ${external.name}`));
-
-    const components = await Component.find(has(
-        idsKey,
-        `inputInformation${type}Ids`,
-        `outputInformation${type}Ids`
-    ));
-    const COMPONENT_NAMES = { script: 'Script', file: 'File', table: 'Table' };
-    usage.push(...components.map((component) => `${COMPONENT_NAMES[component.kind]} ${component.name}`));
+    const resources = await Resource.find(has(...SLOT_NAMES.map((slot) => `information.${slot}.${kind}Ids`)));
+    usage.push(...resources.map((resource) => `${RESOURCE_TYPES[resource.type].label} ${resource.name}`));
 
     const endpoints = await Endpoint.find(has(idsKey));
     usage.push(...endpoints.map((endpoint) => `Endpoint ${endpoint.name}`));

@@ -1,99 +1,69 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
-import { useToast } from "primevue";
+import { computed } from "vue";
 
-import api from "../../helpers/axios";
 import type { BaseResource } from "../../types/resource.type";
+import { useResourceStore } from "./resource.store";
 
 export interface Server extends BaseResource {
     type: 'server';
     ip?: string;
+    // The resources inside the server: the ones that have it as their parent
     entityIds: string[];
 }
 
+// The servers among the resources
 export const useServerStore = defineStore('server', () => {
-    const servers = ref<Server[]>([]);
+    const resourceStore = useResourceStore();
 
-    const toast = useToast();
-
-    async function fetchServers() {
-        const res = await api.get('/servers');
-        const data = res.data as Server[];
-        servers.value = data.map((d) => ({ 
-            ...d,
-            type: 'server'
-        }));;
-    }
-
-    async function createServer(name: string, viewId: string) {
-        const res = await api.post('/servers', {
-            name,
-            viewId
-        });
-        const newServer: Server = {
-            id: res.data.server.id,
-            name: res.data.server.name,
+    const servers = computed<Server[]>(() => resourceStore.resources
+        .filter(resource => resource.type === 'server')
+        .map(resource => ({
+            id: resource.id,
+            name: resource.name,
             type: 'server',
-            ip: res.data.server.ip,
-            entityIds: res.data.server.entityIds,
-        }
-        servers.value.push(newServer);
-        return res.data;
+            ip: resource.ip,
+            entityIds: resourceStore.getChildren(resource.id).map(child => child.id)
+        }))
+    );
+
+    function fetchServers() {
+        return resourceStore.fetchResources();
     }
 
-    async function updateServer(id: string, patch: Partial<Server>) {
-        const res = await api.patch(`/servers/${id}`, patch);
-        const server = servers.value.find(s => s.id === id);
-        if(!server) return;
-        const result: Server = Object.assign(server, res.data);
-        return result;
+    function createServer(name: string) {
+        return resourceStore.createResource('server', name);
     }
 
-    async function deleteServer(serverId: string) {
-        try {
-            const res = await api.delete(`/servers/${serverId}`);
-            servers.value = servers.value.filter((server) => server.id !== res.data.serverId);
-            return res.data;
-        }
-        catch(error: any) {
-            if(error.response?.status === 409){
-                toast.add({
-                    severity: 'warn',
-                    summary: error.response.data.message,
-                    life: 3000
-                })
-            }
-        }
+    function updateServer(id: string, patch: Partial<Pick<Server, 'name' | 'ip'>>) {
+        return resourceStore.updateResource(id, patch);
     }
 
-    async function addServerEntityId(serverId: string, entityId: string) {
-        const res = await api.post(`/servers/${serverId}/entity`, {
-            entityId,
-        });
-        const server = servers.value.find((server) => server.id === serverId);
-        if(!server) return;
-        server.entityIds = res.data;
+    function deleteServer(serverId: string) {
+        return resourceStore.deleteResource(serverId);
     }
 
+    // The resource goes into the server
+    function addServerEntityId(serverId: string, entityId: string) {
+        return resourceStore.setParent(entityId, serverId);
+    }
+
+    // The list of the server was changed in place (a resource replaced by another one): what left it goes out of the
+    // server, what came in goes into it
     async function updateServerEntityIds(serverId: string) {
         const server = servers.value.find((server) => server.id === serverId);
         if(!server) return;
-        const res = await api.patch(`/servers/${serverId}/entity`, {
-            entityIds: server?.entityIds,
-        });
-        server.entityIds = res.data.entityIds;
+        const wanted = new Set(server.entityIds);
+        const current = resourceStore.getChildren(serverId).map(child => child.id);
+        for(const id of current.filter(id => !wanted.has(id))) await resourceStore.setParent(id, null);
+        for(const id of [...wanted].filter(id => !current.includes(id))) await resourceStore.setParent(id, serverId);
     }
 
-    async function removeServerEntityIds(serverId: string, entityIndex: number) {
+    function removeServerEntityIds(serverId: string, entityIndex: number) {
         const server = servers.value.find((server) => server.id === serverId);
-        if(!server) return;
-        const updatedEntityIds = server.entityIds.filter((_, index) => index !== entityIndex);
-        const res = await api.patch(`/servers/${serverId}/entity`, {
-            entityIds: updatedEntityIds,
-        });
-        server.entityIds = res.data.entityIds;
+        const entityId = server?.entityIds[entityIndex];
+        if(!entityId) return;
+        return resourceStore.setParent(entityId, null);
     }
-
 
     return { servers, fetchServers, createServer, updateServer, deleteServer, addServerEntityId, updateServerEntityIds, removeServerEntityIds }
 });

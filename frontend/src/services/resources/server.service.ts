@@ -1,11 +1,9 @@
 import { computed } from "vue";
-import { useViewStore } from "../../stores/canvas/view.store";
 import { useServerStore, type Server } from "../../stores/resources/server.store";
 
 
 export function useServerService() {
     const serverStore = useServerStore();
-    const viewStore = useViewStore();
 
     const serverMap = computed(() => {
         const map = new Map<string, Server>();
@@ -18,14 +16,11 @@ export function useServerService() {
     });
 
     async function createServer(name: string) {
-        const currentViewId = viewStore.currentViewId;
-        const res = await serverStore.createServer(name, currentViewId);
-        viewStore.addViewNode(res.viewNode);
+        await serverStore.createServer(name);
     }
 
     async function removeServer(serverId: string) {
-        const res = await serverStore.deleteServer(serverId);
-        viewStore.removeViewNode(res.viewNodeId);
+        await serverStore.deleteServer(serverId);
     }
 
     function getServer(id: string): Server | undefined {
