@@ -382,6 +382,7 @@ export async function addInformation(user: User, resourceId: string, slot: unkno
                 informationId,
                 sourceResourceId: information.sourceResourceId,
                 targetResourceId: resourceId,
+                targetSlot: usedSlot,
                 connectionId: information.connectionId ?? null
             });
         }
@@ -424,6 +425,15 @@ export async function putFieldBackInSlot(user: User, resourceId: string, slot: S
 }
 
 // The resources that send this object on (it is in one of their sending slots)
+// Whether the resource has the information in one of these slots. A field also counts when it is inside an object there
+export async function holdsInformation(user: User, resource: IResource, slots: Slot[], kind: Kind, informationId: string) {
+    if(getSlotsIds(resource, slots, kind).includes(informationId)) return true;
+    if(kind === 'object') return false;
+    const objectIds = getSlotsIds(resource, slots, 'object');
+    if(!objectIds.length) return false;
+    return !!(await InformationObject.exists({ environmentId: user.environmentId, _id: { $in: objectIds }, informationFieldIds: informationId }));
+}
+
 export async function findSendersOf(user: User, kind: Kind, informationId: string) {
     const resources = await findResources(user);
     return resources.filter((resource) => getSlotsIds(resource, getSendingSlots(resource.type), kind).includes(informationId));

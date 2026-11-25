@@ -9,6 +9,7 @@
     import { useConnectionParts, type PartOption } from '../../services/connectionParts.service';
     import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
     import type { Connection, ConnectionInput, ConnectionKind, PartType } from '../../types/connection.types';
+    import { RESOURCE_TYPES } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
     // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
@@ -133,7 +134,8 @@
     }
 
     function getObjectOptions(end: ConnectionEnd) {
-        if (!isIncoming.value && partService.getPart(end.resourceId)?.type === 'table') return [];
+        const receiverType = partService.getPart(end.resourceId)?.type;
+        if (!isIncoming.value && receiverType && RESOURCE_TYPES[receiverType].onlyFields) return [];
         return byLabel(getEndObjectOptions(getSenderEnd(end)));
     }
 

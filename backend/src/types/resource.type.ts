@@ -162,6 +162,18 @@ export function getSendingSlots(type: ResourceType): Slot[] {
     return RESOURCE_TYPES[type].slots.filter((slot) => SLOTS[slot].sends);
 }
 
+export function getReceivingSlots(type: ResourceType): Slot[] {
+    return RESOURCE_TYPES[type].slots.filter((slot) => SLOTS[slot].receives);
+}
+
+// The ways information can go into a slot of a resource: between two resources out of a slot that sends of the source
+// into a slot that receives of the target; inside one resource only along one of its internal flows (from its input to
+// its output). Every relation follows one of these
+export function getRelationRoutes(sourceType: ResourceType, targetType: ResourceType, inside: boolean): { from: Slot, to: Slot }[] {
+    if(inside) return RESOURCE_TYPES[sourceType].internalFlows;
+    return getSendingSlots(sourceType).flatMap((from) => getReceivingSlots(targetType).map((to) => ({ from, to })));
+}
+
 // Whether information can go from one slot to another inside a resource of this type, without a connection
 export function hasInternalFlow(type: ResourceType) {
     return RESOURCE_TYPES[type].internalFlows.length > 0;

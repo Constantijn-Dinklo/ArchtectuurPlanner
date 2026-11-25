@@ -1,13 +1,17 @@
 import { UserJwtPayload } from "../middelware";
 import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
 import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
-import { getReceivingSlot, getSlotRule, hasInternalFlow, isHolder } from "../types/resource.type";
-import { addToSlot, getResourceType, removeFromSlot, syncSlotsWithRelations } from "./resource.service";
+import { describeType, getReceivingSlot, getRelationRoutes, getSlotRule, isHolder, Slot } from "../types/resource.type";
+import { addToSlot, findResource, getResourceType, holdsInformation, removeFromSlot, syncSlotsWithRelations } from "./resource.service";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getHolderIds } from "./connection.service";
 
 // Every relation is one piece of information moving from a source to a target, through a connection whose ends hold
 // the ends of the relation: the same resource, or the database of a table or file location of a file. The one
 // exception: inside one resource whose type has internal flows (from its input to its output) there is no connection.
+//
+// A relation follows the slots (SLOTS in types/resource.type.ts): it goes out of a slot of the source that sends and
+// that holds the information, into a slot of the target that receives. Inside one resource it goes along one of the
+// internal flows of its type instead.
 //
 // Only resources that hold information (holders) are the ends of relations. Relations added by hand, from what a
 // resource receives from or sends to another resource, also give the receiver what it receives, in the slot of its
@@ -22,6 +26,8 @@ export interface RelationToCreate {
     informationId: string;
     sourceResourceId: string;
     targetResourceId: string;
+    // The slot of the target it goes into, when the caller chose one; otherwise any slot of the target that fits
+    targetSlot?: Slot;
     connectionId?: string | null;
 }
 
@@ -43,15 +49,34 @@ export async function checkRelationConnection(user: User, sourceId: string, targ
     }
 }
 
+// The relation has to follow one of the routes the slots allow, and the source has to have the information where the
+// route starts
+async function checkRelationSlots(user: User, relation: RelationToCreate, isInside: boolean) {
+    const source = await findResource(user, relation.sourceResourceId);
+    const target = isInside ? source : await findResource(user, relation.targetResourceId);
+    if(!source || !isHolder(source.type)) throw new Error("Unknown source");
+    if(!target || !isHolder(target.type)) throw new Error("Unknown target");
+
+    const routes = getRelationRoutes(source.type, target.type, isInside)
+        .filter((route) => !relation.targetSlot || route.to === relation.targetSlot);
+    if(!routes.length) {
+        if(isInside) throw new Error("Information cannot go from this resource to itself");
+        throw new Error(relation.targetSlot
+            ? `The ${relation.targetSlot} of ${describeType(target.type)} cannot receive information from another resource`
+            : `${describeType(source.type, true)} cannot send information to ${describeType(target.type)}`);
+    }
+
+    const fromSlots = [...new Set(routes.map((route) => route.from))];
+    if(!(await holdsInformation(user, source, fromSlots, relation.kind, relation.informationId))) {
+        throw new Error(`${source.name} does not have this ${relation.kind} in its ${fromSlots.join(' or ')}, so it cannot send it`);
+    }
+    return { sourceType: source.type, targetType: target.type };
+}
+
 // Creates the relation, unless the same one already exists. Every relation is made here
 export async function createRelation(user: User, relation: RelationToCreate) {
-    const sourceType = await getResourceType(user, relation.sourceResourceId);
-    const targetType = await getResourceType(user, relation.targetResourceId);
-    if(!sourceType || !isHolder(sourceType)) throw new Error("Unknown source");
-    if(!targetType || !isHolder(targetType)) throw new Error("Unknown target");
-
     const isInside = relation.sourceResourceId === relation.targetResourceId;
-    if(isInside && !hasInternalFlow(sourceType)) throw new Error("Information cannot go from this resource to itself");
+    const { sourceType, targetType } = await checkRelationSlots(user, relation, isInside);
     const connectionId = isInside ? null : relation.connectionId ?? null;
     if(!isInside && !connectionId) throw new Error("A relation goes through one connection");
     if(connectionId) await checkRelationConnection(user, relation.sourceResourceId, relation.targetResourceId, connectionId);
