@@ -1,5 +1,5 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
-import { CONNECTION_KINDS, ConnectionKind, PART_TYPES, PartType } from '../types/connection.type';
+import { CONNECTION_KIND_NAMES, ConnectionKind, PART_TYPES, PartType } from '../types/connection.type';
 
 // One collection for every connection, with a schema per kind for the fields only that kind has (discriminators).
 // Only the connection service uses these models: the rest of the backend works with the types in connection.type.ts
@@ -96,14 +96,12 @@ const KIND_SCHEMAS: Record<ConnectionKind, Schema> = {
     database: new Schema({}),
     file: new Schema({}),
     manual: new Schema({}),
-    email: new Schema({}),
-    feature: new Schema({}),
     unknown: new Schema({}),
     undecided: new Schema({})
 };
 
 export const CONNECTION_MODELS = Object.fromEntries(
-    CONNECTION_KINDS.map((kind) => [kind, Connection.discriminator(`Connection_${kind}`, KIND_SCHEMAS[kind], kind)])
+    CONNECTION_KIND_NAMES.map((kind) => [kind, Connection.discriminator(`Connection_${kind}`, KIND_SCHEMAS[kind], kind)])
 ) as unknown as Record<ConnectionKind, Model<IConnection>>;
 
 export default Connection;

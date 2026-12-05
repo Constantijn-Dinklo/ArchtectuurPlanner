@@ -9,7 +9,7 @@ Work through the steps in order and tick items off as they are done. Marked *(un
 Three things make up the landscape:
 
 - **Resources**: everything in the landscape, each inside a parent: servers, applications, databases, file locations, external elements, scripts, files, tables, and later endpoints. Some resources **hold information** (fields and objects), some **hold other resources**, and some both
-- **Connections**: a directed link from one resource to another, saying *how* information can get there: through an API, a database connection, a file, by hand, or `unknown`
+- **Connections**: a directed link from one resource to another, saying *how* information can get there: through an API, a database connection, a file, by hand, or `unknown`. What each kind allows is in one table, `CONNECTION_KINDS`
 - **Relations**: one information field or object going from one resource that holds information to another, always through one connection
 
 All rules about what a resource can do come from **one type table** (`RESOURCE_TYPES`), not from checks per type in the code.
@@ -38,7 +38,17 @@ All rules about what a resource can do come from **one type table** (`RESOURCE_T
 - **Every slot has a direction** (`SLOTS`): `input` and `receives` only receive, `output` and `provides` only send, `contains` does both (a table or file is written to and read from)
 - **A relation goes from a slot that sends to a slot that receives**, through a connection. Its ends are the ends of the connection, or a table or file inside one of them
 - **The one exception is data in the type table** (internal flows): information goes without a connection from `input` to `output` inside an application or script (`internalFlows`), and from the `output` of an application to its own endpoints (`flowFromParent`)
-- **Which resources can be connected** follows from the type table: the source has a slot that sends (or is the parent of one), the target a slot that receives (or is the parent of one). What a connection kind allows (a `database` connection goes to or from a database, `undecided` only between applications and external elements) is a separate table, `CONNECTION_KINDS`
+- **Which resources can be connected** follows from the type table: the source has a slot that sends (or is the parent of one), the target a slot that receives (or is the parent of one)
+- **What a connection kind allows** is the `CONNECTION_KINDS` table, never a check per kind in the code:
+
+  | Kind | Ends | Carries information | Picked when connecting |
+  |---|---|---|---|
+  | `api` | between applications, external elements and scripts, through an api of its source | yes | no |
+  | `database` | a database on one end (not a table) | yes | when a database is on one end |
+  | `file` | a file location on one end | yes | when a file location is on one end |
+  | `manual` | anything | yes | no |
+  | `unknown` | anything | yes | no |
+  | `undecided` | between applications, external elements and scripts | no | otherwise |
 - **One connection per way and direction**: three APIs between two applications are three connections, and a database that is read and written has two
 - **Where information comes from** is an id on the field or object (`originId`, a resource)
 - **Drawing**: an end is drawn at the closest visible resource, found by walking up the parents (a script at its application while scripts are hidden). A connection is shown per table or file it reaches. A connection of which both ends fall in the same visible resource is counted on that resource instead of drawn as an arrow
@@ -65,7 +75,7 @@ The type table stores per type:
     - Keep the objects in the store stable: a fetch updates only what changed (`helpers/mergeById.ts`), so nothing is drawn again for data that stayed the same. After a change the resources, relations and connections are fetched again in one place (`services/refresh.ts`)
     - Let `syncsExternalSources` skip `/resources` writes that cannot change a relation from an external element (creating a resource, changing its own fields), since every response waits for the whole sync
 - [x] Add the `SLOTS` table, and check every relation against it, in `createRelation` in the backend and where the frontend offers ends. It replaces what the code now knows in several places (`addToReceiver`, "Reads from offers what a file contains"). `getRelationRoutes` says which slot information can go from and to; `createRelation` refuses a relation that follows none of them, or whose source does not hold the information where the route starts. The relations the sync of external elements makes follow the same routes by how they are built
-- [ ] Add the `CONNECTION_KINDS` table and check connections against it instead of per kind
+- [x] Add the `CONNECTION_KINDS` table and check connections against it instead of per kind. The backend refuses a connection whose ends do not fit its kind, `connectParts` picks the kind from the table, and the frontend only offers the kinds that fit the two ends (the kind dropdowns, "+ Other way…", the API picker). `email` and `feature` are removed: `npm run migrate:connection-kinds` turns existing ones into `unknown`
 - [ ] Allow connections between resources inside the same parent (file → file, script → file in one file location): from inside, a table or file is connected directly
 - [ ] Draw every end at the closest visible resource by walking up the parents, for the arrows, their pieces per table or file, and their warnings. Count the connections inside one visible resource on that resource
 - [ ] Let information go from an input to an output inside a script, through `internalFlows`
@@ -80,7 +90,7 @@ Do this before the pilot, so no live data has to be migrated.
 - [ ] Work out how information flow warns about information that lost where it comes from. Keeping the information is right, but it should get a warning:
   - A script sends information to an application and the script is deleted: the information stays in the application, but nothing brings it there any more, and the application is not its source either
   - A script stops writing a field to a table (the write is removed, the script stays): the field stays in the table. Warn only when nothing else writes that field to the table
-- [ ] Work out what a file location is: for now it groups files, and connections to its files go to it
+- [ ] Work out what a file location is: for now it groups files, and connections to its files go to it. Maybe it is only a folder and connections should go to the files themselves. Think about network shares and SFTP servers here as well: they have a login like a database's connection string, which may belong on the `file` connection or on the file location
 - [ ] Hide or disable editing in the frontend for viewers. Until then a viewer sees edit controls, and their changes fail with "A viewer cannot make changes in this environment"
 - [ ] Remove that anyone can create an organisation: `POST /org/create` is public, and the login page still has a form for it. Close the route, remove the form, and decide how a new organisation and its first admin are made instead (for example by a script)
 

@@ -3,7 +3,7 @@
     import { vCollapsible } from '../directives/collapsible';
     import { usePartService } from '../services/part.service';
     import { useInformationSourceService } from '../services/informationSource.service';
-    import { getConnectionKindInfo, type Connection } from '../types/connection.types';
+    import { getConnectionKindInfo, getConnectionKindRule, type Connection } from '../types/connection.types';
 
     // The connections of a resource, in either direction. What goes through a connection, and how it works,
     // is shown and changed by selecting its edge on the canvas
@@ -30,17 +30,18 @@
         unknown: boolean;
     }
 
-    const STORE_TYPES = ['database', 'table', 'fileLocation', 'file'];
-
+    // The end that is read and written: the one the kind is for (a database connection's database, a file connection's
+    // file location)
     function isStore(connection: Connection, end: 'source' | 'target') {
-        return STORE_TYPES.includes(connection[end].type);
+        const oneEndIs: readonly string[] | undefined = getConnectionKindRule(connection.kind).oneEndIs;
+        return !!oneEndIs?.includes(connection[end].type);
     }
 
     const rows = computed<ConnectionRow[]>(() => {
         const result = new Map<string, ConnectionRow>();
         for (const connection of props.connections) {
             const storeEnd = isStore(connection, 'source') ? 'source' : isStore(connection, 'target') ? 'target' : undefined;
-            if (!storeEnd || (connection.kind !== 'database' && connection.kind !== 'file')) {
+            if (!storeEnd) {
                 result.set(connection.id, {
                     key: connection.id,
                     connections: [connection],

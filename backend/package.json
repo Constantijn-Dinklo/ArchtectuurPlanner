@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "seed:test-users": "ts-node src/scripts/seedTestUsers.ts",
     "clear:environment": "ts-node src/scripts/clearEnvironment.ts",
-    "migrate:resources": "ts-node src/scripts/migrateToResources.ts"
+    "migrate:resources": "ts-node src/scripts/migrateToResources.ts",
+    "migrate:connection-kinds": "ts-node src/scripts/migrateConnectionKinds.ts"
   },
   "keywords": [],
   "author": "",

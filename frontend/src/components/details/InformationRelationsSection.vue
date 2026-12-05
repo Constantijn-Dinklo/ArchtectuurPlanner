@@ -8,7 +8,7 @@
     import { Select } from 'primevue';
     import { useConnectionParts, type PartOption } from '../../services/connectionParts.service';
     import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
-    import type { Connection, ConnectionInput, ConnectionKind, PartType } from '../../types/connection.types';
+    import { getConnectionKindRule, type Connection, type ConnectionInput, type ConnectionKind, type PartType } from '../../types/connection.types';
     import { RESOURCE_TYPES } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
@@ -81,10 +81,10 @@
             return end;
         }
 
-        // The end of a connection: its own part for an application or external element, otherwise the resource. An
-        // undecided connection only shows the resource
+        // The end of a connection: its own part for an application or external element, otherwise the resource. A
+        // connection that carries nothing yet (undecided) only shows the resource
         function getConnectionEnd(otherId: string, connection: Connection | undefined) {
-            if (!connection || connection.kind === 'undecided' || !isPerConnection(otherId)) return getEnd({ resourceId: otherId });
+            if (!connection || !getConnectionKindRule(connection.kind).carriesInformation || !isPerConnection(otherId)) return getEnd({ resourceId: otherId });
             return getEnd({
                 resourceId: otherId,
                 connectionId: connection.id,
@@ -117,8 +117,8 @@
 
     // An application or external element has the ways information goes as its parts, through an api of the sender
     function getPartSpec(otherId: string, partEnds: ConnectionEnd[]) {
-        const senderId = isIncoming.value ? otherId : props.resourceId;
-        return connectionParts.forResource(otherId, partEnds, () => connectionParts.connectionTypes(otherId, senderId, partEnds));
+        const [sourceId, targetId] = getEnds(otherId);
+        return connectionParts.forResource(otherId, partEnds, () => connectionParts.connectionTypes(otherId, sourceId, targetId, partEnds));
     }
 
     // <-- What can go on an end -->
@@ -175,9 +175,9 @@
         return informationSourceService.getCarryingConnections(sourceId, targetId);
     }
 
-    // Picking a resource connects the two: undecided between applications and external elements, otherwise the
-    // database or file connection. The first way chosen fills in the undecided connection, every next way is a
-    // connection of its own
+    // Picking a resource connects the two with the kind that fits them: undecided between applications and external
+    // elements, otherwise the database or file connection. The first way chosen fills in the undecided connection,
+    // every next way is a connection of its own
     async function connect(target: ConnectionEndTarget) {
         const [sourceId, targetId] = getEnds(target.resourceId);
 
@@ -190,7 +190,7 @@
         const method = target.connectionKind === 'api'
             ? { kind: 'api' as const, apiId: target.apiId! }
             : { kind: target.connectionKind as Exclude<ConnectionKind, 'api'> };
-        const undecided = getConnectionsWith(target.resourceId).find(connection => connection.kind === 'undecided');
+        const undecided = getConnectionsWith(target.resourceId).find(connection => !getConnectionKindRule(connection.kind).carriesInformation);
         if (undecided) {
             await connectionStore.updateConnection(undecided.id, method);
             return;
@@ -217,8 +217,9 @@
         return relations;
     }
 
-    // A connection, with what goes through it, or a table of a database or file of a file location. Like a database without tables, the two stay
-    // connected without a way chosen when the last way goes: the resource itself is removed with its own row
+    // A connection, with what goes through it, or a table of a database or file of a file location. Like a database
+    // without tables, the two stay connected without a way chosen when the last way goes: the resource itself is
+    // removed with its own row
     async function removeEnd(index: number) {
         const end = ends.value[index];
         if (!end) return;

@@ -3,6 +3,7 @@ import ResourceFieldRelation from "../models/information/resourceFieldRelation.m
 import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
 import { describeType, getReceivingSlot, getRelationRoutes, getSlotRule, isHolder, Slot } from "../types/resource.type";
 import { addToSlot, findResource, getResourceType, holdsInformation, removeFromSlot, syncSlotsWithRelations } from "./resource.service";
+import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getHolderIds } from "./connection.service";
 
 // Every relation is one piece of information moving from a source to a target, through a connection whose ends hold
@@ -43,7 +44,7 @@ function getIdKey(kind: Kind) {
 export async function checkRelationConnection(user: User, sourceId: string, targetId: string, connectionId: string) {
     const connection = await getConnection(user, connectionId);
     if(!connection) throw new Error("The connection of the relation does not exist");
-    if(connection.kind === 'undecided') throw new Error("Choose how the information goes first");
+    if(!getConnectionKindRule(connection.kind).carriesInformation) throw new Error("Choose how the information goes first");
     if(!(await getHolderIds(user, sourceId)).includes(connection.source.id) || !(await getHolderIds(user, targetId)).includes(connection.target.id)) {
         throw new Error("The connection does not go from the source to the target of the relation");
     }
@@ -102,7 +103,7 @@ export async function addInformationRelation(user: UserJwtPayload, relation: Rel
     let connectionId = relation.connectionId ?? null;
     if(!connectionId) {
         const connection = (await getCarryingConnections(user, relation.sourceResourceId, relation.targetResourceId))
-            .find((candidate) => candidate.kind !== 'undecided');
+            .find((candidate) => getConnectionKindRule(candidate.kind).carriesInformation);
         connectionId = connection?.id ?? (await connectParts(user, relation.sourceResourceId, relation.targetResourceId)).id;
     }
 

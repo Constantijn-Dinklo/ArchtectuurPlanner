@@ -108,30 +108,32 @@ export function useConnectionParts() {
         };
     }
 
-    // The ways information goes to or from another resource, each a connection of its own: an api of the sender (the
-    // most common way, so it has its own dropdown), or another way. An api is one way, so it is used once; another kind
-    // can be used more often (two ways by hand)
-    function connectionTypes(resourceId: string, senderId: string, ends: ConnectionEnd[]): PartSpec {
+    // The ways information goes from the source to the target, each a connection of its own: an api of the source (the
+    // most common way, so it has its own dropdown, when the kinds allow one between the two), or another way. An api is
+    // one way, so it is used once; another kind can be used more often (two ways by hand). resourceId is the connected
+    // resource the parts are shown for
+    function connectionTypes(resourceId: string, sourceId: string, targetId: string, ends: ConnectionEnd[]): PartSpec {
         const toTargets = (options: MethodOption[]) => options.map(option => ({
             key: option.key,
             target: { resourceId, connectionKind: option.kind, apiId: option.apiId },
             label: option.label
         }));
-        const isOwnApi = senderId === resourceId;
+        const isOwnApi = sourceId === resourceId;
+        const apiPicker: PartPicker = {
+            placeholder: '+ API…',
+            options: toTargets(informationSourceService.getApiMethodOptions(sourceId, targetId))
+                .map(option => ({ ...option, disabled: ends.some(end => end.apiId === option.target.apiId) })),
+            emptyMessage: isOwnApi ? 'This has no APIs yet' : 'The sender has no APIs yet',
+            filterPlaceholder: 'Search API'
+        };
         return {
             emptyText: 'No connection types yet',
             removeTitle: 'Remove this connection, with what goes through it',
             pickers: [
-                {
-                    placeholder: '+ API…',
-                    options: toTargets(informationSourceService.getApiMethodOptions(senderId))
-                        .map(option => ({ ...option, disabled: ends.some(end => end.apiId === option.target.apiId) })),
-                    emptyMessage: isOwnApi ? 'This has no APIs yet' : 'The sender has no APIs yet',
-                    filterPlaceholder: 'Search API'
-                },
+                ...(informationSourceService.canGoThroughApi(sourceId, targetId) ? [apiPicker] : []),
                 {
                     placeholder: '+ Other way…',
-                    options: toTargets(informationSourceService.getOtherMethodOptions()).map(option => ({ ...option, disabled: false })),
+                    options: toTargets(informationSourceService.getOtherMethodOptions(sourceId, targetId)).map(option => ({ ...option, disabled: false })),
                     emptyMessage: 'No other ways'
                 }
             ]

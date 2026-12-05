@@ -9,7 +9,7 @@
   import { useResourceStore } from '../stores/resources/resource.store';
   import { usePartService } from '../services/part.service';
   import { CONNECTION_END_TYPES } from '../types/resource.type';
-  import { CONNECTION_KINDS, getConnectionKindInfo, type Connection, type ConnectionKind, type PartType } from '../types/connection.types';
+  import { getConnectionKindInfo, getConnectionKindRule, getKindOptions, getKindWhenConnecting, type Connection, type ConnectionKind, type PartType } from '../types/connection.types';
 
   // Every connection between two resources, in one table. A connection always has both ends, so a new one is made
   // with the row at the top. Its ends never change: how it goes (the kind) and the description can
@@ -42,17 +42,20 @@
   const newKind = ref<ConnectionKind>('undecided');
   const newApiId = ref<string>();
 
-  // The kind starts as what fits the two ends: with a database or file location the way is known, between applications
-  // and external elements it can stay undecided
+  // The kind starts as what fits the two ends: with a database or file location the way is known, between applications and
+  // external elements it can stay undecided. Only the kinds that fit the two can be chosen
+  const getType = (id: string | undefined) => resourceStore.getResource(id)?.type;
   watch([newSourceId, newTargetId], ([sourceId, targetId]) => {
-    const types = [sourceId, targetId].map(id => resourceStore.getResource(id)?.type);
-    newKind.value = types.includes('database') ? 'database' : types.includes('fileLocation') ? 'file' : 'undecided';
+    newKind.value = getKindWhenConnecting(getType(sourceId), getType(targetId));
   });
+  const newKindOptions = computed(() => getKindOptions(getType(newSourceId.value), getType(newTargetId.value)));
+  const needsApi = (kind: ConnectionKind) => !!getConnectionKindRule(kind).throughApiOfSource;
 
   const newSourceApis = computed(() => newSourceId.value ? apiStore.getApplicationApis(newSourceId.value) : []);
   const canAdd = computed(() =>
     !!newSourceId.value && !!newTargetId.value && newSourceId.value !== newTargetId.value &&
-    (newKind.value !== 'api' || !!newApiId.value)
+    newKindOptions.value.some(option => option.kind === newKind.value) &&
+    (!needsApi(newKind.value) || !!newApiId.value)
   );
 
   function toPart(partId: string) {
@@ -141,14 +144,14 @@
       />
       <Select
         v-model="newKind"
-        :options="CONNECTION_KINDS"
+        :options="newKindOptions"
         option-label="label"
         option-value="kind"
         size="small"
         class="new-connection-kind"
       />
       <Select
-        v-if="newKind === 'api'"
+        v-if="needsApi(newKind)"
         v-model="newApiId"
         :options="newSourceApis"
         option-label="url"
@@ -204,7 +207,7 @@
               :value="choosingApiFor === data.id ? 'api' : data.kind"
               @change="changeKind(data, ($event.target as HTMLSelectElement).value as ConnectionKind)"
             >
-              <option v-for="option in CONNECTION_KINDS" :key="option.kind" :value="option.kind">
+              <option v-for="option in getKindOptions(data.source.type, data.target.type, data.kind)" :key="option.kind" :value="option.kind">
                 {{ option.label }}
               </option>
             </select>

@@ -6,10 +6,13 @@ import ResourceObjectRelation from "../models/information/resourceObjectRelation
 import { findResource, getResourceType } from "./resource.service";
 import { getChildRule } from "../types/resource.type";
 import {
-    CONNECTION_KINDS,
     Connection as ConnectionType,
     ConnectionInput,
     ConnectionKind,
+    getConnectionKindRule,
+    getKindProblem,
+    getKindWhenConnecting,
+    isConnectionKind,
     PART_TYPES,
     PartRef,
     PartType
@@ -18,10 +21,8 @@ import {
 // The only place that reads and writes connections. Everything else uses these functions and the types in
 // connection.type.ts, so how connections are stored can change without the rest of the backend noticing.
 //
-// The ends of a connection have to exist with the type they say they have, and fit the kind:
-// - an api connection goes through an api of its source (an application or external element)
-// - a database connection has a database (or a table of one) on one end
-// The ends of a connection never change: a connection to somewhere else is a new connection
+// The ends of a connection have to exist with the type they say they have, and fit the kind (CONNECTION_KINDS). The
+// ends of a connection never change: a connection to somewhere else is a new connection
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
@@ -98,8 +99,8 @@ function parsePart(value: any, name: string): PartRef {
 }
 
 function parseKind(value: unknown): ConnectionKind {
-    if(!CONNECTION_KINDS.includes(value as ConnectionKind)) throw new Error("Unknown kind of connection");
-    return value as ConnectionKind;
+    if(!isConnectionKind(value)) throw new Error("Unknown kind of connection");
+    return value;
 }
 
 // What a request asks for, with only the fields its kind has
@@ -122,22 +123,15 @@ async function checkConnection(user: User, input: ConnectionInput) {
         if(await getPartType(user, end.id) !== end.type) throw new Error(`The ${name} of the connection does not exist`);
     }
 
-    if(input.kind === 'api') {
-        const api = await Api.findOne({ _id: input.apiId, environmentId: user.environmentId });
+    const problem = getKindProblem(input.kind, input.source.type, input.target.type);
+    if(problem) throw new Error(problem);
+
+    if(getConnectionKindRule(input.kind).throughApiOfSource) {
+        const apiId = 'apiId' in input ? input.apiId : undefined;
+        const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
         if(!api || api.applicationId?.toString() !== input.source.id) {
             throw new Error("The api of an api connection belongs to its source");
         }
-    }
-
-    if(input.kind === 'database' && ![input.source.type, input.target.type].some((type) => type === 'database' || type === 'table')) {
-        throw new Error("A database connection has a database on one of its ends");
-    }
-
-    // With a database or file location the way is always known; only between applications, external elements and
-    // scripts it can still be open
-    const OPEN_TYPES: PartType[] = ['application', 'external', 'script'];
-    if(input.kind === 'undecided' && ![input.source.type, input.target.type].every((type) => OPEN_TYPES.includes(type))) {
-        throw new Error("Only a connection between applications, external elements or scripts can be left undecided");
     }
 }
 
@@ -169,8 +163,8 @@ export async function updateConnection(user: User, connectionId: string, body: a
     });
     await checkConnection(user, input);
 
-    // Without a way chosen nothing can go through it
-    if(input.kind === 'undecided' && existing.kind !== 'undecided') {
+    // Through a kind that carries nothing, nothing can go
+    if(!getConnectionKindRule(input.kind).carriesInformation && getConnectionKindRule(existing.kind).carriesInformation) {
         const hasRelations = await ResourceFieldRelation.exists({ environmentId: user.environmentId, connectionId })
             || await ResourceObjectRelation.exists({ environmentId: user.environmentId, connectionId });
         if(hasRelations) throw new Error("Information still goes through this connection: remove it first, or choose another way");
@@ -187,8 +181,9 @@ export async function updateConnection(user: User, connectionId: string, body: a
 }
 
 // Connects the source to the target in this direction when nothing connects them yet, and returns the connection. A
-// table is connected through its database, a file through its file location. The kind is what fits the two: a database connection when a database is
-// involved, a file for a file location, otherwise undecided: the two are connected, but how is still to be chosen
+// table is connected through its database, a file through its file location. The kind is what fits the two
+// (getKindWhenConnecting): a database connection when a database is involved, a file connection for a file location,
+// otherwise undecided: the two are connected, but how is still to be chosen
 export async function connectParts(user: User, sourceId: string, targetId: string) {
     const toEnd = async (partId: string): Promise<PartRef> => {
         const holderIds = await getHolderIds(user, partId);
@@ -203,9 +198,9 @@ export async function connectParts(user: User, sourceId: string, targetId: strin
     const [existing] = await getConnectionsBetween(user, source.id, target.id);
     if(existing) return existing;
 
-    const types = [source.type, target.type];
-    const kind: Exclude<ConnectionKind, 'api'> = types.includes('database') ? 'database' : types.includes('fileLocation') ? 'file' : 'undecided';
-    return createConnection(user, { kind, source, target });
+    const kind = getKindWhenConnecting(source.type, target.type);
+    if(getConnectionKindRule(kind).throughApiOfSource) throw new Error("Choose the api the connection goes through");
+    return createConnection(user, { kind: kind as Exclude<ConnectionKind, 'api'>, source, target });
 }
 
 // The parts were removed: so are their connections

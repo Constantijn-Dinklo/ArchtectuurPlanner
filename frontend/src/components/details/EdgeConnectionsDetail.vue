@@ -8,7 +8,7 @@
     import { usePartService } from '../../services/part.service';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import { CONNECTION_KINDS, getConnectionKindInfo, type Connection, type ConnectionKind } from '../../types/connection.types';
+    import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
@@ -244,7 +244,7 @@
                             :value="shownKind(card.connection)"
                             @change="chooseKind(card.connection, ($event.target as HTMLSelectElement).value as ConnectionKind)"
                         >
-                            <option v-for="option in CONNECTION_KINDS" :key="option.kind" :value="option.kind">
+                            <option v-for="option in getKindOptions(card.connection.source.type, card.connection.target.type, card.connection.kind)" :key="option.kind" :value="option.kind">
                                 {{ option.label }}
                             </option>
                         </select>

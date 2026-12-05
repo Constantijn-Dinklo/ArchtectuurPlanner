@@ -2,7 +2,7 @@
     import { computed } from 'vue';
     import { BaseEdge, getBezierPath, type EdgeProps } from '@vue-flow/core';
     import type { CanvasEdge } from '../../projections/types/canvasEdge';
-    import { getConnectionKindInfo } from '../../types/connection.types';
+    import { getConnectionKindRule } from '../../types/connection.types';
 
     const props = defineProps<EdgeProps<CanvasEdge['data']>>();
 
@@ -25,7 +25,7 @@
     // Only connections that are not a system link (an API or a database connection), such as by hand, a file or
     // unknown: shown with a dashed line
     const isLooseOnly = computed(() =>
-        kinds.value.length > 0 && kinds.value.every(kind => kind !== 'api' && kind !== 'database')
+        kinds.value.length > 0 && kinds.value.every(kind => !getConnectionKindRule(kind).systemLink)
     );
 
     function plural(count: number, single: string, multiple: string) {
@@ -36,8 +36,8 @@
     // shows as the dashed line
     const label = computed(() => {
         const counts = new Map<string, number>();
-        for (const kind of kinds.value.filter(kind => kind !== 'undecided')) {
-            const kindLabel = kind === 'api' ? 'API' : kind === 'database' ? 'DB' : getConnectionKindInfo(kind).label.toLowerCase();
+        for (const kind of kinds.value.filter(kind => getConnectionKindRule(kind).carriesInformation)) {
+            const kindLabel = getConnectionKindRule(kind).shortLabel;
             counts.set(kindLabel, (counts.get(kindLabel) ?? 0) + 1);
         }
         const parts = [...counts].map(([kindLabel, count]) => `${count} ${kindLabel}`);

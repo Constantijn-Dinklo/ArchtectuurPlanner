@@ -9,7 +9,7 @@ import { IResource } from "../models/resource.model";
 import { getChildRule, getReceivingSlot, isHolder, RESOURCE_TYPES, ResourceType } from "../types/resource.type";
 import { findResources, getSlotIds, syncSlotsWithRelations } from "./resource.service";
 import { getPartConnections } from "./connection.service";
-import { Connection } from "../types/connection.type";
+import { Connection, getConnectionKindRule } from "../types/connection.type";
 
 // External elements are black boxes, so what they provide and receive is filled in here as far as the connections
 // show it. Relations are only added, never taken away, except when they cannot be right:
@@ -116,7 +116,7 @@ async function getRelationsFromExternals(environmentId: string, externals: IReso
     const externalIds = externals.map((external) => external._id.toString());
     // A connection of which it is not chosen yet how it goes carries nothing
     const links = connections.filter((connection) =>
-        externalIds.includes(connection.source.id) && connection.target.type !== 'external' && connection.kind !== 'undecided'
+        externalIds.includes(connection.source.id) && connection.target.type !== 'external' && getConnectionKindRule(connection.kind).carriesInformation
     );
 
     const desired: DesiredRelation[] = [];
