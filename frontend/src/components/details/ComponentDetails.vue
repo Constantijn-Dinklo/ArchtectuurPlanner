@@ -8,7 +8,7 @@
     import { usePartService } from '../../services/part.service';
     import { useInformationRelationStore } from '../../stores/information/informationRelation.store';
     import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type Slot } from '../../types/resource.type';
-    import type { InformationOption } from '../../types/connectionEnd.types';
+    import type { InformationFieldToAdd, InformationObjectToAdd, InformationOption } from '../../types/connectionEnd.types';
     import InformationRelationsSection from './InformationRelationsSection.vue';
     import InformationEditor from './InformationEditor.vue';
 
@@ -45,11 +45,32 @@
         return { fields: byLabel(fields), objects: byLabel(objects) };
     }
 
-    // A script can only write what it takes in (or new information it makes itself)
-    const producible = computed(() => {
-        const input = resourceStore.getSlot(component.value, 'input');
-        return toOptions(input.fieldIds, input.objectIds);
-    });
+    // What can go into a slot from inside the resource itself, along its internal flows (the type table): a script
+    // passes on what it takes in, from its input to its output, like an application
+    function getFlowingIn(slot: Slot) {
+        if (!component.value) return toOptions([], []);
+        const fromSlots = RESOURCE_TYPES[component.value.type].internalFlows
+            .filter(flow => flow.to === slot)
+            .map(flow => resourceStore.getSlot(component.value, flow.from));
+        return toOptions(fromSlots.flatMap(from => from.fieldIds), fromSlots.flatMap(from => from.objectIds));
+    }
+
+    const producible = computed(() => getFlowingIn('output'));
+
+    // Information picked from what flows in gets a relation inside the resource, from the slot it flows from: so it is
+    // known to be passed on, not made here. New information is only added
+    function hasFlowInto(slot: Slot) {
+        return !!component.value && RESOURCE_TYPES[component.value.type].internalFlows.some(flow => flow.to === slot);
+    }
+
+    function addInformation(slot: Slot, kind: 'field' | 'object', information: InformationFieldToAdd | InformationObjectToAdd) {
+        if (!component.value) return;
+        const isExisting = 'informationFieldId' in information || 'informationObjectId' in information;
+        const passedOn = isExisting && hasFlowInto(slot)
+            ? { ...information, sourceResourceId: component.value.id, sourceResourceType: component.value.type }
+            : information;
+        resourceStore.addInformation(component.value.id, slot, kind, passedOn);
+    }
 
 
     interface InformationSection {
@@ -73,8 +94,8 @@
                 empty: 'Nothing taken in yet. Choose what the script reads under Reads from.',
                 fieldOptions: [],
                 objectOptions: [],
-                fieldOptionsEmpty: 'Choose what the script reads under Reads from',
-                objectOptionsEmpty: 'Choose what the script reads under Reads from',
+                fieldOptionsEmpty: '',
+                objectOptionsEmpty: '',
                 allowNew: true
             },
             output: {
@@ -94,8 +115,8 @@
                 empty: 'Nothing yet. Write to it from an application or script, or add new information stored in it.',
                 fieldOptions: [],
                 objectOptions: [],
-                fieldOptionsEmpty: 'Write to it from an application or script',
-                objectOptionsEmpty: 'Write to it from an application or script',
+                fieldOptionsEmpty: '',
+                objectOptionsEmpty: '',
                 allowNew: true
             }
         }));
@@ -227,7 +248,9 @@
                 <span class="detail-count">{{ getSlotCount(section.slot) }}</span>
             </div>
 
-            <!-- Outputs of a script and the contents of a file can also be new information -->
+            <!-- Existing information can only be picked where it flows in from inside the resource itself (a
+                 script's output, from its input). Everything else arrives through Reads from or Writes to; here
+                 only new information is made -->
             <InformationEditor
                 :information-field-ids="resourceStore.getSlot(component, section.slot).fieldIds"
                 :information-object-ids="resourceStore.getSlot(component, section.slot).objectIds"
@@ -237,9 +260,10 @@
                 :field-options-empty="section.fieldOptionsEmpty"
                 :object-options-empty="section.objectOptionsEmpty"
                 :allow-new="section.allowNew"
-                @add-field="information => resourceStore.addInformation(component!.id, section.slot, 'field', information)"
+                :allow-existing="hasFlowInto(section.slot)"
+                @add-field="information => addInformation(section.slot, 'field', information)"
                 @remove-field="id => resourceStore.removeInformation(component!.id, section.slot, 'field', id)"
-                @add-object="information => resourceStore.addInformation(component!.id, section.slot, 'object', information)"
+                @add-object="information => addInformation(section.slot, 'object', information)"
                 @remove-object="id => resourceStore.removeInformation(component!.id, section.slot, 'object', id)"
             />
         </section>

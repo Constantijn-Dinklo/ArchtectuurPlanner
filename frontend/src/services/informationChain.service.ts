@@ -305,9 +305,15 @@ export function useInformationChainService() {
             .map(object => object.id);
     }
 
+    // A relation inside a script goes from the script to itself: a script is one step, so it adds no edge. Inside an
+    // application it goes from its input to its output, two steps
+    function withoutLoops(edges: ChainEdge[]) {
+        return edges.filter(edge => stepKey(edge.source) !== stepKey(edge.target));
+    }
+
     // A field travels on its own through its field relations, and inside an object through the relations of every object it is part of
     function getFieldEdges(informationFieldId: string, containingObjectIds: string[]): ChainEdge[] {
-        return [
+        return withoutLoops([
             ...informationRelationStore.fieldRelations
                 .filter(relation => relation.informationFieldId === informationFieldId)
                 .map(relation => relationToEdge(relation)),
@@ -315,16 +321,16 @@ export function useInformationChainService() {
                 .filter(relation => containingObjectIds.includes(relation.informationObjectId))
                 .map(relation => relationToEdge(relation, relation.informationObjectId)),
             ...getFieldEndpointEdges(informationFieldId, containingObjectIds)
-        ];
+        ]);
     }
 
     function getObjectEdges(informationObjectId: string): ChainEdge[] {
-        return [
+        return withoutLoops([
             ...informationRelationStore.objectRelations
                 .filter(relation => relation.informationObjectId === informationObjectId)
                 .map(relation => relationToEdge(relation)),
             ...getObjectEndpointEdges(informationObjectId)
-        ];
+        ]);
     }
 
     // The step of a part: a resource drawn as a row (a script, a file) is a step inside its parent. A table is still a
@@ -340,7 +346,7 @@ export function useInformationChainService() {
         return holder.componentId ?? holder.resourceId;
     }
 
-    // A relation inside one application goes from its input to its output.
+    // A relation inside one application or script goes from its input to its output.
     // A relation between two resources goes from the output of the source to the input of the target. A script or
     // file is a step of its own, inside its resource. Through an api connection the link shows the api
     function relationToEdge(relation: ResourceRelation, carriedByObjectId?: string): ChainEdge {
@@ -689,13 +695,13 @@ export function useInformationChainService() {
             }
         }
 
-        // A resource that sends the information on, but no longer has it. Within an application the information
-        // goes from the input to the output, so there the input has to have it
+        // A resource that sends the information on, but no longer has it. Within an application or script the
+        // information goes from the input to the output, so there the input has to have it
         const missingAt = new Set<string>();
         for (const relation of relations) {
             const isForwarded = relation.sourceResourceId === relation.targetResourceId;
             const has = isForwarded
-                ? holders.some(holder => holder.resourceId === relation.sourceResourceId && !holder.componentId && holder.role === 'input')
+                ? holders.some(holder => getHolderPartId(holder) === relation.sourceResourceId && holder.role === 'input')
                 : partProvides(holders, relation.sourceResourceId);
             if (has) continue;
 
