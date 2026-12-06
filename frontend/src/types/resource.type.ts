@@ -11,18 +11,18 @@ interface SlotRule {
     label: string;
     sends: boolean;
     receives: boolean;
-    // An input goes when the last relation that brings it is removed
-    removedWithLastRelation?: boolean;
-    // What an external element receives is exactly what the relations to it bring, so it is never changed by hand
-    followsRelations?: boolean;
+    // An input goes when the last flow that brings it is removed
+    removedWithLastFlow?: boolean;
+    // What an external element receives is exactly what the flows to it bring, so it is never changed by hand
+    followsFlows?: boolean;
 }
 
 export const SLOTS = {
-    input: { label: 'Input', sends: false, receives: true, removedWithLastRelation: true },
+    input: { label: 'Input', sends: false, receives: true, removedWithLastFlow: true },
     output: { label: 'Output', sends: true, receives: false },
     contains: { label: 'Contains', sends: true, receives: true },
     provides: { label: 'Provides', sends: true, receives: false },
-    receives: { label: 'Receives', sends: false, receives: true, followsRelations: true }
+    receives: { label: 'Receives', sends: false, receives: true, followsFlows: true }
 } as const satisfies Record<string, SlotRule>;
 
 export type Slot = keyof typeof SLOTS;
@@ -188,7 +188,7 @@ export function isResourceType(value: unknown): value is ResourceType {
     return RESOURCE_TYPE_NAMES.includes(value as ResourceType);
 }
 
-// A holder holds information: only holders are the ends of relations
+// A holder holds information: only holders are the ends of flows
 export function isHolder(type: ResourceType) {
     return RESOURCE_TYPES[type].slots.length > 0;
 }

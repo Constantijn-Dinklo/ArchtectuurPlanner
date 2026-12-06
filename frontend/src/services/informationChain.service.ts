@@ -1,7 +1,7 @@
 import { usePartService } from "./part.service";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationRelationStore, type ResourceRelation } from "../stores/information/informationRelation.store";
+import { useInformationFlowStore, type ResourceFlow } from "../stores/information/informationFlow.store";
 import { useEndpointStore, getEndpointTypeInfo } from "../stores/endpoint.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
@@ -33,7 +33,7 @@ export interface ChainStep {
     componentId?: string;
 }
 
-// A relation between two steps. carriedByObjectIds is empty when the information travels on its own
+// A flow between two steps. carriedByObjectIds is empty when the information travels on its own
 export interface ChainEdge {
     source: ChainStep;
     target: ChainStep;
@@ -138,13 +138,13 @@ export function stepKey(step: ChainStep) {
     return `${step.resourceId}:${step.side ?? ''}`;
 }
 
-// The chain of a piece of information through the architecture: the relations it travels through (a script is a step
+// The chain of a piece of information through the architecture: the flows it travels through (a script is a step
 // like any other: CRM -> script -> table), the endpoints on the way, every place that holds it, and the places where
 // the chain is broken
 export function useInformationChainService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
     const endpointStore = useEndpointStore();
     const resourceStore = useResourceStore();
     const partService = usePartService();
@@ -169,13 +169,13 @@ export function useInformationChainService() {
     function assemble(kind: InformationKind, id: string, name: string, source: InformationSource | null, containingObjectIds: string[]): InformationChain {
         const sourceId = source?.resourceId ?? null;
         const holders = getHolders(kind, id, containingObjectIds);
-        const relations = getRelations(kind, id, containingObjectIds);
-        const externalEdges = getExternalEdges(holders, relations);
+        const flows = getFlows(kind, id, containingObjectIds);
+        const externalEdges = getExternalEdges(holders, flows);
         const edges = [
             ...(kind === 'field' ? getFieldEdges(id, containingObjectIds) : getObjectEdges(id)),
             ...externalEdges
         ];
-        const holderBreaks = getBreaks(kind, id, sourceId, containingObjectIds, relations, externalEdges, holders);
+        const holderBreaks = getBreaks(kind, id, sourceId, containingObjectIds, flows, externalEdges, holders);
 
         const steps = new Map<string, ChainStep>();
         edges.forEach(edge => {
@@ -183,7 +183,7 @@ export function useInformationChainService() {
             steps.set(stepKey(edge.target), edge.target);
         });
 
-        // Inside one application the information goes from the input to the output, also without a relation for it
+        // Inside one application the information goes from the input to the output, also without a flow for it
         const holderSteps = holders.map(holderToStep);
         const heldKeys = new Set(holderSteps.map(stepKey));
         const throughEdges: ChainEdge[] = holderSteps
@@ -202,7 +202,7 @@ export function useInformationChainService() {
         const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.source), stepKey(edge.target)]));
         const ownInputKey = sourceStep?.side === 'output' ? stepKey({ resourceId: sourceStep.resourceId, side: 'input' }) : undefined;
 
-        // Places that hold the information without any relation still show: as a chain of their own,
+        // Places that hold the information without any flow still show: as a chain of their own,
         // or with a source as the next thing to connect to it
         const looseSteps = new Map<string, ChainStep>();
         [...holderSteps, ...(sourceStep ? [sourceStep] : [])]
@@ -305,30 +305,30 @@ export function useInformationChainService() {
             .map(object => object.id);
     }
 
-    // A relation inside a script goes from the script to itself: a script is one step, so it adds no edge. Inside an
+    // A flow inside a script goes from the script to itself: a script is one step, so it adds no edge. Inside an
     // application it goes from its input to its output, two steps
     function withoutLoops(edges: ChainEdge[]) {
         return edges.filter(edge => stepKey(edge.source) !== stepKey(edge.target));
     }
 
-    // A field travels on its own through its field relations, and inside an object through the relations of every object it is part of
+    // A field travels on its own through its field flows, and inside an object through the flows of every object it is part of
     function getFieldEdges(informationFieldId: string, containingObjectIds: string[]): ChainEdge[] {
         return withoutLoops([
-            ...informationRelationStore.fieldRelations
-                .filter(relation => relation.informationFieldId === informationFieldId)
-                .map(relation => relationToEdge(relation)),
-            ...informationRelationStore.objectRelations
-                .filter(relation => containingObjectIds.includes(relation.informationObjectId))
-                .map(relation => relationToEdge(relation, relation.informationObjectId)),
+            ...informationFlowStore.fieldFlows
+                .filter(flow => flow.informationFieldId === informationFieldId)
+                .map(flow => flowToEdge(flow)),
+            ...informationFlowStore.objectFlows
+                .filter(flow => containingObjectIds.includes(flow.informationObjectId))
+                .map(flow => flowToEdge(flow, flow.informationObjectId)),
             ...getFieldEndpointEdges(informationFieldId, containingObjectIds)
         ]);
     }
 
     function getObjectEdges(informationObjectId: string): ChainEdge[] {
         return withoutLoops([
-            ...informationRelationStore.objectRelations
-                .filter(relation => relation.informationObjectId === informationObjectId)
-                .map(relation => relationToEdge(relation)),
+            ...informationFlowStore.objectFlows
+                .filter(flow => flow.informationObjectId === informationObjectId)
+                .map(flow => flowToEdge(flow)),
             ...getObjectEndpointEdges(informationObjectId)
         ]);
     }
@@ -346,23 +346,23 @@ export function useInformationChainService() {
         return holder.componentId ?? holder.resourceId;
     }
 
-    // A relation inside one application or script goes from its input to its output.
-    // A relation between two resources goes from the output of the source to the input of the target. A script or
+    // A flow inside one application or script goes from its input to its output.
+    // A flow between two resources goes from the output of the source to the input of the target. A script or
     // file is a step of its own, inside its resource. Through an api connection the link shows the api
-    function relationToEdge(relation: ResourceRelation, carriedByObjectId?: string): ChainEdge {
-        const isForwarded = relation.sourceResourceId === relation.targetResourceId;
+    function flowToEdge(flow: ResourceFlow, carriedByObjectId?: string): ChainEdge {
+        const isForwarded = flow.sourceResourceId === flow.targetResourceId;
 
-        const source = getPartStep(relation.sourceResourceId);
-        if (relation.sourceResourceType === 'application') {
+        const source = getPartStep(flow.sourceResourceId);
+        if (flow.sourceResourceType === 'application') {
             source.side = isForwarded ? 'input' : 'output';
         }
 
-        const target = getPartStep(relation.targetResourceId);
-        if (relation.targetResourceType === 'application') {
+        const target = getPartStep(flow.targetResourceId);
+        if (flow.targetResourceType === 'application') {
             target.side = isForwarded ? 'output' : 'input';
         }
 
-        const connection = connectionStore.getConnection(relation.connectionId);
+        const connection = connectionStore.getConnection(flow.connectionId);
         return {
             source,
             target,
@@ -607,11 +607,11 @@ export function useInformationChainService() {
 
     // ---- External elements ----
 
-    // External elements are only linked by relations when information is sent to them through a connection.
-    // What an external element provides reaches the parts it is connected to without a relation: an edge is added
+    // External elements are only linked by flows when information is sent to them through a connection.
+    // What an external element provides reaches the parts it is connected to without a flow: an edge is added
     // from the external element to every connected part that takes the information in (an application or script
     // input, a table, a file)
-    function getExternalEdges(holders: ChainHolder[], relations: ResourceRelation[]): ChainEdge[] {
+    function getExternalEdges(holders: ChainHolder[], flows: ResourceFlow[]): ChainEdge[] {
         const edges: ChainEdge[] = [];
         const providers = holders.filter(holder => holder.role === 'provided');
 
@@ -627,9 +627,9 @@ export function useInformationChainService() {
             const upstreamIds = new Set(partService.getHolderIds(partId).flatMap(id => resourceInformationService.getUpstreamResourceIds(id)));
             for (const provider of providers) {
                 if (!upstreamIds.has(provider.resourceId)) continue;
-                // A relation from the external element already shows how the information gets there
-                if (relations.some(relation =>
-                    relation.sourceResourceId === provider.resourceId && relation.targetResourceId === partId
+                // A flow from the external element already shows how the information gets there
+                if (flows.some(flow =>
+                    flow.sourceResourceId === provider.resourceId && flow.targetResourceId === partId
                 )) continue;
                 edges.push({
                     source: { resourceId: provider.resourceId },
@@ -644,13 +644,13 @@ export function useInformationChainService() {
 
     // ---- Breaks ----
 
-    function getRelations(kind: InformationKind, id: string, containingObjectIds: string[]): ResourceRelation[] {
+    function getFlows(kind: InformationKind, id: string, containingObjectIds: string[]): ResourceFlow[] {
         return kind === 'field'
             ? [
-                ...informationRelationStore.fieldRelations.filter(relation => relation.informationFieldId === id),
-                ...informationRelationStore.objectRelations.filter(relation => containingObjectIds.includes(relation.informationObjectId))
+                ...informationFlowStore.fieldFlows.filter(flow => flow.informationFieldId === id),
+                ...informationFlowStore.objectFlows.filter(flow => containingObjectIds.includes(flow.informationObjectId))
             ]
-            : informationRelationStore.objectRelations.filter(relation => relation.informationObjectId === id);
+            : informationFlowStore.objectFlows.filter(flow => flow.informationObjectId === id);
     }
 
     function getBreaks(
@@ -658,7 +658,7 @@ export function useInformationChainService() {
         id: string,
         sourceId: string | null,
         containingObjectIds: string[],
-        relations: ResourceRelation[],
+        flows: ResourceFlow[],
         externalEdges: ChainEdge[],
         holders: ChainHolder[]
     ): ChainBreak[] {
@@ -676,14 +676,14 @@ export function useInformationChainService() {
             breaks.push({ kind: 'sourceNotHeld', severity: 'error', message: `The source, ${source.name}, does not have this ${noun}` });
         }
 
-        // An application or script that takes the information in, but nothing sends it there: no relation, and no
+        // An application or script that takes the information in, but nothing sends it there: no flow, and no
         // connected external element that provides it
         for (const holder of holders) {
             if (holder.role !== 'input' || holder.resourceId === sourceId && !holder.componentId) continue;
             const partId = getHolderPartId(holder);
             const step = holderToStep(holder);
-            const receives = relations.some(relation =>
-                relation.targetResourceId === partId && relation.sourceResourceId !== partId
+            const receives = flows.some(flow =>
+                flow.targetResourceId === partId && flow.sourceResourceId !== partId
             ) || externalEdges.some(edge => stepKey(edge.target) === stepKey(step));
             if (!receives) {
                 breaks.push({
@@ -698,14 +698,14 @@ export function useInformationChainService() {
         // A resource that sends the information on, but no longer has it. Within an application or script the
         // information goes from the input to the output, so there the input has to have it
         const missingAt = new Set<string>();
-        for (const relation of relations) {
-            const isForwarded = relation.sourceResourceId === relation.targetResourceId;
+        for (const flow of flows) {
+            const isForwarded = flow.sourceResourceId === flow.targetResourceId;
             const has = isForwarded
-                ? holders.some(holder => getHolderPartId(holder) === relation.sourceResourceId && holder.role === 'input')
-                : partProvides(holders, relation.sourceResourceId);
+                ? holders.some(holder => getHolderPartId(holder) === flow.sourceResourceId && holder.role === 'input')
+                : partProvides(holders, flow.sourceResourceId);
             if (has) continue;
 
-            const step = relationToEdge(relation).source;
+            const step = flowToEdge(flow).source;
             const key = stepKey(step);
             if (missingAt.has(key)) continue;
             missingAt.add(key);
@@ -717,7 +717,7 @@ export function useInformationChainService() {
             });
         }
 
-        // An application output that goes nowhere: no relation carries it to another resource and no endpoint uses it.
+        // An application output that goes nowhere: no flow carries it to another resource and no endpoint uses it.
         // A field that is also (or only) inside output objects goes somewhere when it does on its own or in one of them
         for (const holder of holders) {
             if (holder.role !== 'output' || holder.componentId) continue;

@@ -27,8 +27,8 @@
         return slot.fieldIds.length + slot.objectIds.length;
     });
 
-    function relationOf(kind: InformationKind, id: string) {
-        return slotInformationService.getArrivingRelation(props.resourceId, 'contains', kind, id);
+    function flowOf(kind: InformationKind, id: string) {
+        return slotInformationService.getArrivingFlow(props.resourceId, 'contains', kind, id);
     }
 
     function remove(kind: InformationKind, id: string) {
@@ -47,7 +47,7 @@
         <InformationRows
             :field-ids="information.arrived.fieldIds"
             :object-ids="information.arrived.objectIds"
-            :relation-of="relationOf"
+            :flow-of="flowOf"
             empty="Nothing is written to it yet"
             removable
             @remove="remove"

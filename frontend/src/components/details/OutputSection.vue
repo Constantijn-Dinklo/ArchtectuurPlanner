@@ -12,7 +12,7 @@
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
-    // What a resource puts out: what it forwards from its input (a relation inside the resource), and new information
+    // What a resource puts out: what it forwards from its input (a flow inside the resource), and new information
     // it makes itself. Where it goes is chosen under Sends to (Writes to for a script)
     const props = defineProps<{
         resourceId: string;
@@ -38,8 +38,8 @@
         };
     });
 
-    function relationOf(kind: InformationKind, id: string) {
-        return slotInformationService.getArrivingRelation(props.resourceId, 'output', kind, id);
+    function flowOf(kind: InformationKind, id: string) {
+        return slotInformationService.getArrivingFlow(props.resourceId, 'output', kind, id);
     }
 
     function isUnused(kind: InformationKind, id: string) {
@@ -55,7 +55,7 @@
         return isUnused(kind, id) ? { text: 'Not used by any other resource', tone: 'unused' } : undefined;
     }
 
-    // Forwarding gets a relation inside the resource, from its input to its output
+    // Forwarding gets a flow inside the resource, from its input to its output
     function forward(kind: InformationKind, option: InformationOption | undefined) {
         if (!option || !resource.value) return;
         const source = { sourceResourceId: resource.value.id, sourceResourceType: resource.value.type };
@@ -76,7 +76,7 @@
         <InformationRows
             :field-ids="information.arrived.fieldIds"
             :object-ids="information.arrived.objectIds"
-            :relation-of="relationOf"
+            :flow-of="flowOf"
             :note-of="noteOf"
             removable
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'output', kind, id)"

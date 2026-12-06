@@ -2,7 +2,7 @@
     import { computed, ref } from 'vue';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import type { InformationKind, RowNote, SlotRelation } from '../../services/slotInformation.service';
+    import type { InformationKind, RowNote, SlotFlow } from '../../services/slotInformation.service';
     import ViaConnection from './ViaConnection.vue';
 
     // A list of fields and objects as rows, used by the input, output and contains sections. An object can be opened
@@ -11,13 +11,13 @@
         fieldIds: string[];
         objectIds: string[];
         empty?: string;
-        // The relation it came through: a relation through a connection shows that connection
-        relationOf?: (kind: InformationKind, id: string) => SlotRelation | undefined;
+        // The flow it came through: a flow through a connection shows that connection
+        flowOf?: (kind: InformationKind, id: string) => SlotFlow | undefined;
         noteOf?: (kind: InformationKind, id: string) => RowNote | undefined;
         removable?: boolean;
     }>(), {
         empty: '',
-        relationOf: undefined,
+        flowOf: undefined,
         noteOf: undefined,
         removable: false
     });
@@ -48,7 +48,7 @@
         }))
     ].map(row => ({
         ...row,
-        relation: props.relationOf?.(row.kind, row.id),
+        flow: props.flowOf?.(row.kind, row.id),
         note: props.noteOf?.(row.kind, row.id)
     })));
 
@@ -78,11 +78,11 @@
                 :class="{ expanded: expanded.has(row.id) }"
             />
             <span v-if="row.kind === 'object'" class="object-icon">▱</span>
-            <span v-else-if="row.relation" class="arrived-icon">↳</span>
+            <span v-else-if="row.flow" class="arrived-icon">↳</span>
 
             <span class="detail-row-name">{{ row.name }}</span>
 
-            <ViaConnection v-if="row.relation?.connectionId" :relation="row.relation" @click.stop />
+            <ViaConnection v-if="row.flow?.connectionId" :flow="row.flow" @click.stop />
 
             <span v-if="row.kind === 'object'" class="detail-count">{{ row.fieldNames.length }}</span>
 

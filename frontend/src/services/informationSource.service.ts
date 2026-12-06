@@ -1,6 +1,6 @@
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import type { ResourceRelation } from "../stores/information/informationRelation.store";
+import type { ResourceFlow } from "../stores/information/informationFlow.store";
 import { usePartService } from "./part.service";
 import { allowsEnds, CONNECTION_KIND_NAMES, getConnectionKindInfo, getConnectionKindRule, type Connection, type ConnectionKind } from "../types/connection.types";
 
@@ -13,7 +13,7 @@ export interface MethodOption {
     icon: string;
 }
 
-// Which connection information comes through. A relation names its connection; this works out the connections it
+// Which connection information comes through. A flow names its connection; this works out the connections it
 // could go through instead, and how to show them
 export function useInformationSourceService() {
     const apiStore = useApiStore();
@@ -36,9 +36,9 @@ export function useInformationSourceService() {
         return connection.description ? `${kind}: ${connection.description}` : kind;
     }
 
-    // What a relation goes through, as text: its connection
-    function describeRelationRoute(relation: ResourceRelation) {
-        const connection = connectionStore.getConnection(relation.connectionId);
+    // What a flow goes through, as text: its connection
+    function describeFlowRoute(flow: ResourceFlow) {
+        const connection = connectionStore.getConnection(flow.connectionId);
         return connection ? describeConnection(connection) : undefined;
     }
 
@@ -71,5 +71,5 @@ export function useInformationSourceService() {
             .map(option => ({ key: option.kind, kind: option.kind, apiId: null, label: option.label, icon: option.icon }));
     }
 
-    return { getHolderIds, getCarryingConnections, describeConnection, describeRelationRoute, canGoThroughApi, getApiMethodOptions, getOtherMethodOptions };
+    return { getHolderIds, getCarryingConnections, describeConnection, describeFlowRoute, canGoThroughApi, getApiMethodOptions, getOtherMethodOptions };
 }

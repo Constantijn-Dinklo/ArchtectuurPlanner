@@ -9,14 +9,14 @@ import {
     setResourceParent,
     updateResource
 } from "../services/resource.service";
-import { keepExternalSourceRelationsInSync } from "../services/externalSourceRelation.service";
+import { keepExternalSourceFlowsInSync } from "../services/externalSourceFlow.service";
 
 // Every type of resource goes through these routes; what a type can do is checked in the resource service.
-// The relations from external elements are synced after the changes that can change them: moving a resource (what is
+// The flows from external elements are synced after the changes that can change them: moving a resource (what is
 // reached through a parent), deleting one (its connections go with it) and changing what it holds. A new resource and
 // its own fields (a name, a version) cannot, so they skip the sync and answer at once
 const router: Router = express.Router();
-const syncsExternalSources = keepExternalSourceRelationsInSync;
+const syncsExternalSources = keepExternalSourceFlowsInSync;
 
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     try {

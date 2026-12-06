@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import Environment from '../models/environment.model';
 import View from '../models/canvas/view.model';
 
-// Empties one environment: every document that belongs to it (resources, information, relations, connections, apis,
+// Empties one environment: every document that belongs to it (resources, information, flows, connections, apis,
 // endpoints, components, views, ...) is removed, in every collection of the database.
 // Kept: the environment itself, its members, and the organisations and users. The canvas always needs a view,
 // so the environment gets a new empty 'Main view'.

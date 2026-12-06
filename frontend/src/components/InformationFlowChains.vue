@@ -42,12 +42,12 @@ const objectGroups = computed<InformationChain[]>(() => {
 </script>
 
 <template>
-    <div class="relation-chains">
+    <div class="flow-chains">
         <div
             v-if="!fieldSearch && !objectSearch"
             class="empty-row"
         >
-            Search an information field or information object to see its relationship chains
+            Search an information field or information object to see its flow chains
         </div>
 
         <section
@@ -92,7 +92,7 @@ const objectGroups = computed<InformationChain[]>(() => {
 </template>
 
 <style scoped>
-.relation-chains {
+.flow-chains {
     padding: 4px 14px 12px;
     font-size: 13px;
     color: var(--p-text-color);

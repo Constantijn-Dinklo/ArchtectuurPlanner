@@ -3,15 +3,15 @@ import Api from "../models/api.model";
 import Endpoint from "../models/endpoint.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
-import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
-import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
+import FieldFlow from "../models/information/fieldFlow.model";
+import ObjectFlow from "../models/information/objectFlow.model";
 import Resource from "../models/resource.model";
 import { RESOURCE_TYPES, SLOT_NAMES } from "../types/resource.type";
 
 type Kind = 'field' | 'object';
 
 // Everything that still uses a piece of information, as text for the user. Information can only be deleted when this
-// is empty: besides its relations it can be held without a relation, and those places need the information to exist
+// is empty: besides its flows it can be held without a flow, and those places need the information to exist
 export async function getInformationUsage(user: UserJwtPayload, kind: Kind, informationId: string) {
     const type = kind === 'field' ? 'Field' : 'Object';
     const idsKey = `information${type}Ids`;
@@ -20,10 +20,10 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
     const has = (...paths: string[]): any => ({ environmentId, $or: paths.map((path) => ({ [path]: informationId })) });
     const usage: string[] = [];
 
-    const relations = kind === 'field'
-        ? await ResourceFieldRelation.countDocuments({ environmentId, informationFieldId: informationId })
-        : await ResourceObjectRelation.countDocuments({ environmentId, informationObjectId: informationId });
-    if(relations) usage.push(`${relations} ${relations === 1 ? 'relation' : 'relations'}`);
+    const flows = kind === 'field'
+        ? await FieldFlow.countDocuments({ environmentId, informationFieldId: informationId })
+        : await ObjectFlow.countDocuments({ environmentId, informationObjectId: informationId });
+    if(flows) usage.push(`${flows} ${flows === 1 ? 'flow' : 'flows'}`);
 
     const resources = await Resource.find(has(...SLOT_NAMES.map((slot) => `information.${slot}.${kind}Ids`)));
     usage.push(...resources.map((resource) => `${RESOURCE_TYPES[resource.type].label} ${resource.name}`));

@@ -10,12 +10,12 @@ Work through the steps in order and tick items off as they are done. The earlier
 - **A section is identified by its resource and its name**: `{ resourceId, section }`. It is not stored on its own: data sections stay in the resource (`information.<section>`), and a child only stores its `parentId`
 - **The type table** says which sections a type has. Each data section has a name and a role; each resource section has a name and the types it can hold. Two resource sections may later hold the same type; decide then how a child knows its section
 - **The role table** (now `SLOTS`) says what a data section allows: whether it sends, receives or both, and which role it may receive from in the same resource (an `output` from the `input`)
-- **A flow** (now called a relation) is one field or object going from one data section to another. It shows both ends: `source: { resourceId, section }` and `target: { resourceId, section }`. A flow inside one resource is simply the same resource with two different sections
+- **A flow** is one field or object going from one data section to another. It shows both ends: `source: { resourceId, section }` and `target: { resourceId, section }`. A flow inside one resource is simply the same resource with two different sections
 - **A connection** records that one resource depends on another. A flow between two resources goes through a connection between them, for now
 
 ## Step 1: Rename relations to flows
 
-- [ ] Rename "relation" to "flow" everywhere, without changing what it does: the models and collections, routes, services, stores, types and the words in the UI. The environments are cleaned, so no data has to move
+- [x] Rename "relation" to "flow" everywhere, without changing what it does: the models and collections, routes, services, stores, types and the words in the UI. The environments are cleaned, so no data has to move. The models are `FieldFlow` and `ObjectFlow` (collections `fieldflows` and `objectflows`), the routes are under `/informationFlows`
 
 ## Step 2: Sections in the type table
 

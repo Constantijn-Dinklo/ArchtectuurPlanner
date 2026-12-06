@@ -1,34 +1,34 @@
 <script setup lang="ts">
     import { computed } from 'vue';
     import {
-        useInformationRelationStore,
-        type ResourceFieldRelation,
-        type ResourceObjectRelation
-    } from '../../stores/information/informationRelation.store';
+        useInformationFlowStore,
+        type FieldFlow,
+        type ObjectFlow
+    } from '../../stores/information/informationFlow.store';
     import { useConnectionStore } from '../../stores/connection.store';
     import { useInformationSourceService } from '../../services/informationSource.service';
 
-    // Shows through which connection the information of a relation comes into the target, with a choice when there
+    // Shows through which connection the information of a flow comes into the target, with a choice when there
     // are several connections between the two. A connection of which nobody knows how it works yet gets a warning
     const props = defineProps<{
-        relation: ResourceFieldRelation | ResourceObjectRelation;
+        flow: FieldFlow | ObjectFlow;
     }>();
 
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
     const connectionStore = useConnectionStore();
     const informationSourceService = useInformationSourceService();
 
-    const connection = computed(() => connectionStore.getConnection(props.relation.connectionId));
+    const connection = computed(() => connectionStore.getConnection(props.flow.connectionId));
     const isUnknown = computed(() => connection.value?.kind === 'unknown');
-    const label = computed(() => informationSourceService.describeRelationRoute(props.relation));
+    const label = computed(() => informationSourceService.describeFlowRoute(props.flow));
 
-    // A script decides itself what it carries, so its relations cannot move
+    // A script decides itself what it carries, so its flows cannot move
     const candidates = computed(() =>
-        informationSourceService.getCarryingConnections(props.relation.sourceResourceId, props.relation.targetResourceId)
+        informationSourceService.getCarryingConnections(props.flow.sourceResourceId, props.flow.targetResourceId)
     );
 
     function choose(connectionId: string) {
-        informationRelationStore.setRelationConnection('informationObjectId' in props.relation ? 'object' : 'field', props.relation.id, connectionId);
+        informationFlowStore.setFlowConnection('informationObjectId' in props.flow ? 'object' : 'field', props.flow.id, connectionId);
     }
 </script>
 
@@ -37,7 +37,7 @@
         v-if="candidates.length > 1"
         class="via-select"
         :class="{ unknown: isUnknown }"
-        :value="relation.connectionId ?? ''"
+        :value="flow.connectionId ?? ''"
         title="The connection this information comes through"
         @click.stop
         @change="choose(($event.target as HTMLSelectElement).value)"

@@ -3,7 +3,7 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useApiStore } from '../../stores/api.store';
     import { useConnectionStore } from '../../stores/connection.store';
-    import { useInformationRelationStore } from '../../stores/information/informationRelation.store';
+    import { useInformationFlowStore } from '../../stores/information/informationFlow.store';
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
@@ -32,7 +32,7 @@
 
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
     const { getConnectionPieces } = useCanvasEndService();
     const partService = usePartService();
     const informationFieldStore = useInformationFieldStore();
@@ -61,44 +61,44 @@
             }));
     }));
 
-    // <-- What goes through a piece: its relations -->
-    type RelationRef = { kind: 'field' | 'object', id: string };
+    // <-- What goes through a piece: its flows -->
+    type FlowRef = { kind: 'field' | 'object', id: string };
 
-    // One piece of information, with its relations
+    // One piece of information, with its flows
     interface PassedAlong {
         key: string;
         kind: 'field' | 'object';
         label: string;
-        relations: RelationRef[];
+        flows: FlowRef[];
     }
 
     // Objects first
     function getPassedAlong(card: EdgeCard): PassedAlong[] {
         const items = new Map<string, PassedAlong>();
-        const add = (kind: 'field' | 'object', informationId: string, label: string, relationId: string) => {
+        const add = (kind: 'field' | 'object', informationId: string, label: string, flowId: string) => {
             const key = `${kind}:${informationId}`;
-            const item = items.get(key) ?? { key, kind, label, relations: [] };
-            item.relations.push({ kind, id: relationId });
+            const item = items.get(key) ?? { key, kind, label, flows: [] };
+            item.flows.push({ kind, id: flowId });
             items.set(key, item);
         };
-        for (const relation of card.piece.relations) {
-            if ('informationObjectId' in relation) {
-                add('object', relation.informationObjectId,
-                    informationObjectStore.getInformationObject(relation.informationObjectId)?.objectName ?? 'Unknown object', relation.id);
+        for (const flow of card.piece.flows) {
+            if ('informationObjectId' in flow) {
+                add('object', flow.informationObjectId,
+                    informationObjectStore.getInformationObject(flow.informationObjectId)?.objectName ?? 'Unknown object', flow.id);
             }
         }
-        for (const relation of card.piece.relations) {
-            if ('informationFieldId' in relation) {
-                add('field', relation.informationFieldId,
-                    informationFieldStore.getInformationField(relation.informationFieldId)?.fieldName ?? 'Unknown field', relation.id);
+        for (const flow of card.piece.flows) {
+            if ('informationFieldId' in flow) {
+                add('field', flow.informationFieldId,
+                    informationFieldStore.getInformationField(flow.informationFieldId)?.fieldName ?? 'Unknown field', flow.id);
             }
         }
         return [...items.values()];
     }
 
-    // Removing one piece of information: its relations. The connection stays
+    // Removing one piece of information: its flows. The connection stays
     function removePassedAlong(item: PassedAlong) {
-        informationRelationStore.removeRelations(item.relations);
+        informationFlowStore.removeFlows(item.flows);
     }
 
     // The other pieces of the same connection, e.g. the other files of the file location it writes to: how it goes and
@@ -161,12 +161,12 @@
             await connectionStore.deleteConnection(card.connection.id);
             return;
         }
-        await informationRelationStore.removeRelations(getPassedAlong(card).flatMap(item => item.relations));
+        await informationFlowStore.removeFlows(getPassedAlong(card).flatMap(item => item.flows));
     }
 
     // Whether any information is known to go through it
     function hasInformation(card: EdgeCard) {
-        return card.piece.relations.length > 0;
+        return card.piece.flows.length > 0;
     }
 
     // Every card starts collapsed
@@ -283,7 +283,7 @@
                         How and the description are shared with: {{ getSharedWith(card).join(', ') }}
                     </div>
 
-                    <!-- What goes through it: its relations -->
+                    <!-- What goes through it: its flows -->
                     <div class="passed-along">
                         <span
                             v-for="item in getPassedAlong(card)"

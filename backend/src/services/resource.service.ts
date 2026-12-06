@@ -6,8 +6,8 @@ import Endpoint from "../models/endpoint.model";
 import Api from "../models/api.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
-import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
-import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
+import FieldFlow from "../models/information/fieldFlow.model";
+import ObjectFlow from "../models/information/objectFlow.model";
 import {
     describeType,
     getChildRule,
@@ -23,7 +23,7 @@ import {
 import { createInformationField } from "./resourceField.service";
 import { createInformationObject } from "./resourceObject.service";
 import { deletePartConnections, getPartConnections } from "./connection.service";
-import { createRelation } from "./informationRelation.service";
+import { createFlow } from "./informationFlow.service";
 import { cleanupResourceApis } from "./api.service";
 
 // The only place that creates, changes and removes resources, and the information in their slots. What a type of
@@ -200,7 +200,7 @@ export async function setResourceParent(user: User, resourceId: string, parentId
 
 // A resource that can be on its own cannot be removed while it is still connected, or while it holds resources that
 // can be on their own (a server with its applications). Everything else goes with it: the resources inside it that
-// cannot be on their own (the scripts of an application, the tables of a database), and their connections, relations,
+// cannot be on their own (the scripts of an application, the tables of a database), and their connections, flows,
 // endpoints and apis
 export async function deleteResource(user: UserJwtPayload, resourceId: string) {
     const resource = await getExistingResource(user, resourceId);
@@ -232,7 +232,7 @@ export async function deleteResource(user: UserJwtPayload, resourceId: string) {
     const viewNodes = await ViewNode.find({ environmentId: user.environmentId, entityId: { $in: removedIds } });
     await ViewNode.deleteMany({ environmentId: user.environmentId, entityId: { $in: removedIds } });
     await Resource.deleteMany({ environmentId: user.environmentId, _id: { $in: removedIds } });
-    await removeResourceRelations(user, removedIds);
+    await removeResourceFlows(user, removedIds);
 
     return {
         status: 200,
@@ -245,9 +245,9 @@ export async function deleteResource(user: UserJwtPayload, resourceId: string) {
     };
 }
 
-// The resources were removed: so are their endpoints, apis, connections and relations. Information that had one of
-// them as its source has no source anymore. What external elements receive follows the relations that are left
-export async function removeResourceRelations(user: User, resourceIds: string[]) {
+// The resources were removed: so are their endpoints, apis, connections and flows. Information that had one of
+// them as its source has no source anymore. What external elements receive follows the flows that are left
+export async function removeResourceFlows(user: User, resourceIds: string[]) {
     if(!resourceIds.length) return;
 
     await Endpoint.deleteMany({ environmentId: user.environmentId, resourceId: { $in: resourceIds } });
@@ -262,12 +262,12 @@ export async function removeResourceRelations(user: User, resourceIds: string[])
         ]
     };
     const targetIds = new Set<string>([
-        ...(await ResourceFieldRelation.distinct('targetResourceId', touchingResources)),
-        ...(await ResourceObjectRelation.distinct('targetResourceId', touchingResources))
+        ...(await FieldFlow.distinct('targetResourceId', touchingResources)),
+        ...(await ObjectFlow.distinct('targetResourceId', touchingResources))
     ].map((id) => id.toString()));
 
-    await ResourceFieldRelation.deleteMany(touchingResources);
-    await ResourceObjectRelation.deleteMany(touchingResources);
+    await FieldFlow.deleteMany(touchingResources);
+    await ObjectFlow.deleteMany(touchingResources);
 
     const sourcedHere = {
         environmentId: user.environmentId,
@@ -277,7 +277,7 @@ export async function removeResourceRelations(user: User, resourceIds: string[])
     await InformationObject.updateMany(sourcedHere, { $set: { source: null } });
 
     for(const targetId of targetIds) {
-        if(!resourceIds.includes(targetId)) await syncSlotsWithRelations(user, targetId);
+        if(!resourceIds.includes(targetId)) await syncSlotsWithFlows(user, targetId);
     }
 }
 
@@ -311,14 +311,14 @@ export async function addToSlot(user: User, resourceId: string, slot: Slot, kind
     );
 }
 
-// The relations of the information in the slot: from another resource into it when it receives, out of it to another
-// resource when it sends, or both. A relation inside the resource (input -> output) belongs to the slot it flows into:
+// The flows of the information in the slot: from another resource into it when it receives, out of it to another
+// resource when it sends, or both. A flow inside the resource (input -> output) belongs to the slot it flows into:
 // it goes when the information leaves the output, not when it leaves the input. Then the output keeps knowing where
 // it should come from, and shows that it no longer gets there
-function getSlotRelationFilter(user: User, resource: IResource, slot: Slot, kind: Kind, informationId: string) {
+function getSlotFlowFilter(user: User, resource: IResource, slot: Slot, kind: Kind, informationId: string) {
     const rule = getSlotRule(slot);
     const resourceId = resource._id.toString();
-    const flowsInto = RESOURCE_TYPES[resource.type].internalFlows.some((flow) => flow.to === slot);
+    const flowsInto = RESOURCE_TYPES[resource.type].internalFlows.some((internalFlow) => internalFlow.to === slot);
     const ends = [
         ...(rule.receives ? [{ targetResourceId: resourceId, sourceResourceId: { $ne: resourceId } }] : []),
         ...(rule.sends ? [{ sourceResourceId: resourceId, targetResourceId: { $ne: resourceId } }] : []),
@@ -339,21 +339,21 @@ export async function removeFromSlot(user: User, resourceId: string, slot: Slot,
     );
     const resource = await findResource(user, resourceId);
     if(!resource) return;
-    const Model = (kind === 'field' ? ResourceFieldRelation : ResourceObjectRelation) as typeof ResourceFieldRelation;
-    await Model.deleteMany(getSlotRelationFilter(user, resource, slot, kind, informationId));
+    const Model = (kind === 'field' ? FieldFlow : ObjectFlow) as typeof FieldFlow;
+    await Model.deleteMany(getSlotFlowFilter(user, resource, slot, kind, informationId));
     if(getSlotRule(slot).sends) await cleanupResourceApis(user, resourceId);
 }
 
-// A slot that follows the relations (what an external element receives) holds exactly what they bring
-export async function syncSlotsWithRelations(user: User, resourceId: string) {
+// A slot that follows the flows (what an external element receives) holds exactly what they bring
+export async function syncSlotsWithFlows(user: User, resourceId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource) return;
-    const slots = RESOURCE_TYPES[resource.type].slots.filter((slot) => getSlotRule(slot).followsRelations);
+    const slots = RESOURCE_TYPES[resource.type].slots.filter((slot) => getSlotRule(slot).followsFlows);
     if(!slots.length) return;
 
     const into = { environmentId: user.environmentId, targetResourceId: resourceId };
-    const fieldIds = await ResourceFieldRelation.distinct('informationFieldId', into);
-    const objectIds = await ResourceObjectRelation.distinct('informationObjectId', into);
+    const fieldIds = await FieldFlow.distinct('informationFieldId', into);
+    const objectIds = await ObjectFlow.distinct('informationObjectId', into);
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
         { $set: Object.fromEntries(slots.map((slot) => [`information.${slot}`, { fieldIds, objectIds }])) }
@@ -361,7 +361,7 @@ export async function syncSlotsWithRelations(user: User, resourceId: string) {
 }
 
 // What is added by hand: a new field or object, or an existing one. An existing one that comes from another resource
-// (or from another slot of the same resource, e.g. from its input to its output) also gets the relation from there
+// (or from another slot of the same resource, e.g. from its input to its output) also gets the flow from there
 export type InformationToAdd =
     | { fieldName: string }
     | { objectName: string }
@@ -371,7 +371,7 @@ export type InformationToAdd =
 export async function addInformation(user: User, resourceId: string, slot: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
     const usedSlot = checkSlot(resource, slot, kind);
-    if(getSlotRule(usedSlot).followsRelations) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    if(getSlotRule(usedSlot).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
     let informationId: string;
     if('fieldName' in information || 'objectName' in information) {
@@ -385,7 +385,7 @@ export async function addInformation(user: User, resourceId: string, slot: unkno
         informationId = 'informationFieldId' in information ? information.informationFieldId : information.informationObjectId;
         if(!informationId) throw new Error(`Choose the ${kind}`);
         if(information.sourceResourceId) {
-            await createRelation(user, {
+            await createFlow(user, {
                 kind,
                 informationId,
                 sourceResourceId: information.sourceResourceId,
@@ -403,7 +403,7 @@ export async function addInformation(user: User, resourceId: string, slot: unkno
 export async function removeInformation(user: User, resourceId: string, slot: unknown, kind: Kind, informationId: string) {
     const resource = await getExistingResource(user, resourceId);
     const usedSlot = checkSlot(resource, slot, kind);
-    if(getSlotRule(usedSlot).followsRelations) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    if(getSlotRule(usedSlot).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
     await removeFromSlot(user, resourceId, usedSlot, kind, informationId);
     return withInformation(user, await findResource(user, resourceId));
@@ -411,7 +411,7 @@ export async function removeInformation(user: User, resourceId: string, slot: un
 
 // <-- A field moves between the slot and an object in it -->
 
-// The field now goes in an object in the slot: it leaves the slot itself. Its relations stay, since the field still
+// The field now goes in an object in the slot: it leaves the slot itself. Its flows stay, since the field still
 // lives on in the object
 export async function takeFieldOutOfSlot(user: User, resourceId: string, slot: Slot, informationFieldId: string) {
     const resource = await getExistingResource(user, resourceId);

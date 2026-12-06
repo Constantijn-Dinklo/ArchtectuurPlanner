@@ -16,7 +16,7 @@ import { useInformationTransferService } from "../services/informationTransfer.s
 import type { InformationField } from "../types/informationField.type";
 import type { ResolvedInformationObject } from "../types/informationObject.type";
 import { getWebsiteHref } from "../types/application.types";
-import { useInformationRelationStore } from "../stores/information/informationRelation.store";
+import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { getComponentHandleId, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow } from "../types/component.types";
 import { getDisplay, getResourceIcon, RESOURCE_TYPES, type Resource, type ResourceType, type Slot } from "../types/resource.type";
 import { useCanvasEndService } from "../services/canvasEnd.service";
@@ -67,7 +67,7 @@ export function useCanvasProjection() {
     const viewStore = useViewStore();
     
     const resourceStore = useResourceStore();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
     const endpointStore = useEndpointStore();
     const endpointInformationService = useEndpointInformationService();
     const informationFieldStore = useInformationFieldStore();
@@ -207,13 +207,13 @@ export function useCanvasProjection() {
     }
 
     // The connections a component is reached through on this side: those that end at it (a script), and those of the
-    // relations that end at it through its resource (a file)
+    // flows that end at it through its resource (a file)
     function getComponentConnections(componentId: string, side: 'source' | 'target'): Connection[] {
         const connections = side === 'source' ? connectionStore.getConnectionsOutOf(componentId) : connectionStore.getConnectionsInto(componentId);
-        const relations = side === 'source' ? informationRelationStore.getRelationsOutOf(componentId) : informationRelationStore.getRelationsInto(componentId);
+        const flows = side === 'source' ? informationFlowStore.getFlowsOutOf(componentId) : informationFlowStore.getFlowsInto(componentId);
         const ids = new Set([
             ...connections.map((connection) => connection.id),
-            ...relations.filter((relation) => relation.connectionId).map((relation) => relation.connectionId!)
+            ...flows.filter((flow) => flow.connectionId).map((flow) => flow.connectionId!)
         ]);
         return [...ids].map((id) => connectionStore.getConnection(id)).filter((connection) => connection !== undefined);
     }

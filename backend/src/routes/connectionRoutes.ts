@@ -8,7 +8,7 @@ import {
     parseConnectionInput,
     updateConnection
 } from "../services/connection.service";
-import { deleteConnectionWithRelations } from "../services/informationRelation.service";
+import { deleteConnectionWithFlows } from "../services/informationFlow.service";
 
 const router: Router = express.Router();
 
@@ -60,7 +60,7 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 // Everything that goes through the connection goes with it
 router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const deleted = await deleteConnectionWithRelations(getUser(req), req.params.id as string);
+        const deleted = await deleteConnectionWithFlows(getUser(req), req.params.id as string);
         if(!deleted) return res.status(404).json({ error: "Connection not found" });
         res.json(deleted);
     }

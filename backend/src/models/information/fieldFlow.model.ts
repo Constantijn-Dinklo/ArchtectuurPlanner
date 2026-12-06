@@ -1,7 +1,7 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 
 
-export interface IResourceFieldRelation {
+export interface IFieldFlow {
     environmentId: Types.ObjectId;
     informationFieldId: Types.ObjectId;
     sourceResourceId: Types.ObjectId;
@@ -10,11 +10,11 @@ export interface IResourceFieldRelation {
     targetResourceType: string;
 
     // The connection the information travels through from the source to the target.
-    // Only a relation inside one resource (from its input to its output) has none
+    // Only a flow inside one resource (from its input to its output) has none
     connectionId: Types.ObjectId | null;
 }
 
-export const ResourceFieldRelationSchema = new Schema<IResourceFieldRelation>(
+export const FieldFlowSchema = new Schema<IFieldFlow>(
     {
         environmentId: {
             type: Schema.Types.ObjectId,
@@ -70,6 +70,6 @@ export const ResourceFieldRelationSchema = new Schema<IResourceFieldRelation>(
     }
 );
 
-const ResourceFieldRelation: Model<IResourceFieldRelation> = mongoose.model<IResourceFieldRelation>('ResourceFieldRelation', ResourceFieldRelationSchema);
+const FieldFlow: Model<IFieldFlow> = mongoose.model<IFieldFlow>('FieldFlow', FieldFlowSchema);
 
-export default ResourceFieldRelation;
+export default FieldFlow;

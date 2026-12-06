@@ -4,10 +4,10 @@ dotenv.config();
 import mongoose from 'mongoose';
 
 // One time: moves the applications, databases, file locations, servers, external elements and components into the one
-// resources collection. Every resource keeps its id, so its connections, relations, view nodes, apis and endpoints
+// resources collection. Every resource keeps its id, so its connections, flows, view nodes, apis and endpoints
 // stay with it.
 // - the information of a resource goes into its slots: { fieldIds, objectIds } per slot. The position of the
-//   information of an application goes: whether it is received follows from its relations
+//   information of an application goes: whether it is received follows from its flows
 // - a server no longer keeps a list of what is in it: each resource gets the server as its parent
 // - a component gets the resource it is part of as its parent, and its kind as its type
 // The old collections are kept, so nothing is lost; remove them by hand once the app works.

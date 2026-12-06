@@ -1,11 +1,11 @@
 // A connection is a directed link from one part of the landscape to another: how things can get from the source to
-// the target. Every relation (a field or object moving from one part to another) goes through one connection.
+// the target. Every flow (a field or object moving from one part to another) goes through one connection.
 // What each kind of connection allows is set in CONNECTION_KINDS below, so the rest of the app asks this table instead
 // of checking kinds itself. The same table as the backend (backend/src/types/connection.type.ts), plus how a kind is shown
 
 import type { ResourceType } from "./resource.type";
 
-// What a connection or relation end can be: a resource that is connected, or one that holds information
+// What a connection or flow end can be: a resource that is connected, or one that holds information
 export type PartType = ResourceType;
 
 export interface PartRef {

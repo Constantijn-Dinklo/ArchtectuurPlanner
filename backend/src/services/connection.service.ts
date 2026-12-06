@@ -1,8 +1,8 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
 import Connection, { CONNECTION_MODELS, IConnection } from "../models/connection.model";
-import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
-import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
+import FieldFlow from "../models/information/fieldFlow.model";
+import ObjectFlow from "../models/information/objectFlow.model";
 import { findResource, getResourceType } from "./resource.service";
 import { getChildRule } from "../types/resource.type";
 import {
@@ -67,7 +67,7 @@ export async function getPartConnections(user: User, partId: string) {
 }
 
 // A resource, and the parent it is connected through (the type table says which: a table through its database, a file
-// through its file location). A connection end holds a relation end when it is one of these
+// through its file location). A connection end holds a flow end when it is one of these
 export async function getHolderIds(user: User, partId: string) {
     const resource = await findResource(user, partId);
     if(!resource?.parentId) return [partId];
@@ -165,9 +165,9 @@ export async function updateConnection(user: User, connectionId: string, body: a
 
     // Through a kind that carries nothing, nothing can go
     if(!getConnectionKindRule(input.kind).carriesInformation && getConnectionKindRule(existing.kind).carriesInformation) {
-        const hasRelations = await ResourceFieldRelation.exists({ environmentId: user.environmentId, connectionId })
-            || await ResourceObjectRelation.exists({ environmentId: user.environmentId, connectionId });
-        if(hasRelations) throw new Error("Information still goes through this connection: remove it first, or choose another way");
+        const hasFlows = await FieldFlow.exists({ environmentId: user.environmentId, connectionId })
+            || await ObjectFlow.exists({ environmentId: user.environmentId, connectionId });
+        if(hasFlows) throw new Error("Information still goes through this connection: remove it first, or choose another way");
     }
 
     // The new kind decides which fields the connection has: checked with its own schema, then stored in place
@@ -217,7 +217,7 @@ export async function getApiConnections(user: User, apiId: string) {
     return documents.map(toConnection);
 }
 
-// Use deleteConnectionWithRelations (informationRelation.service): the relations through a connection go with it
+// Use deleteConnectionWithFlows (informationFlow.service): the flows through a connection go with it
 export async function deleteConnection(user: User, connectionId: string) {
     const deleted = await Connection.findOneAndDelete({ _id: connectionId, environmentId: user.environmentId });
     return deleted ? toConnection(deleted) : undefined;

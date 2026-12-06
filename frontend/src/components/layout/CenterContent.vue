@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import CanvasView from '../canvas/CanvasView.vue'
 import ConnectionTable from '../ConnectionTable.vue'
-import InformationRelationChains from '../InformationRelationChains.vue'
+import InformationFlowChains from '../InformationFlowChains.vue'
 
 const activeSheet = ref<'connections' | 'information'>('connections');
 </script>
@@ -36,7 +36,7 @@ const activeSheet = ref<'connections' | 'information'>('connections');
                 <ConnectionTable />
             </div>
 
-            <InformationRelationChains v-if="activeSheet === 'information'" />
+            <InformationFlowChains v-if="activeSheet === 'information'" />
         </div>
     </div>
 </template>

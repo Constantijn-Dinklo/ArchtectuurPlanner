@@ -1,12 +1,12 @@
 import { useUIStore } from "../stores/canvas/ui.store";
 import { useResourceStore } from "../stores/resources/resource.store";
-import { useInformationRelationStore, type ResourceFieldRelation, type ResourceObjectRelation, type ResourceRelation } from "../stores/information/informationRelation.store";
+import { useInformationFlowStore, type FieldFlow, type ObjectFlow, type ResourceFlow } from "../stores/information/informationFlow.store";
 import { getDisplay } from "../types/resource.type";
 import type { Connection } from "../types/connection.types";
 import { getCanvasEntityType, isResourceTypeVisible } from "../types/levelOfDetail";
 
-// One piece of a connection as it is shown: per part inside its ends that the relations go to or come from (a file of
-// the file location, a table of the database), drawn between the visible ends of those relations. A connection is
+// One piece of a connection as it is shown: per part inside its ends that the flows go to or come from (a file of
+// the file location, a table of the database), drawn between the visible ends of those flows. A connection is
 // stored once, but writing to two files of a file location shows as two
 export interface ConnectionPiece {
     connection: Connection;
@@ -16,7 +16,7 @@ export interface ConnectionPiece {
     // The part inside an end of the connection; null for what goes between the connection's own ends, or a connection
     // that nothing goes through yet
     partId: string | null;
-    relations: (ResourceFieldRelation | ResourceObjectRelation)[];
+    flows: (FieldFlow | ObjectFlow)[];
 }
 
 // Where the end of a connection is drawn on the canvas: at the closest level that is visible. A script or file is a
@@ -25,7 +25,7 @@ export interface ConnectionPiece {
 export function useCanvasEndService() {
     const UIStore = useUIStore();
     const resourceStore = useResourceStore();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
 
     // A node is always drawn; a row only while its kind is shown, and a table never has edges of its own
     function hasOwnEdges(partId: string) {
@@ -40,27 +40,27 @@ export function useCanvasEndService() {
         return hasOwnEdges(partId) ? partId : resourceStore.getResource(partId)?.parentId ?? partId;
     }
 
-    // The part inside an end of the connection the relation goes to (target) or comes from (source)
-    function getInnerPartId(connection: Connection, relation: ResourceRelation) {
-        if (relation.targetResourceId !== connection.target.id) return relation.targetResourceId;
-        if (relation.sourceResourceId !== connection.source.id) return relation.sourceResourceId;
+    // The part inside an end of the connection the flow goes to (target) or comes from (source)
+    function getInnerPartId(connection: Connection, flow: ResourceFlow) {
+        if (flow.targetResourceId !== connection.target.id) return flow.targetResourceId;
+        if (flow.sourceResourceId !== connection.source.id) return flow.sourceResourceId;
         return null;
     }
 
     function getConnectionPieces(connection: Connection): ConnectionPiece[] {
-        const relations = informationRelationStore.getConnectionRelations(connection.id);
-        if (!relations.length) {
-            return [{ connection, sourceId: getVisibleEndId(connection.source.id), targetId: getVisibleEndId(connection.target.id), partId: null, relations: [] }];
+        const flows = informationFlowStore.getConnectionFlows(connection.id);
+        if (!flows.length) {
+            return [{ connection, sourceId: getVisibleEndId(connection.source.id), targetId: getVisibleEndId(connection.target.id), partId: null, flows: [] }];
         }
 
         const pieces = new Map<string, ConnectionPiece>();
-        for (const relation of relations) {
-            const sourceId = getVisibleEndId(relation.sourceResourceId);
-            const targetId = getVisibleEndId(relation.targetResourceId);
-            const partId = getInnerPartId(connection, relation);
+        for (const flow of flows) {
+            const sourceId = getVisibleEndId(flow.sourceResourceId);
+            const targetId = getVisibleEndId(flow.targetResourceId);
+            const partId = getInnerPartId(connection, flow);
             const key = `${sourceId}>${targetId}>${partId ?? ''}`;
-            const piece = pieces.get(key) ?? { connection, sourceId, targetId, partId, relations: [] };
-            piece.relations.push(relation);
+            const piece = pieces.get(key) ?? { connection, sourceId, targetId, partId, flows: [] };
+            piece.flows.push(flow);
             pieces.set(key, piece);
         }
         return [...pieces.values()];

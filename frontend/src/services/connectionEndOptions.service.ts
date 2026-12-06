@@ -7,7 +7,7 @@ export function byLabel(options: Map<string, InformationOption>) {
 }
 
 // What can be read from one end of a connection: what it can send (the slots of its type that send, or those of the
-// tables or files reached through it), and through an api only what the api sends. The backend checks every relation
+// tables or files reached through it), and through an api only what the api sends. The backend checks every flow
 // against the same rule (SLOTS)
 export function useConnectionEndOptions() {
     const apiStore = useApiStore();

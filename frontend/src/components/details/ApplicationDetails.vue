@@ -6,7 +6,7 @@ import { useResourceStore } from '../../stores/resources/resource.store.ts';
 import EndpointsSection from './EndpointsSection.vue';
 import ApisSection from './ApisSection.vue';
 import ComponentsSection from './ComponentsSection.vue';
-import InformationRelationsSection from './InformationRelationsSection.vue';
+import InformationFlowsSection from './InformationFlowsSection.vue';
 import InputSection from './InputSection.vue';
 import OutputSection from './OutputSection.vue';
 import { APPLICATION_HOSTINGS, getWebsiteHref } from '../../types/application.types.ts';
@@ -113,8 +113,8 @@ function updateProperty(property: 'version' | 'developer' | 'hosting' | 'website
         <ComponentsSection :resource-id="application.id" />
 
         <!-- What this application receives from other resources, and what it sends to them -->
-        <InformationRelationsSection :resource-id="application.id" direction="incoming" />
-        <InformationRelationsSection :resource-id="application.id" direction="outgoing" />
+        <InformationFlowsSection :resource-id="application.id" direction="incoming" />
+        <InformationFlowsSection :resource-id="application.id" direction="outgoing" />
 
 
         <!-- What it takes in and what it puts out -->

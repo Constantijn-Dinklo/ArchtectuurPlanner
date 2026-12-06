@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed, ref, watch } from 'vue';
     import { useConnectionStore } from '../../stores/connection.store';
-    import { useInformationRelationStore, type ResourceRelation } from '../../stores/information/informationRelation.store';
+    import { useInformationFlowStore, type ResourceFlow } from '../../stores/information/informationFlow.store';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { byLabel, useConnectionEndOptions } from '../../services/connectionEndOptions.service';
@@ -14,7 +14,7 @@
 
     // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
     // is called Reads from and Writes to, but it works the same. The rows are the parts it is connected to, with the
-    // information of the relations between them, so the 'Sends to' of one and the 'Receives from' of the other agree.
+    // information of the flows between them, so the 'Sends to' of one and the 'Receives from' of the other agree.
     // - an application, external element or script has a part per connection: how the information gets there (an api
     //   of the sender, by hand, ...), with what goes through it. Picking it connects the two without a way yet (an
     //   undecided connection, a dashed line), which is not shown as a part: like a database without a table chosen
@@ -26,14 +26,14 @@
         direction: 'incoming' | 'outgoing';
     }>();
 
-    interface RelationEnd extends ConnectionEnd {
-        // The relations per piece of information on this end
-        fieldRelationIds: Map<string, string[]>;
-        objectRelationIds: Map<string, string[]>;
+    interface FlowEnd extends ConnectionEnd {
+        // The flows per piece of information on this end
+        fieldFlowIds: Map<string, string[]>;
+        objectFlowIds: Map<string, string[]>;
     }
 
     const connectionStore = useConnectionStore();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
     const partService = usePartService();
     const informationSourceService = useInformationSourceService();
     const { getEndFieldOptions, getEndObjectOptions } = useConnectionEndOptions();
@@ -46,7 +46,7 @@
         return isIncoming.value ? [otherId, props.resourceId] : [props.resourceId, otherId];
     }
 
-    // The other end, when the connection or relation goes from source to target in this direction
+    // The other end, when the connection or flow goes from source to target in this direction
     function getOtherId(sourceId: string, targetId: string) {
         if (sourceId === targetId) return undefined;
         if (isIncoming.value) return targetId === props.resourceId ? sourceId : undefined;
@@ -65,8 +65,8 @@
     const pending = ref<ConnectionEndTarget[]>([]);
     watch(() => props.resourceId, () => { pending.value = []; });
 
-    const ends = computed<RelationEnd[]>(() => {
-        const byKey = new Map<string, RelationEnd>();
+    const ends = computed<FlowEnd[]>(() => {
+        const byKey = new Map<string, FlowEnd>();
 
         function getEnd(target: ConnectionEndTarget) {
             const key = `${target.resourceId}:${target.connectionId ?? ''}`;
@@ -74,8 +74,8 @@
                 ...target,
                 informationFieldIds: [],
                 informationObjectIds: [],
-                fieldRelationIds: new Map(),
-                objectRelationIds: new Map()
+                fieldFlowIds: new Map(),
+                objectFlowIds: new Map()
             };
             byKey.set(key, end);
             return end;
@@ -93,14 +93,14 @@
             });
         }
 
-        function addRelation(relation: ResourceRelation, kind: 'field' | 'object', informationId: string) {
-            const otherId = getOtherId(relation.sourceResourceId, relation.targetResourceId);
+        function addFlow(flow: ResourceFlow, kind: 'field' | 'object', informationId: string) {
+            const otherId = getOtherId(flow.sourceResourceId, flow.targetResourceId);
             if (!otherId) return;
-            const end = getConnectionEnd(otherId, connectionStore.getConnection(relation.connectionId));
+            const end = getConnectionEnd(otherId, connectionStore.getConnection(flow.connectionId));
             const ids = kind === 'field' ? end.informationFieldIds : end.informationObjectIds;
-            const relationIds = kind === 'field' ? end.fieldRelationIds : end.objectRelationIds;
+            const flowIds = kind === 'field' ? end.fieldFlowIds : end.objectFlowIds;
             if (!ids.includes(informationId)) ids.push(informationId);
-            relationIds.set(informationId, [...(relationIds.get(informationId) ?? []), relation.id]);
+            flowIds.set(informationId, [...(flowIds.get(informationId) ?? []), flow.id]);
         }
 
         // The connections first, so they keep their order when information is added
@@ -108,8 +108,8 @@
             const otherId = getOtherId(connection.source.id, connection.target.id);
             if (otherId) getConnectionEnd(otherId, connection);
         }
-        informationRelationStore.fieldRelations.forEach(relation => addRelation(relation, 'field', relation.informationFieldId));
-        informationRelationStore.objectRelations.forEach(relation => addRelation(relation, 'object', relation.informationObjectId));
+        informationFlowStore.fieldFlows.forEach(flow => addFlow(flow, 'field', flow.informationFieldId));
+        informationFlowStore.objectFlows.forEach(flow => addFlow(flow, 'object', flow.informationObjectId));
 
         pending.value.forEach(getEnd);
         return [...byKey.values()];
@@ -207,14 +207,14 @@
         }
     }
 
-    function getRelations(end: RelationEnd, kind?: 'field' | 'object', informationId?: string) {
-        const relations: { kind: 'field' | 'object', id: string }[] = [];
-        const collect = (relationIds: Map<string, string[]>, relationKind: 'field' | 'object') => relationIds.forEach((ids, id) => {
-            if (!informationId || id === informationId) ids.forEach(relationId => relations.push({ kind: relationKind, id: relationId }));
+    function getFlows(end: FlowEnd, kind?: 'field' | 'object', informationId?: string) {
+        const flows: { kind: 'field' | 'object', id: string }[] = [];
+        const collect = (flowIds: Map<string, string[]>, flowKind: 'field' | 'object') => flowIds.forEach((ids, id) => {
+            if (!informationId || id === informationId) ids.forEach(flowId => flows.push({ kind: flowKind, id: flowId }));
         });
-        if (kind !== 'object') collect(end.fieldRelationIds, 'field');
-        if (kind !== 'field') collect(end.objectRelationIds, 'object');
-        return relations;
+        if (kind !== 'object') collect(end.fieldFlowIds, 'field');
+        if (kind !== 'field') collect(end.objectFlowIds, 'object');
+        return flows;
     }
 
     // A connection, with what goes through it, or a table of a database or file of a file location. Like a database
@@ -230,7 +230,7 @@
             return;
         }
         pending.value = pending.value.filter(target => target.resourceId !== end.resourceId);
-        await informationRelationStore.removeRelations(getRelations(end));
+        await informationFlowStore.removeFlows(getFlows(end));
     }
 
     // Only existing information is received or sent: new information is made in the inputs or outputs
@@ -238,7 +238,7 @@
         const end = ends.value[index];
         if (!end) return;
         const [sourceResourceId, targetResourceId] = getEnds(end.resourceId);
-        await informationRelationStore.addRelation({ kind, informationId, sourceResourceId, targetResourceId, connectionId: end.connectionId ?? null });
+        await informationFlowStore.addFlow({ kind, informationId, sourceResourceId, targetResourceId, connectionId: end.connectionId ?? null });
     }
 
     function addField(index: number, information: InformationFieldToAdd) {
@@ -251,7 +251,7 @@
 
     function removeInformation(index: number, kind: 'field' | 'object', informationId: string) {
         const end = ends.value[index];
-        if (end) informationRelationStore.removeRelations(getRelations(end, kind, informationId));
+        if (end) informationFlowStore.removeFlows(getFlows(end, kind, informationId));
     }
 
     // <-- An unknown way, filled in once it is known: the same connection, so what goes through it stays -->

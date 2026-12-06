@@ -2,7 +2,7 @@ import { useApiStore } from "../stores/api.store";
 import { useEndpointStore } from "../stores/endpoint.store";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationRelationStore } from "../stores/information/informationRelation.store";
+import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import type { InformationKind } from "./informationChain.service";
@@ -24,7 +24,7 @@ export interface SourceOptionGroup {
 export function useDataCatalogueService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
     const endpointStore = useEndpointStore();
     const resourceStore = useResourceStore();
     const apiStore = useApiStore();
@@ -34,7 +34,7 @@ export function useDataCatalogueService() {
         await Promise.all([
             informationFieldStore.fetchInformationFields(),
             informationObjectStore.fetchInformationObjects(),
-            informationRelationStore.fetchInformationRelations(),
+            informationFlowStore.fetchInformationFlows(),
             endpointStore.fetchEndpoints(),
             resourceStore.fetchResources(),
             apiStore.fetchApis(),

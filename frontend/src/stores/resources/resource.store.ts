@@ -193,7 +193,7 @@ export const useResourceStore = defineStore('resource', () => {
         }
     }
 
-    // What is inside the resource goes with it, and so do its connections, relations, endpoints and apis. Undefined
+    // What is inside the resource goes with it, and so do its connections, flows, endpoints and apis. Undefined
     // when it could not be removed, e.g. because it is still connected
     async function deleteResource(id: string) {
         try {
@@ -215,7 +215,7 @@ export const useResourceStore = defineStore('resource', () => {
         return `/resources/${id}/information/${slot}/${kind === 'field' ? 'fields' : 'objects'}`;
     }
 
-    // A new field or object, or an existing one. One that comes from another resource also gets the relation from
+    // A new field or object, or an existing one. One that comes from another resource also gets the flow from
     // there, and a connection when there was none
     async function addInformation(id: string, slot: Slot, kind: Kind, information: object) {
         try {

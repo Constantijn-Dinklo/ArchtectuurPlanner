@@ -3,9 +3,9 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { usePartService } from '../../services/part.service';
-    import { useInformationRelationStore } from '../../stores/information/informationRelation.store';
+    import { useInformationFlowStore } from '../../stores/information/informationFlow.store';
     import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type Slot } from '../../types/resource.type';
-    import InformationRelationsSection from './InformationRelationsSection.vue';
+    import InformationFlowsSection from './InformationFlowsSection.vue';
     import InputSection from './InputSection.vue';
     import OutputSection from './OutputSection.vue';
     import ContainsSection from './ContainsSection.vue';
@@ -17,7 +17,7 @@
 
     const resourceStore = useResourceStore();
     const partService = usePartService();
-    const informationRelationStore = useInformationRelationStore();
+    const informationFlowStore = useInformationFlowStore();
 
     const component = computed(() => resourceStore.getResource(props.componentId));
     const host = computed(() => resourceStore.getParent(props.componentId));
@@ -36,11 +36,11 @@
         : []
     );
 
-    // The parts that write to this file and that read from it: the other ends of its relations
+    // The parts that write to this file and that read from it: the other ends of its flows
     function getOtherEnds(side: 'writers' | 'readers') {
         const ids = new Set(side === 'writers'
-            ? informationRelationStore.getRelationsInto(props.componentId).map(relation => relation.sourceResourceId)
-            : informationRelationStore.getRelationsOutOf(props.componentId).map(relation => relation.targetResourceId));
+            ? informationFlowStore.getFlowsInto(props.componentId).map(flow => flow.sourceResourceId)
+            : informationFlowStore.getFlowsOutOf(props.componentId).map(flow => flow.targetResourceId));
         ids.delete(props.componentId);
         return [...ids]
             .map(id => ({ id, label: partService.getPartLabel(id), icon: partService.getPart(id)?.icon ?? 'pi pi-box' }))
@@ -135,8 +135,8 @@
 
         <!-- Script: what it reads from and writes to -->
         <template v-if="component.type === 'script'">
-            <InformationRelationsSection :resource-id="component.id" direction="incoming" />
-            <InformationRelationsSection :resource-id="component.id" direction="outgoing" />
+            <InformationFlowsSection :resource-id="component.id" direction="incoming" />
+            <InformationFlowsSection :resource-id="component.id" direction="outgoing" />
         </template>
 
         <!-- The information the script takes in and produces, or the file contains -->

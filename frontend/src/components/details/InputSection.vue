@@ -25,8 +25,8 @@
         return slot.fieldIds.length + slot.objectIds.length;
     });
 
-    function relationOf(kind: InformationKind, id: string) {
-        return slotInformationService.getArrivingRelation(props.resourceId, 'input', kind, id);
+    function flowOf(kind: InformationKind, id: string) {
+        return slotInformationService.getArrivingFlow(props.resourceId, 'input', kind, id);
     }
 
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
@@ -49,7 +49,7 @@
         <InformationRows
             :field-ids="information.arrived.fieldIds"
             :object-ids="information.arrived.objectIds"
-            :relation-of="relationOf"
+            :flow-of="flowOf"
             :note-of="noteOf"
             empty="Nothing comes in from other parts yet"
         />

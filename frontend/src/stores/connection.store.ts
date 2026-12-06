@@ -59,7 +59,7 @@ export const useConnectionStore = defineStore('connection', () => {
         return getPartConnections(partId).filter(connection => connection.source.id === partId);
     }
 
-    // The relations through a connection change with it, and with them the inputs of applications and what external
+    // The flows through a connection change with it, and with them the inputs of applications and what external
     // elements receive: refreshAfterChange reloads those
 
     // The backend refuses a connection that does not fit (an api of another resource, ends that do not exist), so show why

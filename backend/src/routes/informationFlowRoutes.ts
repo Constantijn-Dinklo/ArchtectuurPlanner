@@ -1,10 +1,10 @@
 import express, { Router, Response } from "express";
 
 import { AuthenticatedRequest, getUser } from "../middelware";
-import ResourceFieldRelation from "../models/information/resourceFieldRelation.model";
-import ResourceObjectRelation from "../models/information/resourceObjectRelation.model";
-import { addInformationRelation, removeInformationRelation, setRelationConnection } from "../services/informationRelation.service";
-import { keepExternalSourceRelationsInSync } from "../services/externalSourceRelation.service";
+import FieldFlow from "../models/information/fieldFlow.model";
+import ObjectFlow from "../models/information/objectFlow.model";
+import { addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
+import { keepExternalSourceFlowsInSync } from "../services/externalSourceFlow.service";
 
 const router: Router = express.Router();
 
@@ -22,13 +22,13 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
     try {
-        const fieldRelations = await ResourceFieldRelation.find({
+        const fieldFlows = await FieldFlow.find({
             environmentId: user.environmentId
         });
-        const objectRelations = await ResourceObjectRelation.find({
+        const objectFlows = await ObjectFlow.find({
             environmentId: user.environmentId
         });
-        res.json({ fieldRelations, objectRelations });
+        res.json({ fieldFlows, objectFlows });
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
@@ -36,28 +36,28 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // What a resource receives from or sends to another resource, added by hand. The receiver gets the information as well
-router.post('/', keepExternalSourceRelationsInSync, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', keepExternalSourceFlowsInSync, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const relation = await addInformationRelation(getUser(req), {
+        const flow = await addInformationFlow(getUser(req), {
             kind: getKind(req.body.kind),
             informationId: req.body.informationId,
             sourceResourceId: req.body.sourceResourceId,
             targetResourceId: req.body.targetResourceId,
             connectionId: req.body.connectionId ?? null
         });
-        res.status(201).json(relation);
+        res.status(201).json(flow);
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
     }
 });
 
-// Moves the relation to another connection between the same two resources
+// Moves the flow to another connection between the same two resources
 router.patch('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         if(typeof req.body.connectionId !== 'string') throw new Error("Choose a connection");
-        const updated = await setRelationConnection(getUser(req), getPathKind(req.params.kind), req.params.id as string, req.body.connectionId);
-        if(!updated) return res.status(404).json({ error: "Relation not found" });
+        const updated = await setFlowConnection(getUser(req), getPathKind(req.params.kind), req.params.id as string, req.body.connectionId);
+        if(!updated) return res.status(404).json({ error: "Flow not found" });
         res.json(updated);
     }
     catch(err: any) {
@@ -65,9 +65,9 @@ router.patch('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-router.delete('/:kind/:id', keepExternalSourceRelationsInSync, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:kind/:id', keepExternalSourceFlowsInSync, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const result = await removeInformationRelation(getUser(req), getPathKind(req.params.kind), req.params.id as string);
+        const result = await removeInformationFlow(getUser(req), getPathKind(req.params.kind), req.params.id as string);
         if(result.status !== 200) return res.status(result.status).json({ error: result.message });
         res.json({ message: result.message });
     }

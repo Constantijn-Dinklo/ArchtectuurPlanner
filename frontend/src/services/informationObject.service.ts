@@ -55,7 +55,7 @@ export function useInformationObjectService() {
         // Fields first, so the object never references a field that is not in the store yet
         informationFieldStore.setInformationFields(res.data.informationFields);
         informationObjectStore.setInformationObjects([res.data.informationObject]);
-        // What an object holds decides what goes along the relations of the places that hold it
+        // What an object holds decides what goes along the flows of the places that hold it
         await refreshAfterChange();
     }
 

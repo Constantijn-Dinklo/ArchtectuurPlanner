@@ -8,23 +8,23 @@ export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 // Where a resource holds information, and which way information can go from there: out of it (sends), into it
 // (receives), or both. A table or file is written to and read from, so what it contains goes both ways.
 // What happens when information stops coming in by hand:
-// - removedWithLastRelation: an input goes when the last relation that brings it is removed. A table or file keeps
+// - removedWithLastFlow: an input goes when the last flow that brings it is removed. A table or file keeps
 //   what was stored in it
-// - followsRelations: what an external element receives is exactly what the relations to it bring (a black box), so
+// - followsFlows: what an external element receives is exactly what the flows to it bring (a black box), so
 //   it is never changed by hand
 interface SlotRule {
     sends: boolean;
     receives: boolean;
-    removedWithLastRelation?: boolean;
-    followsRelations?: boolean;
+    removedWithLastFlow?: boolean;
+    followsFlows?: boolean;
 }
 
 export const SLOTS = {
-    input: { sends: false, receives: true, removedWithLastRelation: true },
+    input: { sends: false, receives: true, removedWithLastFlow: true },
     output: { sends: true, receives: false },
     contains: { sends: true, receives: true },
     provides: { sends: true, receives: false },
-    receives: { sends: false, receives: true, followsRelations: true }
+    receives: { sends: false, receives: true, followsFlows: true }
 } as const satisfies Record<string, SlotRule>;
 
 export function getSlotRule(slot: Slot): SlotRule {
@@ -129,7 +129,7 @@ export function isResourceType(value: unknown): value is ResourceType {
     return RESOURCE_TYPE_NAMES.includes(value as ResourceType);
 }
 
-// A holder holds information: only holders are the ends of relations
+// A holder holds information: only holders are the ends of flows
 export function isHolder(type: ResourceType) {
     return RESOURCE_TYPES[type].slots.length > 0;
 }
@@ -168,8 +168,8 @@ export function getReceivingSlots(type: ResourceType): Slot[] {
 
 // The ways information can go into a slot of a resource: between two resources out of a slot that sends of the source
 // into a slot that receives of the target; inside one resource only along one of its internal flows (from its input to
-// its output). Every relation follows one of these
-export function getRelationRoutes(sourceType: ResourceType, targetType: ResourceType, inside: boolean): { from: Slot, to: Slot }[] {
+// its output). Every flow follows one of these
+export function getFlowRoutes(sourceType: ResourceType, targetType: ResourceType, inside: boolean): { from: Slot, to: Slot }[] {
     if(inside) return RESOURCE_TYPES[sourceType].internalFlows;
     return getSendingSlots(sourceType).flatMap((from) => getReceivingSlots(targetType).map((to) => ({ from, to })));
 }

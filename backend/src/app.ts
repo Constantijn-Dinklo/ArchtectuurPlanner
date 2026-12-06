@@ -16,9 +16,9 @@ import apiRoutes from './routes/apiRoutes';
 import endpointRoutes from './routes/endpointRoutes';
 import informationFieldRoutes from './routes/informationFieldRoutes';
 import informationObjectRoutes from './routes/informationObjectRoutes';
-import informationRelationRoutes from './routes/informationRelationRoutes';
+import informationFlowRoutes from './routes/informationFlowRoutes';
 import connectionRoutes from './routes/connectionRoutes';
-import { keepExternalSourceRelationsInSync } from './services/externalSourceRelation.service';
+import { keepExternalSourceFlowsInSync } from './services/externalSourceFlow.service';
 
 
 import viewRoutes from './routes/canvas/viewRoutes';
@@ -60,11 +60,11 @@ app.use('/environments', environmentRoutes);
 const inEnvironment = [authenticateToken, requireEnvironment];
 
 // Routes that change what external elements provide, what resources take in or how resources are connected:
-// the relations from external elements are kept up to date after every change
-const syncsExternalSources = keepExternalSourceRelationsInSync;
+// the flows from external elements are kept up to date after every change
+const syncsExternalSources = keepExternalSourceFlowsInSync;
 
 // ** Resources: everything in the landscape, from servers to the tables of a database ** //
-// The routes that can change those relations sync them themselves
+// The routes that can change those flows sync them themselves
 app.use('/resources', inEnvironment, resourceRoutes);
 
 app.use('/apis', inEnvironment, syncsExternalSources, apiRoutes);
@@ -72,7 +72,7 @@ app.use('/apis', inEnvironment, syncsExternalSources, apiRoutes);
 // ** Information ** //
 app.use('/informationFields', inEnvironment, syncsExternalSources, informationFieldRoutes);
 app.use('/informationObjects', inEnvironment, syncsExternalSources, informationObjectRoutes);
-app.use('/informationRelations', inEnvironment, informationRelationRoutes);
+app.use('/informationFlows', inEnvironment, informationFlowRoutes);
 app.use('/endpoints', inEnvironment, endpointRoutes);
 
 // ** Connections ** //

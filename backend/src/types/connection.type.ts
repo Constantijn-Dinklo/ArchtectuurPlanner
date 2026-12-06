@@ -5,7 +5,7 @@
 
 import { CONNECTION_END_TYPES, describeType, isHolder, RESOURCE_TYPE_NAMES, RESOURCE_TYPES, ResourceType } from './resource.type';
 
-// What the end of a connection or relation can be: a resource a connection ends at (a database, a file location), or
+// What the end of a connection or flow can be: a resource a connection ends at (a database, a file location), or
 // one that holds information (a table, reached through its database). A server is never an end: it follows from the
 // parents
 export const PART_TYPES = RESOURCE_TYPE_NAMES.filter((type) => isHolder(type) || CONNECTION_END_TYPES.includes(type));

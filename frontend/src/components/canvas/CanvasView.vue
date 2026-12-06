@@ -19,14 +19,14 @@ import ExternalNode from "../nodes/ExternalNode.vue";
 import FileLocationNode from "../nodes/FileLocationNode.vue";
 import { useResourceStore } from "../../stores/resources/resource.store";
 import ConnectionEdge from "../edges/ConnectionEdge.vue";
-import { useInformationRelationStore } from "../../stores/information/informationRelation.store";
+import { useInformationFlowStore } from "../../stores/information/informationFlow.store";
 import { useConnectionStore } from "../../stores/connection.store";
 import { useEndpointStore } from "../../stores/endpoint.store";
 
 const viewStore = useViewStore();
 const UIStore = useUIStore();
 const architectureViewService = useArchitectureViewService();
-const informationRelationStore = useInformationRelationStore();
+const informationFlowStore = useInformationFlowStore();
 const connectionStore = useConnectionStore();
 const endpointStore = useEndpointStore();
 const resourceStore = useResourceStore();
@@ -48,13 +48,13 @@ const flowEdges = useCanvasProjection().flowEdges;
 
 onMounted(() => {
   viewStore.fetchViews();
-  informationRelationStore.fetchInformationRelations();
+  informationFlowStore.fetchInformationFlows();
   connectionStore.fetchConnections();
   endpointStore.fetchEndpoints();
   resourceStore.fetchResources();
 })
 
-// What a change in the backend also changes (relations, connections, endpoints, what is inside a removed resource)
+// What a change in the backend also changes (flows, connections, endpoints, what is inside a removed resource)
 // is reloaded by the change itself (services/refresh.ts), never by watching the stores: a watcher on data that
 // depends on what it fetches keeps fetching
 
