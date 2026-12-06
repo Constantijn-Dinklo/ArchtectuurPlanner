@@ -311,12 +311,18 @@ export async function addToSlot(user: User, resourceId: string, slot: Slot, kind
     );
 }
 
-// The relations of the information in the slot: into it when it receives, out of it when it sends, or both
-function getSlotRelationFilter(user: User, resourceId: string, slot: Slot, kind: Kind, informationId: string) {
+// The relations of the information in the slot: from another resource into it when it receives, out of it to another
+// resource when it sends, or both. A relation inside the resource (input -> output) belongs to the slot it flows into:
+// it goes when the information leaves the output, not when it leaves the input. Then the output keeps knowing where
+// it should come from, and shows that it no longer gets there
+function getSlotRelationFilter(user: User, resource: IResource, slot: Slot, kind: Kind, informationId: string) {
     const rule = getSlotRule(slot);
+    const resourceId = resource._id.toString();
+    const flowsInto = RESOURCE_TYPES[resource.type].internalFlows.some((flow) => flow.to === slot);
     const ends = [
-        ...(rule.receives ? [{ targetResourceId: resourceId }] : []),
-        ...(rule.sends ? [{ sourceResourceId: resourceId }] : [])
+        ...(rule.receives ? [{ targetResourceId: resourceId, sourceResourceId: { $ne: resourceId } }] : []),
+        ...(rule.sends ? [{ sourceResourceId: resourceId, targetResourceId: { $ne: resourceId } }] : []),
+        ...(flowsInto ? [{ sourceResourceId: resourceId, targetResourceId: resourceId }] : [])
     ];
     return {
         environmentId: user.environmentId,
@@ -331,8 +337,10 @@ export async function removeFromSlot(user: User, resourceId: string, slot: Slot,
         { _id: resourceId, environmentId: user.environmentId },
         { $pull: { [`information.${slot}.${getIdsKey(kind)}`]: informationId } }
     );
+    const resource = await findResource(user, resourceId);
+    if(!resource) return;
     const Model = (kind === 'field' ? ResourceFieldRelation : ResourceObjectRelation) as typeof ResourceFieldRelation;
-    await Model.deleteMany(getSlotRelationFilter(user, resourceId, slot, kind, informationId));
+    await Model.deleteMany(getSlotRelationFilter(user, resource, slot, kind, informationId));
     if(getSlotRule(slot).sends) await cleanupResourceApis(user, resourceId);
 }
 

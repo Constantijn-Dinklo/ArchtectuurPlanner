@@ -18,8 +18,6 @@
         allowNew?: boolean;
         // Only the chips, without a way to add more
         chipsOnly?: boolean;
-        // Whether existing information can be picked. Without it only new information can be made here
-        allowExisting?: boolean;
         // Only fields can be added, for a list that cannot hold objects
         fieldsOnly?: boolean;
     }>(), {
@@ -29,7 +27,6 @@
         objectOptionsEmpty: 'No objects available',
         allowNew: false,
         chipsOnly: false,
-        allowExisting: true,
         fieldsOnly: false
     });
 
@@ -88,7 +85,7 @@
     </div>
 
     <template v-if="!chipsOnly">
-        <div v-if="allowExisting" class="information-pickers">
+        <div class="information-pickers">
             <Select
                 v-if="!fieldsOnly"
                 :model-value="undefined"

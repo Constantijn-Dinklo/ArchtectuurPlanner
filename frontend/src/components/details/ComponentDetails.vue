@@ -1,16 +1,14 @@
 <script setup lang="ts">
-    import { computed, ref } from 'vue';
+    import { computed, ref, type Component } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useInformationFieldStore } from '../../stores/information/informationField.store';
-    import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import { byLabel } from '../../services/connectionEndOptions.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationRelationStore } from '../../stores/information/informationRelation.store';
     import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type Slot } from '../../types/resource.type';
-    import type { InformationFieldToAdd, InformationObjectToAdd, InformationOption } from '../../types/connectionEnd.types';
     import InformationRelationsSection from './InformationRelationsSection.vue';
-    import InformationEditor from './InformationEditor.vue';
+    import InputSection from './InputSection.vue';
+    import OutputSection from './OutputSection.vue';
+    import ContainsSection from './ContainsSection.vue';
 
     // The details of a component: a script (what it reads and writes, what it takes in and produces) or a file (what it contains)
     const props = defineProps<{
@@ -18,120 +16,25 @@
     }>();
 
     const resourceStore = useResourceStore();
-    const informationFieldStore = useInformationFieldStore();
-    const informationObjectStore = useInformationObjectStore();
     const partService = usePartService();
     const informationRelationStore = useInformationRelationStore();
 
     const component = computed(() => resourceStore.getResource(props.componentId));
     const host = computed(() => resourceStore.getParent(props.componentId));
 
-    // <-- What a script produces and a file contains: only what actually gets there, or new information -->
+    // The section of each slot: a script has an input and output like an application, a file contains information
+    const SLOT_SECTIONS: Partial<Record<Slot, Component>> = {
+        input: InputSection,
+        output: OutputSection,
+        contains: ContainsSection
+    };
 
-    // The fields and objects out of these lists, a field also when it is inside one of the objects
-    function toOptions(fieldIds: string[], objectIds: string[]) {
-        const fields = new Map<string, InformationOption>();
-        const objects = new Map<string, InformationOption>();
-        for (const objectId of objectIds) {
-            const informationObject = informationObjectStore.getInformationObject(objectId);
-            if (!informationObject) continue;
-            objects.set(informationObject.id, { id: informationObject.id, label: informationObject.objectName });
-            fieldIds = [...fieldIds, ...informationObject.informationFieldIds];
-        }
-        for (const fieldId of fieldIds) {
-            const field = informationFieldStore.getInformationField(fieldId);
-            if (field) fields.set(field.id, { id: field.id, label: field.fieldName });
-        }
-        return { fields: byLabel(fields), objects: byLabel(objects) };
-    }
-
-    // What can go into a slot from inside the resource itself, along its internal flows (the type table): a script
-    // passes on what it takes in, from its input to its output, like an application
-    function getFlowingIn(slot: Slot) {
-        if (!component.value) return toOptions([], []);
-        const fromSlots = RESOURCE_TYPES[component.value.type].internalFlows
-            .filter(flow => flow.to === slot)
-            .map(flow => resourceStore.getSlot(component.value, flow.from));
-        return toOptions(fromSlots.flatMap(from => from.fieldIds), fromSlots.flatMap(from => from.objectIds));
-    }
-
-    const producible = computed(() => getFlowingIn('output'));
-
-    // Information picked from what flows in gets a relation inside the resource, from the slot it flows from: so it is
-    // known to be passed on, not made here. New information is only added
-    function hasFlowInto(slot: Slot) {
-        return !!component.value && RESOURCE_TYPES[component.value.type].internalFlows.some(flow => flow.to === slot);
-    }
-
-    function addInformation(slot: Slot, kind: 'field' | 'object', information: InformationFieldToAdd | InformationObjectToAdd) {
-        if (!component.value) return;
-        const isExisting = 'informationFieldId' in information || 'informationObjectId' in information;
-        const passedOn = isExisting && hasFlowInto(slot)
-            ? { ...information, sourceResourceId: component.value.id, sourceResourceType: component.value.type }
-            : information;
-        resourceStore.addInformation(component.value.id, slot, kind, passedOn);
-    }
-
-
-    interface InformationSection {
-        slot: Slot;
-        title: string;
-        empty: string;
-        fieldOptions: InformationOption[];
-        objectOptions: InformationOption[];
-        fieldOptionsEmpty: string;
-        objectOptionsEmpty: string;
-        // Whether new information can be made here (a script only takes in what exists where it reads from)
-        allowNew: boolean;
-    }
-
-    // A section per slot of its type: a script has inputs and outputs like an application, a file contains information
-    const slotSections = computed<Partial<Record<Slot, InformationSection>>>(() => ({
-            input: {
-                slot: 'input',
-                title: 'Inputs',
-                // Like an application: what it reads is chosen under Reads from, here only new information is made
-                empty: 'Nothing taken in yet. Choose what the script reads under Reads from.',
-                fieldOptions: [],
-                objectOptions: [],
-                fieldOptionsEmpty: '',
-                objectOptionsEmpty: '',
-                allowNew: true
-            },
-            output: {
-                slot: 'output',
-                title: 'Outputs',
-                empty: 'Nothing produced yet. Add what the script delivers, then choose where it goes under Writes to.',
-                fieldOptions: producible.value.fields,
-                objectOptions: producible.value.objects,
-                fieldOptionsEmpty: 'The script takes in no fields yet',
-                objectOptionsEmpty: 'The script takes in no objects yet',
-                allowNew: true
-            },
-            contains: {
-                slot: 'contains',
-                title: 'Contains',
-                // Like a table: what is written to it is added here, here only new information is made
-                empty: 'Nothing yet. Write to it from an application or script, or add new information stored in it.',
-                fieldOptions: [],
-                objectOptions: [],
-                fieldOptionsEmpty: '',
-                objectOptionsEmpty: '',
-                allowNew: true
-            }
-        }));
-
-    const informationSections = computed(() => component.value
+    const slotSections = computed(() => component.value
         ? RESOURCE_TYPES[component.value.type].slots
-            .map(slot => slotSections.value[slot])
-            .filter(section => section !== undefined)
+            .map(slot => ({ slot, section: SLOT_SECTIONS[slot] }))
+            .filter(entry => entry.section !== undefined)
         : []
     );
-
-    function getSlotCount(slot: Slot) {
-        const information = resourceStore.getSlot(component.value, slot);
-        return information.fieldIds.length + information.objectIds.length;
-    }
 
     // The parts that write to this file and that read from it: the other ends of its relations
     function getOtherEnds(side: 'writers' | 'readers') {
@@ -237,36 +140,12 @@
         </template>
 
         <!-- The information the script takes in and produces, or the file contains -->
-        <section
-            v-for="section in informationSections"
-            :key="section.slot"
-            v-collapsible
-            class="detail-section"
-        >
-            <div class="detail-section-title">
-                <span>{{ section.title }}</span>
-                <span class="detail-count">{{ getSlotCount(section.slot) }}</span>
-            </div>
-
-            <!-- Existing information can only be picked where it flows in from inside the resource itself (a
-                 script's output, from its input). Everything else arrives through Reads from or Writes to; here
-                 only new information is made -->
-            <InformationEditor
-                :information-field-ids="resourceStore.getSlot(component, section.slot).fieldIds"
-                :information-object-ids="resourceStore.getSlot(component, section.slot).objectIds"
-                :field-options="section.fieldOptions"
-                :object-options="section.objectOptions"
-                :empty-text="section.empty"
-                :field-options-empty="section.fieldOptionsEmpty"
-                :object-options-empty="section.objectOptionsEmpty"
-                :allow-new="section.allowNew"
-                :allow-existing="hasFlowInto(section.slot)"
-                @add-field="information => addInformation(section.slot, 'field', information)"
-                @remove-field="id => resourceStore.removeInformation(component!.id, section.slot, 'field', id)"
-                @add-object="information => addInformation(section.slot, 'object', information)"
-                @remove-object="id => resourceStore.removeInformation(component!.id, section.slot, 'object', id)"
-            />
-        </section>
+        <component
+            :is="entry.section"
+            v-for="entry in slotSections"
+            :key="entry.slot"
+            :resource-id="component.id"
+        />
 
         <!-- File: what writes to it and reads from it, changed under Sends to / Receives from of those parts -->
         <template v-if="component.type === 'file'">

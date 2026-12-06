@@ -1,10 +1,7 @@
 <script setup lang="ts">
-    import { vCollapsible } from '../../directives/collapsible';
     import { computed, ref } from 'vue';
-    import { Select } from 'primevue';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useResourceInformationService } from '../../services/resourceInformation.service';
-    import type { AccessibleInformationField } from '../../types/informationField.type';
+    import ContainsSection from './ContainsSection.vue';
     import EndpointsSection from './EndpointsSection.vue';
 
     // A table is a component of its database, with its own details: its columns
@@ -13,7 +10,6 @@
     }>();
 
     const resourceStore = useResourceStore();
-    const resourceInformationService = useResourceInformationService();
 
     // Deleting asks for a second click, so a table is not removed by accident
     const isConfirmingDelete = ref(false);
@@ -31,45 +27,7 @@
         resourceStore.deleteResource(tableId);
     }
 
-    const newColumnName = ref('');
-    const inputColumn = ref<AccessibleInformationField | undefined>();
-
     const table = computed(() => resourceStore.getResource(props.tableId));
-    // A table only holds fields: its columns
-    const columns = computed(() => resourceStore.getSlotFields(table.value, 'contains'));
-
-    // What the database is sent. Fields that are part of an object are shown with the object, e.g. "customerId (Order)"
-    const accessibleInformationFields = computed(() =>
-        (table.value?.parentId ? resourceInformationService.getAccessibleInformationFields(table.value.parentId) : [])
-            .map(field => ({
-                ...field,
-                label: field.objectNames?.length ? `${field.fieldName} (${field.objectNames.join(', ')})` : field.fieldName
-            }))
-    );
-
-    function createColumn(tableId: string, newInformationField: boolean = true){
-        if(newInformationField){
-            if(!newColumnName.value.trim()) { return }
-            resourceStore.addInformation(tableId, 'contains', 'field', {
-                fieldName: newColumnName.value.trim()
-            });
-            newColumnName.value = '';
-        }
-        else {
-            if(!inputColumn.value) { return }
-            // A column filled from another resource also gets the relation from there to the table
-            resourceStore.addInformation(tableId, 'contains', 'field', {
-                informationFieldId: inputColumn.value.id,
-                sourceResourceId: inputColumn.value.accessibleFromId,
-                sourceResourceType: inputColumn.value.accessibleFromType
-            });
-            inputColumn.value = undefined;
-        }
-    }
-
-    function deleteColumn(tableId: string, column: string){
-        resourceStore.removeInformation(tableId, 'contains', 'field', column);
-    }
 </script>
 
 <template>
@@ -93,69 +51,8 @@
             </button>
         </header>
 
-        <section v-collapsible class="detail-section">
-            <div class="detail-section-title">
-                <span>Columns</span>
-                <span class="detail-count">{{ columns.length }}</span>
-            </div>
-
-            <div
-                v-if="!columns.length"
-                class="detail-empty"
-            >
-                No columns
-            </div>
-
-            <div
-                v-for="column in columns"
-                :key="column.id"
-                class="detail-row"
-            >
-                <span class="detail-row-name">{{ column.fieldName }}</span>
-                <button
-                    type="button"
-                    class="detail-delete-button"
-                    title="Delete column"
-                    @click="deleteColumn(table.id, column.id)"
-                >
-                    ×
-                </button>
-            </div>
-
-            <Select
-                v-model="inputColumn"
-                :options="accessibleInformationFields"
-                option-label="label"
-                :option-disabled="(field: AccessibleInformationField) =>
-                    columns.some((column) => column.id === field.id)"
-                placeholder="+ Add accessible field"
-                filter
-                filter-placeholder="Search field"
-                empty-message="No accessible fields"
-                size="small"
-                class="detail-prime-select"
-                @change="createColumn(table.id, false)"
-            />
-
-            <div class="detail-add-row">
-                <input
-                    v-model="newColumnName"
-                    type="text"
-                    class="detail-input"
-                    placeholder="+ New column"
-                    @keyup.enter="createColumn(table.id)"
-                />
-                <button
-                    type="button"
-                    class="detail-add-button"
-                    title="Add column"
-                    :disabled="!newColumnName.trim()"
-                    @click="createColumn(table.id)"
-                >
-                    <i class="pi pi-plus" />
-                </button>
-            </div>
-        </section>
+        <!-- Its columns: what is written to it from other parts, and new columns -->
+        <ContainsSection :resource-id="table.id" title="Columns" />
 
         <EndpointsSection
             :resource-id="table.id"
