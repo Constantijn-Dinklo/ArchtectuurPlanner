@@ -5,8 +5,9 @@
     import { getComponentHandleId, type CanvasComponentRow } from '../../types/component.types';
     import { getTypeLabel } from '../../types/resource.type';
 
-    // The components of a resource (its scripts and files) as thin rows inside the node of the resource.
-    // Every row has its own handles, so edges go to and from the component itself
+    // The components of a resource (its scripts, files and endpoints) as thin rows inside the node of the resource.
+    // Every row has its own handles, so edges go to and from the component itself. A row with an input and output (a
+    // script) opens to show both; any other row opens to show what it holds (what a file contains, what an endpoint uses)
     // title: what the section is called in the node, 'Files' in a file location
     withDefaults(defineProps<{
         components: CanvasComponentRow[];
@@ -79,7 +80,7 @@
                 <i :class="component.icon" class="component-icon" />
                 <span class="component-name">{{ component.name }}</span>
                 <span
-                    v-if="component.type === 'script'"
+                    v-if="component.inputs || component.outputs"
                     class="component-flow"
                     :title="`Reads from: ${component.incoming.length} · Writes to: ${component.outgoing.length}`"
                 >
@@ -88,7 +89,7 @@
                 <span
                     v-else
                     class="component-flow"
-                    title="Information in this file"
+                    title="Information in it"
                 >
                     {{ component.objectNames.length + component.fieldNames.length }}
                 </span>
@@ -112,7 +113,7 @@
 
             <!-- Script: what it takes in and what it produces, like the inputs and outputs of an application -->
             <div
-                v-if="UIStore.expandedComponentIds.has(component.id) && component.type === 'script'"
+                v-if="UIStore.expandedComponentIds.has(component.id) && (component.inputs || component.outputs)"
                 class="script-information"
             >
                 <div
@@ -167,7 +168,7 @@
                 </div>
             </div>
 
-            <!-- File: the information it contains, like the information of an endpoint -->
+            <!-- File or endpoint: what it contains or uses -->
             <ul
                 v-else-if="UIStore.expandedComponentIds.has(component.id)"
                 class="object-information-fields file-information"
@@ -240,6 +241,42 @@
 .component.file {
     border-color: #fed7aa;
     background: #fffaf5;
+}
+
+/* An endpoint: where people use the information of the application */
+.component.endpoint {
+    border-color: #ddd6fe;
+    background: #faf5ff;
+}
+
+.component.endpoint.selected {
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.25);
+}
+
+.component.endpoint .component-row:hover {
+    background: #ede9fe;
+}
+
+.component.endpoint .component-handle {
+    background: #c4b5fd;
+}
+
+.component.endpoint .expand-icon svg {
+    stroke: #7c3aed;
+}
+
+.component.endpoint .component-icon {
+    color: #7c3aed;
+}
+
+.component.endpoint .component-name {
+    color: #5b21b6;
+}
+
+.component.endpoint .component-flow {
+    background: #ede9fe;
+    color: #6d28d9;
 }
 
 .component.selected {
@@ -391,9 +428,13 @@
     color: #1e293b;
 }
 
-/* File: the information it contains, listed like the information of an endpoint */
+/* File or endpoint: what it contains or uses */
 .object-information-fields.file-information li {
     border-left-color: #fed7aa;
+}
+
+.component.endpoint .object-information-fields.file-information li {
+    border-left-color: #ddd6fe;
 }
 
 .file-object {

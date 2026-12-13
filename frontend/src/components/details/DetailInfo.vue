@@ -60,7 +60,7 @@
                         <h2>{{ selectedNodeProjection.nodeInfo.value.node.name }}</h2>
                     </div>
                 </header>
-                <!-- A file location only stores files: it has no information of its own and no endpoints -->
+                <!-- A file location only stores files: it has no information of its own -->
                 <ResourceSection
                     v-if="selectedNodeProjection.nodeInfo.value.node.type === 'fileLocation'"
                     :resource-id="selectedNodeProjection.nodeInfo.value.node.id"

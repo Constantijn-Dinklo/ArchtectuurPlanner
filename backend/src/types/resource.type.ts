@@ -2,7 +2,7 @@
 // What each type of resource can do is set in RESOURCE_TYPES below, so the rest of the backend asks this table instead
 // of checking types itself.
 
-export const RESOURCE_TYPE_NAMES = ['server', 'application', 'database', 'fileLocation', 'external', 'script', 'file', 'table'] as const;
+export const RESOURCE_TYPE_NAMES = ['server', 'application', 'database', 'fileLocation', 'external', 'script', 'file', 'table', 'endpoint'] as const;
 export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 
 // <-- Data sections: where a resource holds information -->
@@ -11,6 +11,8 @@ export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 // it (receives), or both. A table or file is written to and read from, so what it contains goes both ways.
 // - receivesInsideFrom: the roles of the same resource it receives from without a connection (an output forwards what
 //   comes into the input)
+// - receivesFromParent: the roles of its parent it receives from without a connection: a child that is part of its
+//   parent is connected to it by being inside it (an endpoint uses what its application outputs)
 // What happens when information stops coming in by hand:
 // - removedWithLastFlow: an input goes when the last flow that brings it is removed. A table or file keeps
 //   what was stored in it
@@ -20,23 +22,25 @@ interface DataRoleRule {
     sends: boolean;
     receives: boolean;
     receivesInsideFrom?: readonly DataRole[];
+    receivesFromParent?: readonly DataRole[];
     removedWithLastFlow?: boolean;
     followsFlows?: boolean;
 }
 
-export type DataRole = 'input' | 'output' | 'contains' | 'provides' | 'receives';
+export type DataRole = 'input' | 'output' | 'contains' | 'provides' | 'receives' | 'uses';
 
 export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
     input: { sends: false, receives: true, removedWithLastFlow: true },
     output: { sends: true, receives: false, receivesInsideFrom: ['input'] },
     contains: { sends: true, receives: true },
     provides: { sends: true, receives: false },
-    receives: { sends: false, receives: true, followsFlows: true }
+    receives: { sends: false, receives: true, followsFlows: true },
+    uses: { sends: false, receives: false, receivesFromParent: ['output'], removedWithLastFlow: true }
 };
 
 // A data section is known by its resource and its name: { resourceId, dataSection }. Its information is stored in the
 // resource, under information.<name>. These are all the names a type can give its data sections
-export const DATA_SECTION_NAMES = ['input', 'output', 'contains', 'provides', 'receives'] as const;
+export const DATA_SECTION_NAMES = ['input', 'output', 'contains', 'provides', 'receives', 'uses'] as const;
 export type DataSection = typeof DATA_SECTION_NAMES[number];
 
 export interface DataSectionRule {
@@ -84,7 +88,10 @@ export const RESOURCE_TYPES: Record<ResourceType, ResourceTypeRule> = {
         label: 'Application',
         standalone: true,
         dataSections: [{ name: 'input', role: 'input' }, { name: 'output', role: 'output' }],
-        resourceSections: [{ name: 'components', holds: { script: {} } }]
+        resourceSections: [
+            { name: 'components', holds: { script: {} } },
+            { name: 'endpoints', holds: { endpoint: {} } }
+        ]
     },
     database: {
         label: 'Database',
@@ -120,6 +127,13 @@ export const RESOURCE_TYPES: Record<ResourceType, ResourceTypeRule> = {
         label: 'Table',
         standalone: false,
         dataSections: [{ name: 'contains', role: 'contains', onlyFields: true }],
+        resourceSections: []
+    },
+    // Where people use the information of its application: a dashboard, a map, a download, ...
+    endpoint: {
+        label: 'Endpoint',
+        standalone: false,
+        dataSections: [{ name: 'uses', role: 'uses' }],
         resourceSections: []
     }
 };
@@ -172,12 +186,21 @@ export function getParentTypes(type: ResourceType) {
     return RESOURCE_TYPE_NAMES.filter((parentType) => getChildRule(parentType, type));
 }
 
-// Whether a connection can end at a resource of this type: a holder that is not reached through its parent, or a
-// parent through which holders are reached (a database, a file location). A server is never an end
+// Whether information can go between a resource of this type and another one through a connection: one of its data
+// sections sends or receives. An endpoint only gets information from its parent, so it is never connected
+function isConnectable(type: ResourceType) {
+    return getDataSectionNames(type).some((dataSection) => {
+        const rule = getDataSectionRule(type, dataSection);
+        return rule.sends || rule.receives;
+    });
+}
+
+// Whether a connection can end at a resource of this type: a holder that can be connected and is not reached through
+// its parent, or a parent through which holders are reached (a database, a file location). A server is never an end
 export function isConnectionEndType(type: ResourceType) {
     const reachedThroughParent = getParentTypes(type).some((parentType) => getChildRule(parentType, type)?.connectedThroughParent);
     const reachesChildren = getChildRules(type).some(([, rule]) => rule.connectedThroughParent);
-    return (isHolder(type) && !reachedThroughParent) || reachesChildren;
+    return (isConnectable(type) && !reachedThroughParent) || reachesChildren;
 }
 
 export const CONNECTION_END_TYPES = RESOURCE_TYPE_NAMES.filter(isConnectionEndType);
@@ -216,11 +239,27 @@ export function getInternalFlows(type: ResourceType): { from: DataSection, to: D
         .map((from) => ({ from: from.name, to: to.name })));
 }
 
-// Whether information can go from this data section into that one: between two resources out of a data section that
-// sends into a data section that receives; inside one resource only along one of its internal flows (from its input
-// to its output). Every flow follows this
-export function canFlow(sourceType: ResourceType, from: DataSection, targetType: ResourceType, to: DataSection, inside: boolean) {
-    if(inside) return getInternalFlows(sourceType).some((route) => route.from === from && route.to === to);
+// How a flow goes between its two ends:
+// - inside: inside one resource, along one of its internal flows (from its input to its output)
+// - fromParent: from the parent into a child that receives from it without a connection (an endpoint)
+// - connection: between two resources, through a connection
+export type FlowPath = 'inside' | 'fromParent' | 'connection';
+
+function getRole(type: ResourceType, dataSection: DataSection) {
+    return RESOURCE_TYPES[type].dataSections.find((candidate) => candidate.name === dataSection)?.role;
+}
+
+// Whether the data section of a child receives from that data section of its parent, without a connection
+export function receivesFromParent(parentType: ResourceType, from: DataSection, childType: ResourceType, to: DataSection) {
+    const fromRole = getRole(parentType, from);
+    const toRole = getRole(childType, to);
+    return !!fromRole && !!toRole && !!DATA_ROLES[toRole].receivesFromParent?.includes(fromRole);
+}
+
+// Whether information can go from this data section into that one along this path. Every flow follows this
+export function canFlow(sourceType: ResourceType, from: DataSection, targetType: ResourceType, to: DataSection, path: FlowPath) {
+    if(path === 'inside') return getInternalFlows(sourceType).some((route) => route.from === from && route.to === to);
+    if(path === 'fromParent') return receivesFromParent(sourceType, from, targetType, to);
     return hasDataSection(sourceType, from) && getDataSectionRule(sourceType, from).sends
         && hasDataSection(targetType, to) && getDataSectionRule(targetType, to).receives;
 }

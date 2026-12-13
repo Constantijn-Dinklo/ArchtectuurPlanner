@@ -4,13 +4,15 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { usePartService } from '../../services/part.service';
     import { useInformationFlowStore } from '../../stores/information/informationFlow.store';
-    import { FILE_TYPES, getResourceIcon, getTypeLabel, type FileType } from '../../types/resource.type';
+    import { ENDPOINT_TYPES, FILE_TYPES, getResourceIcon, getTypeLabel, type EndpointType, type FileType } from '../../types/resource.type';
     import InformationFlowsSection from './InformationFlowsSection.vue';
     import InputSection from './InputSection.vue';
     import OutputSection from './OutputSection.vue';
     import ContainsSection from './ContainsSection.vue';
+    import UsesSection from './UsesSection.vue';
 
-    // The details of a component: a script (what it reads and writes, what it takes in and produces) or a file (what it contains)
+    // The details of a component: a script (what it reads and writes, what it takes in and produces), a file (what it
+    // contains) or an endpoint (what it uses of its application)
     const props = defineProps<{
         componentId: string;
     }>();
@@ -37,6 +39,13 @@
         { key: 'writers', title: 'Written by', empty: 'Nothing writes to this file yet', parts: getOtherEnds('writers') },
         { key: 'readers', title: 'Read by', empty: 'Nothing reads from this file yet', parts: getOtherEnds('readers') }
     ]);
+
+    // What the description asks for, per type of component
+    const DESCRIPTION_PLACEHOLDERS: Partial<Record<string, string>> = {
+        script: 'What does the script do?',
+        file: 'What is the file used for?',
+        endpoint: 'Who uses it, and for what?'
+    };
 
     function updateProperty(property: 'name' | 'description', value: string) {
         if (!component.value || (property === 'name' && !value.trim())) return;
@@ -107,13 +116,26 @@
                 </select>
             </label>
 
+            <label v-if="component.type === 'endpoint'" class="detail-property">
+                <span class="detail-property-label">Endpoint type</span>
+                <select
+                    :value="component.endpointType"
+                    class="detail-select"
+                    @change="resourceStore.updateResource(component.id, { endpointType: ($event.target as HTMLSelectElement).value as EndpointType })"
+                >
+                    <option v-for="option in ENDPOINT_TYPES" :key="option.endpointType" :value="option.endpointType">
+                        {{ option.label }}
+                    </option>
+                </select>
+            </label>
+
             <label class="detail-property description">
                 <span class="detail-property-label">Description</span>
                 <textarea
                     :value="component.description"
                     class="detail-input detail-textarea"
                     rows="2"
-                    :placeholder="component.type === 'script' ? 'What does the script do?' : 'What is the file used for?'"
+                    :placeholder="DESCRIPTION_PLACEHOLDERS[component.type] ?? 'What is it used for?'"
                     @change="updateProperty('description', ($event.target as HTMLTextAreaElement).value)"
                 />
             </label>
@@ -130,6 +152,9 @@
             <InputSection :resource-id="component.id" />
             <OutputSection :resource-id="component.id" />
         </template>
+
+        <!-- Endpoint: what it uses of its application -->
+        <UsesSection v-if="component.type === 'endpoint'" :resource-id="component.id" />
 
         <!-- File: what it contains -->
         <ContainsSection v-if="component.type === 'file'" :resource-id="component.id" />
@@ -160,6 +185,11 @@
 .detail-header-icon.file {
     background: #fff7ed;
     color: #ea580c;
+}
+
+.detail-header-icon.endpoint {
+    background: #f5f3ff;
+    color: #7c3aed;
 }
 
 .delete-component-button {

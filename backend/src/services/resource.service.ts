@@ -2,7 +2,6 @@ import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
 import Resource, { EDITABLE_FIELDS, getEmptyDataSections, IResource, RESOURCE_MODELS } from "../models/resource.model";
 import ViewNode from "../models/canvas/viewNode.model";
-import Endpoint from "../models/endpoint.model";
 import Api from "../models/api.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
@@ -203,8 +202,8 @@ export async function setResourceParent(user: User, resourceId: string, parentId
 
 // A resource that can be on its own cannot be removed while it is still connected, or while it holds resources that
 // can be on their own (a server with its applications). Everything else goes with it: the resources inside it that
-// cannot be on their own (the scripts of an application, the tables of a database), and their connections, flows,
-// endpoints and apis
+// cannot be on their own (the scripts and endpoints of an application, the tables of a database), and their
+// connections, flows and apis
 export async function deleteResource(user: UserJwtPayload, resourceId: string) {
     const resource = await getExistingResource(user, resourceId);
     const rule = RESOURCE_TYPES[resource.type];
@@ -248,12 +247,11 @@ export async function deleteResource(user: UserJwtPayload, resourceId: string) {
     };
 }
 
-// The resources were removed: so are their endpoints, apis, connections and flows. Information that had one of
+// The resources were removed: so are their apis, connections and flows. Information that had one of
 // them as its source has no source anymore. What external elements receive follows the flows that are left
 export async function removeResourceFlows(user: User, resourceIds: string[]) {
     if(!resourceIds.length) return;
 
-    await Endpoint.deleteMany({ environmentId: user.environmentId, resourceId: { $in: resourceIds } });
     await Api.deleteMany({ environmentId: user.environmentId, applicationId: { $in: resourceIds } });
     await deletePartConnections(user, resourceIds);
 

@@ -4,10 +4,10 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useViewStore } from '../../stores/canvas/view.store';
     import { useUIStore } from '../../stores/canvas/ui.store';
-    import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type ResourceType } from '../../types/resource.type';
+    import { ENDPOINT_TYPES, FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type EndpointType, type FileType, type ResourceType } from '../../types/resource.type';
 
-    // One resource section (resource container) of a resource: the scripts that run in an application, the files of a
-    // file location, the tables of a database. Its label and the types it holds come from the type table
+    // One resource section (resource container) of a resource: the scripts that run in an application, its endpoints,
+    // the files of a file location, the tables of a database. Its label and the types it holds come from the type table
     const props = defineProps<{
         resourceId: string;
         section: string;
@@ -34,6 +34,7 @@
     const newName = ref('');
     const newType = ref<ResourceType | undefined>(allowedTypes.value[0]);
     const newFileType = ref<FileType>('excel');
+    const newEndpointType = ref<EndpointType>('dashboard');
 
     watch(allowedTypes, types => {
         if (!newType.value || !types.includes(newType.value)) newType.value = types[0];
@@ -44,7 +45,8 @@
         if (!name || !newType.value) return;
         await resourceStore.createResource(newType.value, name, {
             parentId: props.resourceId,
-            fileType: newType.value === 'file' ? newFileType.value : undefined
+            fileType: newType.value === 'file' ? newFileType.value : undefined,
+            endpointType: newType.value === 'endpoint' ? newEndpointType.value : undefined
         });
         newName.value = '';
     }
@@ -111,6 +113,16 @@
                     {{ option.label }}
                 </option>
             </select>
+            <select
+                v-if="newType === 'endpoint'"
+                v-model="newEndpointType"
+                class="detail-select kind-select"
+                title="Endpoint type"
+            >
+                <option v-for="option in ENDPOINT_TYPES" :key="option.endpointType" :value="option.endpointType">
+                    {{ option.label }}
+                </option>
+            </select>
             <button
                 type="button"
                 class="detail-add-button"
@@ -135,6 +147,10 @@
 
 .detail-row-icon.file {
     color: #ea580c;
+}
+
+.detail-row-icon.endpoint {
+    color: #7c3aed;
 }
 
 .detail-row-icon.table {

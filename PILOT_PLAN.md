@@ -21,7 +21,7 @@ Work through the steps in order and tick items off as they are done. The earlier
 
 - [x] Call slots "data sections" in the code as well (`DataSection`, `getDataSection`, `dataSectionInformation.service.ts`)
 - [x] Replace `slots` in the type table by data sections, each with a name and a role (and in the frontend a label: a table's `contains` is called Columns). `onlyFields` moved from the type to the data section: a table's `contains` only holds fields. `SLOTS` became the role table `DATA_ROLES`, and took over `internalFlows` as `receivesInsideFrom` (an `output` receives from the `input`); `getInternalFlows` works the flows out from it. What a data section allows is asked by type and name (`getDataSectionRule(type, dataSection)`), so it follows the role. Each details page names the sections it shows (`<InputSection>`, `<ResourceSection section="components">`); a section component knows its own data section
-- [x] Replace `children` in the type table by resource sections, each with a name and the types it holds (and in the frontend a label and an empty text). Which parents a type can be in is worked out from them, and `connectedThroughParent` stays per type in a section. `flowFromParent` is not there yet: it comes with the endpoints. `ResourceSection.vue` (was `ComponentsSection.vue`) shows one resource section, from the table: an application's Components, a file location's Files and a database's Tables (instead of its own list). The server has its section in the table, but no list on its page
+- [x] Replace `children` in the type table by resource sections, each with a name and the types it holds (and in the frontend a label and an empty text). Which parents a type can be in is worked out from them, and `connectedThroughParent` stays per type in a section. Flows from a parent came with the endpoints (step 4). `ResourceSection.vue` (was `ComponentsSection.vue`) shows one resource section, from the table: an application's Components, a file location's Files and a database's Tables (instead of its own list). The server has its section in the table, but no list on its page
 
 ## Step 3: Flows show their sections
 
@@ -29,6 +29,12 @@ Work through the steps in order and tick items off as they are done. The earlier
 - [x] The frontend: the flow store and types use the two ends. The input, output and contains sections (`dataSectionInformation.service.ts`) read the section from the flow instead of working it out, and the canvas and the information chain take the resource from the ends
 - [x] Removing a field or object from a data section removes every flow into and out of that section, without exceptions
 - [x] Warnings: information in a data section warns only when no flow ends there. Without a source it says "No source"; with a source that is not this resource it says "Nothing brings it here"; in its source there is no warning. Sources are never assigned automatically: people choose them on purpose
+
+## Step 4: Endpoints are resources
+
+- [x] An endpoint (dashboard, map, download, report, screen, other) is a resource type: a child of an application only, in its `endpoints` resource section. Its kind is `endpointType`, like a file's `fileType`. The `Endpoint` model, its routes and store are gone; no data is moved, as the environments are cleaned
+- [x] It has one data section, `uses`, with the role `uses`: it receives from its parent's `output` (`receivesFromParent`) and goes with its last flow. A flow from the parent into it has no connection (`connectionId` stays empty): being inside the application connects them. A type whose data sections neither send nor receive between resources is never the end of a connection
+- [x] The endpoint has the component details (name, endpoint type, description) and a Uses section that picks from what the application outputs; on the canvas it is a row in the application node, under its own Endpoints title. Output that only goes to an endpoint is used, since that is a flow out of the output. In the information chain an endpoint is a step like a script or file
 
 ## Later: connections as dependencies
 

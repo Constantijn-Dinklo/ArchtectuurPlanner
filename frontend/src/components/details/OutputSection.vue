@@ -5,7 +5,7 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import { useInformationEndpointService } from '../../services/informationEndpoint.service';
+    import { useOutputUsageService } from '../../services/outputUsage.service';
     import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
     import { findDataSection } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
@@ -21,7 +21,7 @@
     const resourceStore = useResourceStore();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
-    const informationEndpointService = useInformationEndpointService();
+    const outputUsageService = useOutputUsageService();
     const dataSectionInformationService = useDataSectionInformationService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
@@ -47,8 +47,8 @@
 
     function isUnused(kind: InformationKind, id: string) {
         return kind === 'field'
-            ? informationEndpointService.isUnusedOutputField(props.resourceId, id)
-            : informationEndpointService.isUnusedOutputObject(props.resourceId, id);
+            ? outputUsageService.isUnusedOutputField(props.resourceId, id)
+            : outputUsageService.isUnusedOutputObject(props.resourceId, id);
     }
 
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {

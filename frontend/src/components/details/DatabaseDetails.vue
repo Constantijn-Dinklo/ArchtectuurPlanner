@@ -6,7 +6,6 @@
     import { DATABASE_ENGINES } from '../../types/resource.type';
 
     import ConnectionsDetail from '../ConnectionsDetail.vue';
-    import EndpointsSection from './EndpointsSection.vue';
     import ResourceSection from './ResourceSection.vue';
 
     const selectedNodeProjection = useSelectedNodeProjection();
@@ -60,11 +59,6 @@
 
         <!-- Its tables -->
         <ResourceSection :resource-id="database.id" section="tables" />
-
-        <EndpointsSection
-            :resource-id="database.id"
-            resource-type="database"
-        />
 
         <ConnectionsDetail
             v-if="selectedNodeProjection.nodeInfo.value"

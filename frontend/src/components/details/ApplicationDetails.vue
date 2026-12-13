@@ -3,7 +3,6 @@ import { vCollapsible } from '../../directives/collapsible';
 import { computed } from 'vue';
 import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
 import { useResourceStore } from '../../stores/resources/resource.store.ts';
-import EndpointsSection from './EndpointsSection.vue';
 import ApisSection from './ApisSection.vue';
 import ResourceSection from './ResourceSection.vue';
 import InformationFlowsSection from './InformationFlowsSection.vue';
@@ -122,10 +121,7 @@ function updateProperty(property: 'version' | 'developer' | 'hosting' | 'website
         <OutputSection :resource-id="application.id" />
 
         <!-- Endpoints: where the information of this application is used by people -->
-        <EndpointsSection
-            :resource-id="application.id"
-            resource-type="application"
-        />
+        <ResourceSection :resource-id="application.id" section="endpoints" />
     </div>
 </template>
 

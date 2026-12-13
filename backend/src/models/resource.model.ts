@@ -13,6 +13,9 @@ export type ExternalKind = typeof EXTERNAL_KINDS[number];
 export const FILE_TYPES = ['excel', 'csv', 'word', 'pdf', 'other'] as const;
 export type FileType = typeof FILE_TYPES[number];
 
+export const ENDPOINT_TYPES = ['dashboard', 'map', 'download', 'report', 'screen', 'other'] as const;
+export type EndpointType = typeof ENDPOINT_TYPES[number];
+
 // The information in one data section of a resource, in the order it was added
 export interface IDataSectionInformation {
     fieldIds: Types.ObjectId[];
@@ -116,7 +119,10 @@ const TYPE_SCHEMAS: Record<ResourceType, Schema> = {
     file: new Schema({
         fileType: { type: Schema.Types.String, enum: FILE_TYPES, default: 'other' }
     }),
-    table: new Schema({})
+    table: new Schema({}),
+    endpoint: new Schema({
+        endpointType: { type: Schema.Types.String, enum: ENDPOINT_TYPES, default: 'other' }
+    })
 };
 
 // The fields of a type that a request can change, besides the name and description
@@ -128,7 +134,8 @@ export const EDITABLE_FIELDS: Record<ResourceType, string[]> = {
     external: ['externalOrganisation', 'owner', 'kind'],
     script: [],
     file: ['fileType'],
-    table: []
+    table: [],
+    endpoint: ['endpointType']
 };
 
 // A model per type; every type is registered, so the type is always checked

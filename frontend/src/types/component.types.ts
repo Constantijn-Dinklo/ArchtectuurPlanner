@@ -2,6 +2,14 @@ import type { ResourceType } from "./resource.type";
 
 // A resource drawn as a row inside the node of its parent on the canvas (a script, a file: see `display` in
 // RESOURCE_TYPES). Edges attach to the row through its handles
+// One resource section of a resource with its rows: the components of an application, its endpoints, the files of a
+// file location. The label comes from the type table
+export interface CanvasComponentSection {
+    name: string;
+    label: string;
+    rows: CanvasComponentRow[];
+}
+
 export interface CanvasComponentRow {
     id: string;
     // The view node of the component: selecting it opens the details of the component
@@ -18,6 +26,7 @@ export interface CanvasComponentRow {
     // Script: what it reads from and writes to. File: what writes to it and what reads from it
     incoming: CanvasComponentLink[];
     outgoing: CanvasComponentLink[];
+    // What it holds besides an input and output: what a file contains, what an endpoint uses
     objectNames: string[];
     fieldNames: string[];
 }

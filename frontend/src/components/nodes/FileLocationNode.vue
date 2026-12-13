@@ -2,7 +2,7 @@
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import type { CanvasComponentRow } from '../../types/component.types';
+    import type { CanvasComponentSection } from '../../types/component.types';
     import ComponentRows from './ComponentRows.vue';
 
     // A file location only stores files (scripts are files as well). Information is never stored in it directly,
@@ -12,7 +12,7 @@
         resourceId: string;
         expanded: boolean;
         // From the database level on: the files in the file location
-        components?: CanvasComponentRow[];
+        components?: CanvasComponentSection[];
     }
 
     const props = defineProps<NodeProps<FileLocationNodeData>>();
@@ -44,11 +44,12 @@
         </header>
 
         <ComponentRows
-            v-if="props.data.components?.length"
-            :components="props.data.components"
-            title="Files"
+            v-for="section in props.data.components ?? []"
+            :key="section.name"
+            :components="section.rows"
+            :title="section.label"
         />
-        <div v-else class="file-location-body">
+        <div v-if="!props.data.components?.length" class="file-location-body">
             No files yet
         </div>
     </div>

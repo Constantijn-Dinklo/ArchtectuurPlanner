@@ -14,12 +14,19 @@ const informationChainService = useInformationChainService();
 const step = computed(() => props.branch.step);
 const hasError = computed(() => step.value.breaks.some(chainBreak => chainBreak.severity === 'error'));
 
+// The type of the row inside a resource the step is: a script, a file or an endpoint
+const componentType = computed(() => informationChainService.getStepComponentType(step.value));
+
+const COMPONENT_TITLES: Partial<Record<string, string>> = {
+    script: 'Script: moves the information to the next resource',
+    file: 'File: the information is stored here',
+    endpoint: 'Endpoint: the information is used here'
+};
+
 const stepTitle = computed(() => {
     if (step.value.breaks.length) return step.value.breaks.map(chainBreak => chainBreak.message).join('\n');
     if (step.value.isSource) return 'Source: the information originates here';
-    if (step.value.endpointId) return 'Endpoint: the information is used here';
-    if (step.value.componentId) return 'Script: moves the information to the next resource';
-    return undefined;
+    return componentType.value ? COMPONENT_TITLES[componentType.value] : undefined;
 });
 </script>
 
@@ -29,8 +36,8 @@ const stepTitle = computed(() => {
             class="chain-step"
             :class="{
                 'in-object': step.objectNames.length,
-                endpoint: step.endpointId,
-                script: step.componentId,
+                endpoint: componentType === 'endpoint',
+                script: componentType === 'script',
                 broken: hasError,
                 warned: step.breaks.length && !hasError,
                 source: step.isSource

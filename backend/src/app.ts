@@ -13,7 +13,6 @@ import orgRoutes from './routes/organisationRoutes';
 import authRoutes from './routes/auth';
 import resourceRoutes from './routes/resourceRoutes';
 import apiRoutes from './routes/apiRoutes';
-import endpointRoutes from './routes/endpointRoutes';
 import informationFieldRoutes from './routes/informationFieldRoutes';
 import informationObjectRoutes from './routes/informationObjectRoutes';
 import informationFlowRoutes from './routes/informationFlowRoutes';
@@ -73,7 +72,6 @@ app.use('/apis', inEnvironment, syncsExternalSources, apiRoutes);
 app.use('/informationFields', inEnvironment, syncsExternalSources, informationFieldRoutes);
 app.use('/informationObjects', inEnvironment, syncsExternalSources, informationObjectRoutes);
 app.use('/informationFlows', inEnvironment, informationFlowRoutes);
-app.use('/endpoints', inEnvironment, endpointRoutes);
 
 // ** Connections ** //
 app.use('/connections', inEnvironment, syncsExternalSources, connectionRoutes);

@@ -7,9 +7,7 @@ import { useConnectionStore } from "../stores/connection.store";
 import type { CanvasNode } from "./types/canvasNode";
 import type { CanvasEdge } from "./types/canvasEdge";
 import { useUIStore } from "../stores/canvas/ui.store";
-import { getCanvasEntityType, getVisibleResourceTypes, isResourceEndpointsVisible, isResourceTypeExpanded, isResourceTypeVisible, type LevelOfDetail } from "../types/levelOfDetail";
-import { useEndpointStore, getEndpointTypeInfo, type Endpoint } from "../stores/endpoint.store";
-import { useEndpointInformationService } from "../services/endpointInformation.service";
+import { getCanvasEntityType, getVisibleResourceTypes, isResourceTypeExpanded, isResourceTypeVisible, type LevelOfDetail } from "../types/levelOfDetail";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationTransferService } from "../services/informationTransfer.service";
@@ -17,8 +15,8 @@ import type { InformationField } from "../types/informationField.type";
 import type { ResolvedInformationObject } from "../types/informationObject.type";
 import { getWebsiteHref } from "../types/application.types";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
-import { getComponentHandleId, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow } from "../types/component.types";
-import { getDataSectionNames, getDisplay, getResourceIcon, isOnlyFields, type Resource, type ResourceType, type DataSection } from "../types/resource.type";
+import { getComponentHandleId, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow, type CanvasComponentSection } from "../types/component.types";
+import { getDataSectionNames, getDisplay, getResourceIcon, isOnlyFields, RESOURCE_TYPES, type Resource, type ResourceType, type DataSection } from "../types/resource.type";
 import { useCanvasEndService } from "../services/canvasEnd.service";
 import { usePartService } from "../services/part.service";
 import type { Connection } from "../types/connection.types";
@@ -68,8 +66,6 @@ export function useCanvasProjection() {
     
     const resourceStore = useResourceStore();
     const informationFlowStore = useInformationFlowStore();
-    const endpointStore = useEndpointStore();
-    const endpointInformationService = useEndpointInformationService();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationTransferService = useInformationTransferService();
@@ -249,17 +245,32 @@ export function useCanvasProjection() {
         };
     }
 
-    // The resources inside a resource that are drawn as rows inside its node; only from the level of detail where
-    // they are shown
-    function projectComponentRows(resourceId: string): CanvasComponentRow[] | undefined {
+    // The resources inside a resource that are drawn as rows inside its node, per resource section of its type (the
+    // components and the endpoints of an application); only from the level of detail where they are shown. A section
+    // without rows is left out
+    function projectComponentSections(resource: Resource): CanvasComponentSection[] | undefined {
         if(!isResourceTypeVisible(UIStore.levelOfDetail, 'component')) return;
 
-        return resourceStore.getChildren(resourceId)
-            .filter((component) => getDisplay(component) === 'row' && isResourceTypeVisible(UIStore.levelOfDetail, getCanvasEntityType(component.type)))
+        const children = resourceStore.getChildren(resource.id)
+            .filter((component) => getDisplay(component) === 'row' && isResourceTypeVisible(UIStore.levelOfDetail, getCanvasEntityType(component.type)));
+        return RESOURCE_TYPES[resource.type].resourceSections
+            .map((section) => ({
+                name: section.name,
+                label: section.label,
+                rows: projectComponentRows(children.filter((child) => child.type in section.holds))
+            }))
+            .filter((section) => section.rows.length);
+    }
+
+    function projectComponentRows(components: Resource[]): CanvasComponentRow[] {
+        return [...components]
             .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name))
             .map((component) => {
                 const dataSections = getDataSectionNames(component.type);
-                const contains = resourceStore.getDataSection(component, 'contains');
+                // What it holds besides an input and output: what a file contains, what an endpoint uses
+                const held = dataSections
+                    .filter((dataSection) => dataSection !== 'input' && dataSection !== 'output')
+                    .map((dataSection) => resourceStore.getDataSection(component, dataSection));
                 // What writes to it and what it is read by: for a file the parts that write it or read it
                 const incoming = getComponentConnections(component.id, 'target');
                 const outgoing = getComponentConnections(component.id, 'source');
@@ -275,10 +286,10 @@ export function useCanvasProjection() {
                     outputs: dataSections.includes('output') ? getRowInformation(component, 'output') : undefined,
                     incoming: incoming.map((connection) => getConnectionLink(connection, connection.source.id)),
                     outgoing: outgoing.map((connection) => getConnectionLink(connection, connection.target.id)),
-                    objectNames: contains.objectIds
+                    objectNames: held.flatMap((information) => information.objectIds)
                         .map((objectId) => informationObjectStore.getInformationObject(objectId)?.objectName)
                         .filter((name) => name !== undefined),
-                    fieldNames: contains.fieldIds
+                    fieldNames: held.flatMap((information) => information.fieldIds)
                         .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
                         .filter((name) => name !== undefined)
                 };
@@ -428,7 +439,7 @@ export function useCanvasProjection() {
     }
 
     // Nodes that hold the searched InformationField and/or InformationObject are highlighted, all others are dimmed.
-    // A resource also matches when what is inside it holds the searched information (a script, a table, a file)
+    // A resource also matches when what is inside it holds the searched information (a script, a table, a file, an endpoint)
     function getSearchClass(resource: Resource): string {
         if(matchesSearch([], []) === undefined) { return ''; }
 
@@ -449,14 +460,6 @@ export function useCanvasProjection() {
             x: child.position.x - parent.position.x,
             y: child.position.y - parent.position.y
         }
-    }
-
-    function getMissingEndpointNames(endpoint: Endpoint) {
-        const missing = endpointInformationService.getMissingInformation(endpoint);
-        return {
-            missingObjectNames: missing.objects.map((informationObject) => informationObject.objectName),
-            missingFieldNames: missing.fields.map((field) => field.fieldName)
-        };
     }
 
     function projectApplicationNode(application: Resource) {
@@ -483,22 +486,6 @@ export function useCanvasProjection() {
             outputInformationObjects = resourceStore.getDataSectionObjects(application, 'output');
         }
 
-        // At the detail level the node also lists the endpoints of the application
-        const endpoints = isResourceEndpointsVisible(UIStore.levelOfDetail, 'application')
-            ? endpointStore.getResourceEndpoints(application.id).map((endpoint) => ({
-                id: endpoint.id,
-                name: endpoint.name,
-                icon: getEndpointTypeInfo(endpoint.type).icon,
-                objectNames: endpoint.informationObjectIds
-                    .map((objectId) => informationObjectStore.getInformationObject(objectId)?.objectName)
-                    .filter((name) => name !== undefined),
-                fieldNames: endpoint.informationFieldIds
-                    .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
-                    .filter((name) => name !== undefined),
-                ...getMissingEndpointNames(endpoint)
-            }))
-            : undefined;
-
         return {
             type: 'application',
             style,
@@ -512,8 +499,7 @@ export function useCanvasProjection() {
                 outputInformationFields,
                 inputInformationObjects,
                 outputInformationObjects,
-                endpoints,
-                components: projectComponentRows(application.id)
+                components: projectComponentSections(application)
             }
         }
     }
@@ -587,7 +573,7 @@ export function useCanvasProjection() {
                 resourceId: fileLocation.id,
                 // At the database level the node has a banner like the application node
                 expanded: UIStore.levelOfDetail !== 'application',
-                components: projectComponentRows(fileLocation.id)
+                components: projectComponentSections(fileLocation)
             }
         }
     }

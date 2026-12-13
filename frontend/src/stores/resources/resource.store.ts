@@ -148,7 +148,7 @@ export const useResourceStore = defineStore('resource', () => {
     // <-- Changing -->
 
     // Returns the new resource, or undefined when it could not be made
-    async function createResource(type: ResourceType, name: string, extra: { parentId?: string, fileType?: Resource['fileType'] } = {}) {
+    async function createResource(type: ResourceType, name: string, extra: { parentId?: string, fileType?: Resource['fileType'], endpointType?: Resource['endpointType'] } = {}) {
         const viewStore = useViewStore();
         try {
             const res = await api.post<{ resource: Resource, viewNode: any }>('/resources', {
@@ -193,7 +193,8 @@ export const useResourceStore = defineStore('resource', () => {
         }
     }
 
-    // What is inside the resource goes with it, and so do its connections, flows, endpoints and apis. Undefined
+    // What is inside the resource goes with it (its scripts, endpoints, tables, ...), and so do its connections, flows
+    // and apis. Undefined
     // when it could not be removed, e.g. because it is still connected
     async function deleteResource(id: string) {
         try {

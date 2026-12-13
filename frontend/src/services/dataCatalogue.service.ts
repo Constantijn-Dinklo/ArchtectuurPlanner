@@ -1,5 +1,4 @@
 import { useApiStore } from "../stores/api.store";
-import { useEndpointStore } from "../stores/endpoint.store";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
@@ -25,7 +24,6 @@ export function useDataCatalogueService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
-    const endpointStore = useEndpointStore();
     const resourceStore = useResourceStore();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
@@ -35,7 +33,6 @@ export function useDataCatalogueService() {
             informationFieldStore.fetchInformationFields(),
             informationObjectStore.fetchInformationObjects(),
             informationFlowStore.fetchInformationFlows(),
-            endpointStore.fetchEndpoints(),
             resourceStore.fetchResources(),
             apiStore.fetchApis(),
             connectionStore.fetchConnections()

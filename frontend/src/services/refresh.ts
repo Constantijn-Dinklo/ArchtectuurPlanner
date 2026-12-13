@@ -1,6 +1,5 @@
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { useEndpointStore } from "../stores/endpoint.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 
@@ -16,11 +15,10 @@ export async function refreshAfterChange() {
     ]);
 }
 
-// A removed resource takes its endpoints and apis with it, and what is inside it
+// A removed resource takes its apis with it, and what is inside it (its scripts, endpoints, tables, ...)
 export async function refreshAfterDelete() {
     await Promise.all([
         refreshAfterChange(),
-        useEndpointStore().fetchEndpoints(),
         useApiStore().fetchApis()
     ]);
 }

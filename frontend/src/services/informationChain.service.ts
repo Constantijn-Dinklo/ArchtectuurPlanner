@@ -2,15 +2,13 @@ import { usePartService } from "./part.service";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationFlowStore, type ResourceFlow } from "../stores/information/informationFlow.store";
-import { useEndpointStore, getEndpointTypeInfo } from "../stores/endpoint.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useResourceInformationService } from "./resourceInformation.service";
-import { useEndpointInformationService } from "./endpointInformation.service";
-import { useInformationEndpointService } from "./informationEndpoint.service";
+import { useOutputUsageService } from "./outputUsage.service";
 import type { InformationSource } from "../types/informationField.type";
-import { getDisplay, getResourceIcon, RESOURCE_TYPES, type DataRole, type DataSectionInformation } from "../types/resource.type";
+import { getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type ResourceType } from "../types/resource.type";
 
 // The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
 const HOLDER_ROLES: Record<DataRole, HolderRole> = {
@@ -18,7 +16,8 @@ const HOLDER_ROLES: Record<DataRole, HolderRole> = {
     output: 'output',
     contains: 'contains',
     provides: 'provided',
-    receives: 'received'
+    receives: 'received',
+    uses: 'endpoint'
 };
 
 // Information is always identified by its id; the name is only used to show it
@@ -27,9 +26,8 @@ export type InformationKind = 'field' | 'object';
 export interface ChainStep {
     resourceId: string;
     side?: 'input' | 'output';
-    // The step is an endpoint (dashboard, map, ...) inside the resource, where the information is used
-    endpointId?: string;
-    // The step is a script inside the resource that moves the information from one resource to the next
+    // The step is a resource drawn as a row inside the resource: a script that moves the information on, a file, or an
+    // endpoint (dashboard, map, ...) where it is used
     componentId?: string;
 }
 
@@ -88,7 +86,6 @@ export type HolderRole = 'input' | 'output' | 'column' | 'provided' | 'received'
 export interface ChainHolder {
     resourceId: string;
     componentId?: string;
-    endpointId?: string;
     role: HolderRole;
     // Whether the place has the information itself; for a field it can also (or only) be inside objects
     direct: boolean;
@@ -98,12 +95,11 @@ export interface ChainHolder {
 
 // - noSource: no source is set (a warning)
 // - sourceNotHeld: the source does not hold the information
-// - unknownOrigin: an application or script takes the information in, but nothing sends it there (a warning)
+// - unknownOrigin: an application, script or endpoint takes the information in, but nothing sends it there (a warning)
 // - sourceMissing: a resource sends the information on, but no longer has it
-// - endpointMissing: an endpoint uses the information, but it has no way of getting to the resource
 // - deadEnd: an application outputs the information, but no other resource or endpoint uses it (as shown on the node)
 // - notConnected: the information is here, but it is not known how it gets here from the source (a warning)
-export type ChainBreakKind = 'noSource' | 'sourceNotHeld' | 'unknownOrigin' | 'sourceMissing' | 'endpointMissing' | 'deadEnd' | 'notConnected';
+export type ChainBreakKind = 'noSource' | 'sourceNotHeld' | 'unknownOrigin' | 'sourceMissing' | 'deadEnd' | 'notConnected';
 
 export interface ChainBreak {
     kind: ChainBreakKind;
@@ -133,7 +129,6 @@ export interface InformationChain {
 }
 
 export function stepKey(step: ChainStep) {
-    if (step.endpointId) return `endpoint:${step.endpointId}`;
     if (step.componentId) return `component:${step.componentId}`;
     return `${step.resourceId}:${step.side ?? ''}`;
 }
@@ -145,14 +140,12 @@ export function useInformationChainService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
-    const endpointStore = useEndpointStore();
     const resourceStore = useResourceStore();
     const partService = usePartService();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const resourceInformationService = useResourceInformationService();
-    const endpointInformationService = useEndpointInformationService();
-    const informationEndpointService = useInformationEndpointService();
+    const outputUsageService = useOutputUsageService();
 
     function getChain(kind: InformationKind, id: string): InformationChain | undefined {
         if (kind === 'field') {
@@ -175,7 +168,7 @@ export function useInformationChainService() {
             ...(kind === 'field' ? getFieldEdges(id, containingObjectIds) : getObjectEdges(id)),
             ...externalEdges
         ];
-        const holderBreaks = getBreaks(kind, id, sourceId, containingObjectIds, flows, externalEdges, holders);
+        const holderBreaks = getBreaks(kind, id, sourceId, flows, externalEdges, holders);
 
         const steps = new Map<string, ChainStep>();
         edges.forEach(edge => {
@@ -319,8 +312,7 @@ export function useInformationChainService() {
                 .map(flow => flowToEdge(flow)),
             ...informationFlowStore.objectFlows
                 .filter(flow => containingObjectIds.includes(flow.informationObjectId))
-                .map(flow => flowToEdge(flow, flow.informationObjectId)),
-            ...getFieldEndpointEdges(informationFieldId, containingObjectIds)
+                .map(flow => flowToEdge(flow, flow.informationObjectId))
         ]);
     }
 
@@ -328,8 +320,7 @@ export function useInformationChainService() {
         return withoutLoops([
             ...informationFlowStore.objectFlows
                 .filter(flow => flow.informationObjectId === informationObjectId)
-                .map(flow => flowToEdge(flow)),
-            ...getObjectEndpointEdges(informationObjectId)
+                .map(flow => flowToEdge(flow))
         ]);
     }
 
@@ -369,46 +360,10 @@ export function useInformationChainService() {
         };
     }
 
-    // Information that is used in an endpoint gets an extra step from the resource to that endpoint.
-    // In an application the step starts at the output when the application outputs the information, otherwise at the input
-    function getEndpointSourceStep(resourceId: string, isOutput: (output: DataSectionInformation) => boolean): ChainStep {
-        const resource = resourceStore.getResource(resourceId);
-        if (resource?.type !== 'application') return { resourceId };
-        return { resourceId, side: isOutput(resourceStore.getDataSection(resource, 'output')) ? 'output' : 'input' };
-    }
-
-    function getFieldEndpointEdges(informationFieldId: string, containingObjectIds: string[]): ChainEdge[] {
-        return endpointStore.endpoints.flatMap(endpoint => {
-            const usedDirectly = endpoint.informationFieldIds.includes(informationFieldId);
-            const usedInObjectIds = endpoint.informationObjectIds.filter(objectId => containingObjectIds.includes(objectId));
-            if (!usedDirectly && !usedInObjectIds.length) return [];
-
-            const source = getEndpointSourceStep(endpoint.resourceId, output =>
-                output.fieldIds.includes(informationFieldId) ||
-                output.objectIds.some(objectId => containingObjectIds.includes(objectId))
-            );
-            return [{
-                source,
-                target: { resourceId: endpoint.resourceId, endpointId: endpoint.id },
-                carriedByObjectIds: usedDirectly ? [] : usedInObjectIds
-            }];
-        });
-    }
-
-    function getObjectEndpointEdges(informationObjectId: string): ChainEdge[] {
-        return endpointStore.endpoints
-            .filter(endpoint => endpoint.informationObjectIds.includes(informationObjectId))
-            .map(endpoint => ({
-                source: getEndpointSourceStep(endpoint.resourceId, output => output.objectIds.includes(informationObjectId)),
-                target: { resourceId: endpoint.resourceId, endpointId: endpoint.id },
-                carriedByObjectIds: []
-            }));
-    }
-
     // The objects (out of the given ones) that are present on this side of the resource
     function getStepObjectIds(step: ChainStep, objectIds: string[]): string[] {
         const resource = resourceStore.getResource(step.resourceId);
-        if (resource?.type !== 'application' || !step.side || step.endpointId || step.componentId) return [];
+        if (resource?.type !== 'application' || !step.side || step.componentId) return [];
 
         return resourceStore.getDataSection(resource, step.side).objectIds.filter(objectId => objectIds.includes(objectId));
     }
@@ -532,7 +487,6 @@ export function useInformationChainService() {
 
     // The step of the chain a place is: an application has an input and an output side
     function holderToStep(holder: ChainHolder): ChainStep {
-        if (holder.endpointId) return { resourceId: holder.resourceId, endpointId: holder.endpointId };
         if (holder.componentId) return { resourceId: holder.resourceId, componentId: holder.componentId };
         if (holder.role === 'input' || holder.role === 'output') return { resourceId: holder.resourceId, side: holder.role };
         return { resourceId: holder.resourceId };
@@ -540,7 +494,7 @@ export function useInformationChainService() {
 
     // Whether a place with these fields and objects holds the information; for a field also inside one of its objects
     function toHolder(
-        place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'endpointId' | 'role'>,
+        place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role'>,
         kind: InformationKind,
         id: string,
         containingObjectIds: string[],
@@ -557,7 +511,7 @@ export function useInformationChainService() {
     function getHolders(kind: InformationKind, id: string, containingObjectIds: string[]): ChainHolder[] {
         const holders: ChainHolder[] = [];
         const add = (
-            place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'endpointId' | 'role'>,
+            place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role'>,
             fieldIds: string[],
             objectIds: string[]
         ) => holders.push(...toHolder(place, kind, id, containingObjectIds, fieldIds, objectIds));
@@ -580,14 +534,6 @@ export function useInformationChainService() {
                     add({ ...place, role: HOLDER_ROLES[dataSection.role] }, fieldIds, objectIds);
                 }
             }
-        }
-
-        for (const endpoint of endpointStore.endpoints) {
-            add(
-                { resourceId: endpoint.resourceId, endpointId: endpoint.id, role: 'endpoint' },
-                endpoint.informationFieldIds,
-                endpoint.informationObjectIds
-            );
         }
 
         return holders;
@@ -618,7 +564,6 @@ export function useInformationChainService() {
             provider.direct && receiver.direct ? [] : provider.objectIds.filter(objectId => receiver.objectIds.includes(objectId));
 
         for (const receiver of holders) {
-            if (receiver.endpointId) continue;
             if (receiver.role !== 'input' && receiver.role !== 'column' && receiver.role !== 'contains') continue;
 
             const partId = getHolderPartId(receiver);
@@ -655,7 +600,6 @@ export function useInformationChainService() {
         kind: InformationKind,
         id: string,
         sourceId: string | null,
-        containingObjectIds: string[],
         flows: ResourceFlow[],
         externalEdges: ChainEdge[],
         holders: ChainHolder[]
@@ -674,10 +618,11 @@ export function useInformationChainService() {
             breaks.push({ kind: 'sourceNotHeld', severity: 'error', message: `The source, ${source.name}, does not have this ${noun}` });
         }
 
-        // An application or script that takes the information in, but nothing sends it there: no flow, and no
+        // An application, script or endpoint that takes the information in, but nothing sends it there: no flow, and no
         // connected external element that provides it
         for (const holder of holders) {
-            if (holder.role !== 'input' || holder.resourceId === sourceId && !holder.componentId) continue;
+            if (holder.role !== 'input' && holder.role !== 'endpoint') continue;
+            if (holder.resourceId === sourceId && !holder.componentId) continue;
             const partId = getHolderPartId(holder);
             const step = holderToStep(holder);
             const receives = flows.some(flow =>
@@ -720,9 +665,9 @@ export function useInformationChainService() {
         for (const holder of holders) {
             if (holder.role !== 'output' || holder.componentId) continue;
             const isDeadEnd = kind === 'field'
-                ? (!holder.direct || informationEndpointService.isUnusedOutputField(holder.resourceId, id)) &&
-                    holder.objectIds.every(objectId => informationEndpointService.isUnusedOutputObject(holder.resourceId, objectId))
-                : informationEndpointService.isUnusedOutputObject(holder.resourceId, id);
+                ? (!holder.direct || outputUsageService.isUnusedOutputField(holder.resourceId, id)) &&
+                    holder.objectIds.every(objectId => outputUsageService.isUnusedOutputObject(holder.resourceId, objectId))
+                : outputUsageService.isUnusedOutputObject(holder.resourceId, id);
             if (!isDeadEnd) continue;
 
             const step: ChainStep = { resourceId: holder.resourceId, side: 'output' };
@@ -734,56 +679,34 @@ export function useInformationChainService() {
             });
         }
 
-        // An endpoint that uses the information, but it has no way of getting to its resource
-        for (const endpoint of endpointStore.endpoints) {
-            const usesFieldDirectly = kind === 'field' && endpoint.informationFieldIds.includes(id);
-            const usedObjectIds = kind === 'field'
-                ? endpoint.informationObjectIds.filter(objectId => containingObjectIds.includes(objectId))
-                : endpoint.informationObjectIds.filter(objectId => objectId === id);
-            if (!usesFieldDirectly && !usedObjectIds.length) continue;
-
-            const missing = endpointInformationService.getMissingInformation(endpoint);
-            const isMissing = (usesFieldDirectly && missing.fields.some(field => field.id === id)) ||
-                missing.objects.some(object => usedObjectIds.includes(object.id));
-            if (!isMissing) continue;
-
-            const step: ChainStep = { resourceId: endpoint.resourceId, endpointId: endpoint.id };
-            breaks.push({
-                kind: 'endpointMissing',
-                severity: 'error',
-                message: `${getStepLabel(step)} uses this ${noun}, but it has no way of getting there`,
-                stepKey: stepKey(step)
-            });
-        }
-
         return breaks;
     }
 
     // ---- Showing steps ----
 
+    // A row inside a resource with the type it is: "Sales (endpoint in CRM)"
     function getStepLabel(step: ChainStep) {
         const name = resourceStore.getResource(step.resourceId)?.name ?? 'Unknown resource';
         if (step.componentId) {
             const component = resourceStore.getResource(step.componentId);
-            if (component?.type === 'file') return `${component.name} (file in ${name})`;
-            return `${component?.name ?? 'Unknown script'} (script on ${name})`;
-        }
-        if (step.endpointId) {
-            const endpoint = endpointStore.endpoints.find(endpoint => endpoint.id === step.endpointId);
-            return `${endpoint?.name ?? 'Unknown endpoint'} (${name})`;
+            if (!component) return `Unknown part of ${name}`;
+            return `${component.name} (${getTypeLabel(component.type).toLowerCase()} in ${name})`;
         }
         return step.side ? `${name} (${step.side})` : name;
     }
 
-    // What kind of step it is: a script or file, an endpoint, or otherwise the type of the resource
+    // The icon of the row inside the resource (a script, a file, an endpoint), otherwise of the resource
     function getStepIcon(step: ChainStep) {
         const component = resourceStore.getResource(step.componentId);
         if (component) return getResourceIcon(component);
-        const endpoint = endpointStore.endpoints.find(endpoint => endpoint.id === step.endpointId);
-        if (endpoint) return getEndpointTypeInfo(endpoint.type).icon;
         const resource = resourceStore.getResource(step.resourceId);
         return resource ? getResourceIcon(resource) : 'pi pi-box';
     }
 
-    return { getChain, getStepLabel, getStepIcon };
+    // The type of the row inside the resource the step is, if it is one
+    function getStepComponentType(step: ChainStep): ResourceType | undefined {
+        return resourceStore.getResource(step.componentId)?.type;
+    }
+
+    return { getChain, getStepLabel, getStepIcon, getStepComponentType };
 }

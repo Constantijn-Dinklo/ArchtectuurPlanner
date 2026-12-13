@@ -21,14 +21,12 @@ import { useResourceStore } from "../../stores/resources/resource.store";
 import ConnectionEdge from "../edges/ConnectionEdge.vue";
 import { useInformationFlowStore } from "../../stores/information/informationFlow.store";
 import { useConnectionStore } from "../../stores/connection.store";
-import { useEndpointStore } from "../../stores/endpoint.store";
 
 const viewStore = useViewStore();
 const UIStore = useUIStore();
 const architectureViewService = useArchitectureViewService();
 const informationFlowStore = useInformationFlowStore();
 const connectionStore = useConnectionStore();
-const endpointStore = useEndpointStore();
 const resourceStore = useResourceStore();
 
 const { getNodes } = useVueFlow();
@@ -50,11 +48,10 @@ onMounted(() => {
   viewStore.fetchViews();
   informationFlowStore.fetchInformationFlows();
   connectionStore.fetchConnections();
-  endpointStore.fetchEndpoints();
   resourceStore.fetchResources();
 })
 
-// What a change in the backend also changes (flows, connections, endpoints, what is inside a removed resource)
+// What a change in the backend also changes (flows, connections, what is inside a removed resource)
 // is reloaded by the change itself (services/refresh.ts), never by watching the stores: a watcher on data that
 // depends on what it fetches keeps fetching
 
@@ -87,7 +84,7 @@ function onEdgeClick(event: any) {
 const { viewport } = useVueFlow()
 
 // Zooming in past these levels switches to the next level of detail:
-// application -> database -> detail (which also shows the endpoints of applications)
+// application -> database -> detail
 const DATABASE_LEVEL_ZOOM = 0.85;
 const DETAIL_LEVEL_ZOOM = 1.6;
 

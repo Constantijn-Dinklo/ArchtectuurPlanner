@@ -2,7 +2,6 @@
     import { computed, ref } from 'vue';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import ContainsSection from './ContainsSection.vue';
-    import EndpointsSection from './EndpointsSection.vue';
 
     // A table is a component of its database, with its own details: its columns
     const props = defineProps<{
@@ -54,10 +53,6 @@
         <!-- Its columns: what is written to it from other parts, and new columns -->
         <ContainsSection :resource-id="table.id" />
 
-        <EndpointsSection
-            :resource-id="table.id"
-            resource-type="table"
-        />
     </div>
 </template>
 

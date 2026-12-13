@@ -1,6 +1,5 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
-import Endpoint from "../models/endpoint.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
 import FieldFlow from "../models/information/fieldFlow.model";
@@ -27,9 +26,6 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
 
     const resources = await Resource.find(has(...DATA_SECTION_NAMES.map((dataSection) => `information.${dataSection}.${kind}Ids`)));
     usage.push(...resources.map((resource) => `${RESOURCE_TYPES[resource.type].label} ${resource.name}`));
-
-    const endpoints = await Endpoint.find(has(idsKey));
-    usage.push(...endpoints.map((endpoint) => `Endpoint ${endpoint.name}`));
 
     const apis = await Api.find(has(idsKey));
     usage.push(...apis.map((api) => `API ${api.url}`));

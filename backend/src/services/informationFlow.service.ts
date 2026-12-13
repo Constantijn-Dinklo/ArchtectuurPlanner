@@ -1,7 +1,7 @@
 import { UserJwtPayload } from "../middelware";
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
-import { canFlow, getDataSectionRule, isHolder, DataSection } from "../types/resource.type";
+import { canFlow, getDataSectionRule, isHolder, receivesFromParent, DataSection, FlowPath } from "../types/resource.type";
 import { addToDataSection, findResource, getResourceType, holdsInformation, removeFromDataSection, syncDataSectionsWithFlows } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getHolderIds } from "./connection.service";
@@ -9,7 +9,8 @@ import { connectParts, deleteConnection, getCarryingConnections, getConnection, 
 // Every flow is one piece of information moving from one data section to another: { resourceId, dataSection } on each
 // end. Between two resources it goes through a connection whose ends hold the ends of the flow: the same resource, or
 // the database of a table or file location of a file. Inside one resource (from its input to its output) there is no
-// connection: the same resource is on both ends, with two different data sections.
+// connection: the same resource is on both ends, with two different data sections. Neither is there from a parent into
+// a child that is part of it (from an application into its endpoint): being inside it connects them.
 //
 // A flow follows the data sections (DATA_ROLES in types/resource.type.ts): it goes out of a data section of the source
 // that sends and that holds the information, into a data section of the target that receives. Inside one resource only
@@ -55,27 +56,31 @@ export async function checkFlowConnection(user: User, sourceId: string, targetId
 }
 
 // The flow goes between the two data sections it names. They have to allow it (the role table), and the source has to
-// have the information in its data section
-async function checkFlowEnds(user: User, flow: FlowToCreate, isInside: boolean) {
+// have the information in its data section. Returns the path the flow takes
+async function checkFlowEnds(user: User, flow: FlowToCreate): Promise<FlowPath> {
+    const isInside = flow.source.resourceId === flow.target.resourceId;
     const source = await findResource(user, flow.source.resourceId);
     const target = isInside ? source : await findResource(user, flow.target.resourceId);
     if(!source || !isHolder(source.type)) throw new Error("Unknown source");
     if(!target || !isHolder(target.type)) throw new Error("Unknown target");
 
-    if(!canFlow(source.type, flow.source.dataSection, target.type, flow.target.dataSection, isInside)) {
+    const isFromParent = !isInside && target.parentId?.toString() === source.id
+        && receivesFromParent(source.type, flow.source.dataSection, target.type, flow.target.dataSection);
+    const path: FlowPath = isInside ? 'inside' : isFromParent ? 'fromParent' : 'connection';
+    if(!canFlow(source.type, flow.source.dataSection, target.type, flow.target.dataSection, path)) {
         throw new Error(`Information cannot go from the ${flow.source.dataSection} of ${source.name} to the ${flow.target.dataSection} of ${target.name}`);
     }
     if(!(await holdsInformation(user, source, [flow.source.dataSection], flow.kind, flow.informationId))) {
         throw new Error(`${source.name} does not have this ${flow.kind} in its ${flow.source.dataSection}, so it cannot send it`);
     }
+    return path;
 }
 
 // Creates the flow, unless the same one already exists. Every flow is made here
 export async function createFlow(user: User, flow: FlowToCreate) {
-    const isInside = flow.source.resourceId === flow.target.resourceId;
-    await checkFlowEnds(user, flow, isInside);
-    const connectionId = isInside ? null : flow.connectionId ?? null;
-    if(!isInside && !connectionId) throw new Error("A flow goes through one connection");
+    const path = await checkFlowEnds(user, flow);
+    const connectionId = path === 'connection' ? flow.connectionId ?? null : null;
+    if(path === 'connection' && !connectionId) throw new Error("A flow goes through one connection");
     if(connectionId) await checkFlowConnection(user, flow.source.resourceId, flow.target.resourceId, connectionId);
 
     const fields = {

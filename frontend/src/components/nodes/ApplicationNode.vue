@@ -17,7 +17,7 @@
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import type { ApplicationNodeData } from '../../types/application.types';
     import { useInformationObjectService } from '../../services/informationObject.service';
-import { useInformationEndpointService } from '../../services/informationEndpoint.service';
+import { useOutputUsageService } from '../../services/outputUsage.service';
 import { useInformationTransferService } from '../../services/informationTransfer.service';
 import { useResourceStore } from '../../stores/resources/resource.store';
 import ComponentRows from './ComponentRows.vue';
@@ -25,7 +25,7 @@ import ComponentRows from './ComponentRows.vue';
     const props = defineProps<NodeProps<ApplicationNodeData>>();
 
     const informationObjectService = useInformationObjectService();
-    const informationEndpointService = useInformationEndpointService();
+    const outputUsageService = useOutputUsageService();
     const informationTransferService = useInformationTransferService();
     const resourceStore = useResourceStore();
 
@@ -175,18 +175,6 @@ import ComponentRows from './ComponentRows.vue';
         return expandedInformationObjects.value.has(informationObjectId);
     }
 
-    // At the detail level the endpoints are listed; each one starts collapsed and can be opened to see its information
-    const expandedEndpoints = ref<Set<string>>(new Set());
-
-    function toggleEndpoint(endpointId: string) {
-        const expanded = new Set(expandedEndpoints.value);
-        if (expanded.has(endpointId)) {
-            expanded.delete(endpointId);
-        } else {
-            expanded.add(endpointId);
-        }
-        expandedEndpoints.value = expanded;
-    }
 </script>
 
 <template>
@@ -349,9 +337,9 @@ import ComponentRows from './ComponentRows.vue';
                     class="information-object"
                     :class="{
                         'drop-target': dragOverInformationObjectId === informationObject.id,
-                        unused: informationEndpointService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
+                        unused: outputUsageService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
                     }"
-                    :title="informationEndpointService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
+                    :title="outputUsageService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
                         ? 'Not used by any other resource'
                         : undefined"
                     @dragover="onInformationObjectDragOver($event, informationObject.id)"
@@ -403,8 +391,8 @@ import ComponentRows from './ComponentRows.vue';
                         v-for="informationField in props.data.outputInformationFields"
                         :key="informationField.id"
                         class="nodrag"
-                        :class="{ unused: informationEndpointService.isUnusedOutputField(props.data.resourceId, informationField.id) }"
-                        :title="informationEndpointService.isUnusedOutputField(props.data.resourceId, informationField.id)
+                        :class="{ unused: outputUsageService.isUnusedOutputField(props.data.resourceId, informationField.id) }"
+                        :title="outputUsageService.isUnusedOutputField(props.data.resourceId, informationField.id)
                             ? 'Not used by any other resource'
                             : undefined"
                         draggable="true"
@@ -417,91 +405,14 @@ import ComponentRows from './ComponentRows.vue';
             </div>
         </div>
 
-        <!-- Components: the scripts that run in the application, from the database level on -->
+        <!-- The scripts that run in the application and its endpoints, each resource section with its rows, from the
+             database level on -->
         <ComponentRows
-            v-if="props.data.components?.length"
-            :components="props.data.components"
+            v-for="section in props.data.components ?? []"
+            :key="section.name"
+            :components="section.rows"
+            :title="section.label"
         />
-
-        <!-- Endpoints: only at the detail level of detail -->
-        <div
-            v-if="props.data.endpoints"
-            class="endpoints-section"
-        >
-            <div class="information-title endpoints-title">
-                <span class="title-dot endpoint-dot" />
-                Endpoints
-            </div>
-
-            <div
-                v-if="!props.data.endpoints.length"
-                class="endpoints-empty"
-            >
-                No endpoints
-            </div>
-
-            <div
-                v-for="endpoint in props.data.endpoints"
-                :key="endpoint.id"
-                class="endpoint"
-                :class="{ 'has-error': endpoint.missingObjectNames.length + endpoint.missingFieldNames.length > 0 }"
-                :title="endpoint.missingObjectNames.length + endpoint.missingFieldNames.length > 0
-                    ? `Uses information that has no way of getting here: ${[...endpoint.missingObjectNames, ...endpoint.missingFieldNames].join(', ')}`
-                    : undefined"
-            >
-                <div
-                    class="endpoint-row nodrag"
-                    @click.stop="toggleEndpoint(endpoint.id)"
-                >
-                    <span
-                        class="expand-icon"
-                        :class="{ expanded: expandedEndpoints.has(endpoint.id) }"
-                    >
-                        <svg viewBox="0 0 8 8" aria-hidden="true">
-                            <path d="M3 1.5 5.5 4 3 6.5" />
-                        </svg>
-                    </span>
-                    <i :class="endpoint.icon" class="endpoint-icon" />
-                    <span class="endpoint-name">{{ endpoint.name }}</span>
-                    <span
-                        v-if="endpoint.missingObjectNames.length + endpoint.missingFieldNames.length"
-                        class="endpoint-error-badge"
-                    >
-                        ✕ {{ endpoint.missingObjectNames.length + endpoint.missingFieldNames.length }}
-                    </span>
-                    <span class="object-field-count endpoint-count">
-                        {{ endpoint.objectNames.length + endpoint.fieldNames.length }}
-                    </span>
-                </div>
-
-                <ul
-                    v-if="expandedEndpoints.has(endpoint.id)"
-                    class="object-information-fields endpoint-information"
-                >
-                    <li
-                        v-for="objectName in endpoint.objectNames"
-                        :key="`object:${objectName}`"
-                        class="endpoint-object"
-                        :class="{ missing: endpoint.missingObjectNames.includes(objectName) }"
-                    >
-                        ▱ {{ objectName }}
-                    </li>
-                    <li
-                        v-for="fieldName in endpoint.fieldNames"
-                        :key="`field:${fieldName}`"
-                        :class="{ missing: endpoint.missingFieldNames.includes(fieldName) }"
-                    >
-                        {{ fieldName }}
-                    </li>
-                    <li
-                        v-if="!endpoint.objectNames.length && !endpoint.fieldNames.length"
-                        class="endpoints-empty"
-                    >
-                        No information
-                    </li>
-                </ul>
-            </div>
-        </div>
 
     </div>
 </template>
@@ -843,107 +754,6 @@ import ComponentRows from './ComponentRows.vue';
     color: #d97706;
 }
 
-
-/* Endpoints (detail level of detail) */
-
-.endpoints-section {
-    padding: 3px 4px 4px;
-    border-top: 1px solid #eef2f7;
-
-    font-size: var(--canvas-type-detail-text);
-    line-height: 1.2;
-}
-
-.endpoint-dot {
-    background: #7c3aed;
-}
-
-.endpoint {
-    min-width: 0;
-    margin-bottom: 2px;
-
-    border: 1px solid #ddd6fe;
-    border-radius: 3px;
-    background: #faf5ff;
-}
-
-.endpoint-row {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    padding: 1.5px 2px;
-
-    border-radius: 3px;
-    cursor: pointer;
-}
-
-.endpoint-row:hover {
-    background: #ede9fe;
-}
-
-.endpoint .expand-icon svg {
-    stroke: #7c3aed;
-}
-
-.endpoint-icon {
-    flex: 0 0 auto;
-    color: #7c3aed;
-    font-size: var(--canvas-type-detail-meta);
-}
-
-.endpoint-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-
-    color: #5b21b6;
-    font-weight: 700;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.endpoint-count {
-    background: #ede9fe;
-    color: #6d28d9;
-}
-
-.endpoint-information li {
-    border-left-color: #ddd6fe;
-    cursor: default;
-}
-
-.endpoint-object {
-    font-weight: 700;
-}
-
-/* An endpoint that uses information with no way of getting to the application */
-.endpoint.has-error {
-    border-color: #fca5a5;
-    background: #fef2f2;
-}
-
-.endpoint-error-badge {
-    flex: 0 0 auto;
-    padding: 0 2px;
-    border-radius: 999px;
-
-    background: #fee2e2;
-    color: #b91c1c;
-    font-size: var(--canvas-type-detail-meta);
-    font-weight: 700;
-}
-
-.endpoint-information li.missing {
-    border-left-color: #fca5a5;
-    color: #b91c1c;
-}
-
-.endpoints-empty {
-    padding: 1.5px 2px;
-    color: #94a3b8;
-    font-style: italic;
-}
 
 /* Fields belonging to an InformationObject */
 

@@ -2,20 +2,23 @@
 // What each type of resource can do is set in RESOURCE_TYPES below, so the rest of the app asks this table instead of
 // checking types itself. The same table as the backend (backend/src/types/resource.type.ts), plus how a type is shown
 
-export const RESOURCE_TYPE_NAMES = ['server', 'application', 'database', 'fileLocation', 'external', 'script', 'file', 'table'] as const;
+export const RESOURCE_TYPE_NAMES = ['server', 'application', 'database', 'fileLocation', 'external', 'script', 'file', 'table', 'endpoint'] as const;
 export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 
 // <-- Data sections: where a resource holds information -->
 
 // What a data section allows follows from its role: which way information can go from there, out of it (sends), into
 // it (receives), or both. A table or file is written to and read from, so what it contains goes both ways
-export type DataRole = 'input' | 'output' | 'contains' | 'provides' | 'receives';
+export type DataRole = 'input' | 'output' | 'contains' | 'provides' | 'receives' | 'uses';
 
 interface DataRoleRule {
     sends: boolean;
     receives: boolean;
     // The roles of the same resource it receives from without a connection: an output forwards what comes into the input
     receivesInsideFrom?: readonly DataRole[];
+    // The roles of its parent it receives from without a connection: a child that is part of its parent is connected
+    // to it by being inside it (an endpoint uses what its application outputs)
+    receivesFromParent?: readonly DataRole[];
     // An input goes when the last flow that brings it is removed
     removedWithLastFlow?: boolean;
     // What an external element receives is exactly what the flows to it bring, so it is never changed by hand
@@ -27,12 +30,13 @@ export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
     output: { sends: true, receives: false, receivesInsideFrom: ['input'] },
     contains: { sends: true, receives: true },
     provides: { sends: true, receives: false },
-    receives: { sends: false, receives: true, followsFlows: true }
+    receives: { sends: false, receives: true, followsFlows: true },
+    uses: { sends: false, receives: false, receivesFromParent: ['output'], removedWithLastFlow: true }
 };
 
 // A data section is known by its resource and its name: { resourceId, dataSection }. Its information is stored in the
 // resource, under information.<name>. These are all the names a type can give its data sections
-export const DATA_SECTION_NAMES = ['input', 'output', 'contains', 'provides', 'receives'] as const;
+export const DATA_SECTION_NAMES = ['input', 'output', 'contains', 'provides', 'receives', 'uses'] as const;
 export type DataSection = typeof DATA_SECTION_NAMES[number];
 
 export interface DataSectionRule {
@@ -104,10 +108,16 @@ export const RESOURCE_TYPES: Record<ResourceType, ResourceTypeRule> = {
         display: 'node',
         standalone: true,
         dataSections: [INPUT, OUTPUT],
-        resourceSections: [{
-            name: 'components', label: 'Components', empty: 'No scripts yet. Add the scripts that run in this application.',
-            holds: { script: {} }
-        }]
+        resourceSections: [
+            {
+                name: 'components', label: 'Components', empty: 'No scripts yet. Add the scripts that run in this application.',
+                holds: { script: {} }
+            },
+            {
+                name: 'endpoints', label: 'Endpoints', empty: 'No endpoints yet. Add the dashboards, maps, downloads, ... where people use its information.',
+                holds: { endpoint: {} }
+            }
+        ]
     },
     database: {
         label: 'Database',
@@ -166,6 +176,15 @@ export const RESOURCE_TYPES: Record<ResourceType, ResourceTypeRule> = {
         standalone: false,
         dataSections: [{ name: 'contains', role: 'contains', label: 'Columns', onlyFields: true }],
         resourceSections: []
+    },
+    // Where people use the information of its application: a dashboard, a map, a download, ...
+    endpoint: {
+        label: 'Endpoint',
+        icon: 'pi pi-flag',
+        display: 'row',
+        standalone: false,
+        dataSections: [{ name: 'uses', role: 'uses', label: 'Uses' }],
+        resourceSections: []
     }
 };
 
@@ -179,6 +198,7 @@ export interface DataSectionInformation {
 export type ApplicationHosting = 'unknown' | 'saas' | 'onPremise';
 export type ExternalKind = 'unknown' | 'system' | 'database' | 'file' | 'organisation';
 export type FileType = 'excel' | 'csv' | 'word' | 'pdf' | 'other';
+export type EndpointType = 'dashboard' | 'map' | 'download' | 'report' | 'screen' | 'other';
 
 export interface Resource {
     id: string;
@@ -206,6 +226,8 @@ export interface Resource {
     kind?: ExternalKind;
     // File
     fileType?: FileType;
+    // Endpoint
+    endpointType?: EndpointType;
 }
 
 export type Kind = 'field' | 'object';
@@ -260,12 +282,21 @@ export function getChildTypes(type: ResourceType) {
     return getChildRules(type).map(([childType]) => childType);
 }
 
-// Whether a connection can end at a resource of this type: a holder that is not reached through its parent, or a
-// parent through which holders are reached (a database, a file location). A server is never an end
+// Whether information can go between a resource of this type and another one through a connection: one of its data
+// sections sends or receives. An endpoint only gets information from its parent, so it is never connected
+function isConnectable(type: ResourceType) {
+    return getDataSectionNames(type).some(dataSection => {
+        const rule = getDataSectionRule(type, dataSection);
+        return rule.sends || rule.receives;
+    });
+}
+
+// Whether a connection can end at a resource of this type: a holder that can be connected and is not reached through
+// its parent, or a parent through which holders are reached (a database, a file location). A server is never an end
 export function isConnectionEndType(type: ResourceType) {
     const reachedThroughParent = getParentTypes(type).some((parentType) => getChildRule(parentType, type)?.connectedThroughParent);
     const reachesChildren = getChildRules(type).some(([, rule]) => rule.connectedThroughParent);
-    return (isHolder(type) && !reachedThroughParent) || reachesChildren;
+    return (isConnectable(type) && !reachedThroughParent) || reachesChildren;
 }
 
 export const CONNECTION_END_TYPES = RESOURCE_TYPE_NAMES.filter(isConnectionEndType);
@@ -305,6 +336,14 @@ export function getInternalFlows(type: ResourceType): { from: DataSection, to: D
         .map(from => ({ from: from.name, to: to.name })));
 }
 
+// The data sections of the parent that a data section of a child receives from without a connection: what an
+// endpoint can use from its application
+export function getParentDataSections(parentType: ResourceType, childType: ResourceType, dataSection: DataSection): DataSection[] {
+    const role = findDataSection(childType, dataSection)?.role;
+    const fromRoles = role ? DATA_ROLES[role].receivesFromParent ?? [] : [];
+    return RESOURCE_TYPES[parentType].dataSections.filter(section => fromRoles.includes(section.role)).map(section => section.name);
+}
+
 // Whether information can go from one data section to another inside a resource of this type, without a connection
 export function hasInternalFlow(type: ResourceType) {
     return getInternalFlows(type).length > 0;
@@ -328,6 +367,19 @@ export function getFileTypeInfo(fileType: FileType | undefined) {
     return FILE_TYPES.find(option => option.fileType === fileType) ?? FILE_TYPES[FILE_TYPES.length - 1]!;
 }
 
+export const ENDPOINT_TYPES: { endpointType: EndpointType, label: string, icon: string }[] = [
+    { endpointType: 'dashboard', label: 'Dashboard', icon: 'pi pi-chart-bar' },
+    { endpointType: 'map', label: 'Map', icon: 'pi pi-map' },
+    { endpointType: 'download', label: 'Download', icon: 'pi pi-download' },
+    { endpointType: 'report', label: 'Report', icon: 'pi pi-file' },
+    { endpointType: 'screen', label: 'Screen', icon: 'pi pi-desktop' },
+    { endpointType: 'other', label: 'Other', icon: 'pi pi-flag' }
+];
+
+export function getEndpointTypeInfo(endpointType: EndpointType | undefined) {
+    return ENDPOINT_TYPES.find(option => option.endpointType === endpointType) ?? ENDPOINT_TYPES[ENDPOINT_TYPES.length - 1]!;
+}
+
 // SQL and NoSQL are for a database of which the exact engine is not known
 export const DATABASE_ENGINES: { label: string, engines: string[] }[] = [
     { label: 'Relational', engines: ['PostgreSQL', 'MySQL', 'MariaDB', 'SQL Server', 'Oracle', 'SQLite', 'IBM Db2'] },
@@ -336,8 +388,14 @@ export const DATABASE_ENGINES: { label: string, engines: string[] }[] = [
     { label: 'General', engines: ['SQL', 'NoSQL'] }
 ];
 
-// The icon of the type, or for a file the icon of its file type
-export function getResourceIcon(resource: Pick<Resource, 'type' | 'fileType'>) {
-    if (resource.type === 'file') return getFileTypeInfo(resource.fileType).icon;
-    return RESOURCE_TYPES[resource.type].icon;
+// The types whose icon follows a field of their own: the kind of file, the kind of endpoint
+type IconResource = Pick<Resource, 'type' | 'fileType' | 'endpointType'>;
+const OWN_ICONS: Partial<Record<ResourceType, (resource: IconResource) => string>> = {
+    file: resource => getFileTypeInfo(resource.fileType).icon,
+    endpoint: resource => getEndpointTypeInfo(resource.endpointType).icon
+};
+
+// The icon of the type, or of the kind of file or endpoint
+export function getResourceIcon(resource: IconResource) {
+    return OWN_ICONS[resource.type]?.(resource) ?? RESOURCE_TYPES[resource.type].icon;
 }

@@ -1,14 +1,12 @@
 import { RESOURCE_TYPES, type ResourceType } from "./resource.type"
 
-// 'detail' is the most zoomed in level: it also shows what is inside a resource, like the endpoints of an application
+// 'detail' is the most zoomed in level
 export type LevelOfDetail = 'strategy' | 'governance' | 'information' | 'application' | 'database' | 'detail' | 'technology'
 
 type ResourceRenderRule = {
     visible: boolean
     expandable: boolean
     expanded: boolean
-    // Whether the endpoints (dashboards, maps, ...) of the resource are shown in its node
-    showEndpoints?: boolean
 }
 
 // What can be a node on the canvas: a resource that can be on its own, or a component inside one (a script, a file,
@@ -93,8 +91,7 @@ export const LevelOfDetailConfig: Record<LevelOfDetail, LevelOfDetailConfig> = {
         application: {
             visible: true,
             expandable: true,
-            expanded: true,
-            showEndpoints: true
+            expanded: true
         },
         database: {
             visible: true,
@@ -143,10 +140,4 @@ export function isResourceTypeExpanded(
   resourceType: CanvasEntityType
 ): boolean {
   return LevelOfDetailConfig[level][resourceType]?.expanded ?? false
-}
-export function isResourceEndpointsVisible(
-  level: LevelOfDetail,
-  resourceType: CanvasEntityType
-): boolean {
-  return LevelOfDetailConfig[level][resourceType]?.showEndpoints ?? false
 }
