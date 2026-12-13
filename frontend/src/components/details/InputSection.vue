@@ -6,6 +6,7 @@
     import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
     import { findDataSection } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
+    import { useFlowRepairService } from '../../services/flowRepair.service';
     import NewInformationRow from './NewInformationRow.vue';
 
     // What a resource takes in: what it receives from other parts, chosen and removed under Receives from (Reads from
@@ -17,6 +18,7 @@
     const resourceStore = useResourceStore();
     const informationTransferService = useInformationTransferService();
     const dataSectionInformationService = useDataSectionInformationService();
+    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
@@ -63,6 +65,8 @@
         <InformationRows
             :field-ids="information.withoutFlow.fieldIds"
             :object-ids="information.withoutFlow.objectIds"
+            :repairs-of="(kind, id) => flowRepairService.getRepairs(resourceId, 'input', kind, id)"
+            @repair="(kind, id, chosen) => flowRepairService.repair(resourceId, 'input', kind, id, chosen)"
             :note-of="noteOf"
             removable
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'input', kind, id)"

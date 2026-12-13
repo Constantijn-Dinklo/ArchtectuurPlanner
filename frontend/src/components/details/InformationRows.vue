@@ -4,6 +4,8 @@
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import type { InformationKind, RowNote, DataSectionFlow } from '../../services/dataSectionInformation.service';
     import ViaConnection from './ViaConnection.vue';
+    import { Select } from 'primevue';
+    import type { FlowRepair } from '../../services/flowRepair.service';
 
     // A list of fields and objects as rows, used by the input, output and contains sections. An object can be opened
     // to see its fields; they are changed in data management, not here
@@ -14,16 +16,20 @@
         // The flow it came through: a flow through a connection shows that connection
         flowOf?: (kind: InformationKind, id: string) => DataSectionFlow | undefined;
         noteOf?: (kind: InformationKind, id: string) => RowNote | undefined;
+        // Where information without a flow can be linked from again
+        repairsOf?: (kind: InformationKind, id: string) => FlowRepair[];
         removable?: boolean;
     }>(), {
         empty: '',
         flowOf: undefined,
         noteOf: undefined,
+        repairsOf: undefined,
         removable: false
     });
 
     const emit = defineEmits<{
         remove: [kind: InformationKind, id: string];
+        repair: [kind: InformationKind, id: string, repair: FlowRepair];
     }>();
 
     const informationFieldStore = useInformationFieldStore();
@@ -49,7 +55,8 @@
     ].map(row => ({
         ...row,
         flow: props.flowOf?.(row.kind, row.id),
-        note: props.noteOf?.(row.kind, row.id)
+        note: props.noteOf?.(row.kind, row.id),
+        repairs: props.repairsOf?.(row.kind, row.id) ?? []
     })));
 
     const expanded = ref(new Set<string>());
@@ -84,6 +91,28 @@
 
             <ViaConnection v-if="row.flow?.connectionId" :flow="row.flow" @click.stop />
 
+            <button
+                v-if="row.repairs.length === 1"
+                type="button"
+                class="repair-button"
+                :title="`Link it again from ${row.repairs[0]!.label}`"
+                @click.stop="emit('repair', row.kind, row.id, row.repairs[0]!)"
+            >
+                <i class="pi pi-link" />
+                {{ row.repairs[0]!.label }}
+            </button>
+            <Select
+                v-else-if="row.repairs.length > 1"
+                :model-value="undefined"
+                :options="row.repairs"
+                option-label="label"
+                placeholder="Link from…"
+                size="small"
+                class="repair-select"
+                @click.stop
+                @change="event => event.value && emit('repair', row.kind, row.id, event.value)"
+            />
+
             <span v-if="row.kind === 'object'" class="detail-count">{{ row.fieldNames.length }}</span>
 
             <button
@@ -115,6 +144,38 @@
 
 .information-row.unused .detail-row-name {
     color: #94a3b8;
+}
+
+.repair-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 50%;
+    overflow: hidden;
+
+    padding: 1px 6px;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    background: #eff6ff;
+
+    color: #1d4ed8;
+    font-size: 10px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    cursor: pointer;
+}
+
+.repair-button:hover {
+    background: #dbeafe;
+}
+
+.repair-button .pi {
+    font-size: 9px;
+}
+
+.repair-select {
+    max-width: 45%;
+    font-size: 10px;
 }
 
 .expand-icon {

@@ -10,6 +10,7 @@
     import { findDataSection } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRows from './InformationRows.vue';
+    import { useFlowRepairService } from '../../services/flowRepair.service';
     import NewInformationRow from './NewInformationRow.vue';
 
     // What a resource puts out: what it forwards from its input (a flow inside the resource), and new information
@@ -23,6 +24,7 @@
     const informationObjectStore = useInformationObjectStore();
     const outputUsageService = useOutputUsageService();
     const dataSectionInformationService = useDataSectionInformationService();
+    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
@@ -117,6 +119,8 @@
         <InformationRows
             :field-ids="information.withoutFlow.fieldIds"
             :object-ids="information.withoutFlow.objectIds"
+            :repairs-of="(kind, id) => flowRepairService.getRepairs(resourceId, 'output', kind, id)"
+            @repair="(kind, id, chosen) => flowRepairService.repair(resourceId, 'output', kind, id, chosen)"
             :note-of="noteOf"
             removable
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'output', kind, id)"

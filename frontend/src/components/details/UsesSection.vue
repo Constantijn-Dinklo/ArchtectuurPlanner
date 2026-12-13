@@ -9,6 +9,7 @@
     import { findDataSection, getParentDataSections } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRows from './InformationRows.vue';
+    import { useFlowRepairService } from '../../services/flowRepair.service';
 
     // What an endpoint uses: information of its parent (what an application outputs), each with a flow from there.
     // The endpoint is part of its parent, so that flow needs no connection. What no flow brings anymore stays, with
@@ -21,6 +22,7 @@
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const dataSectionInformationService = useDataSectionInformationService();
+    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
     const parent = computed(() => resourceStore.getParent(props.resourceId));
@@ -128,6 +130,8 @@
             <InformationRows
                 :field-ids="information.withoutFlow.fieldIds"
                 :object-ids="information.withoutFlow.objectIds"
+                :repairs-of="(kind, id) => flowRepairService.getRepairs(resourceId, 'uses', kind, id)"
+                @repair="(kind, id, chosen) => flowRepairService.repair(resourceId, 'uses', kind, id, chosen)"
                 :note-of="noteOf"
                 removable
                 @remove="remove"

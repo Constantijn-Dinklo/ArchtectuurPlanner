@@ -5,6 +5,7 @@
     import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
     import { findDataSection } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
+    import { useFlowRepairService } from '../../services/flowRepair.service';
     import NewInformationRow from './NewInformationRow.vue';
 
     // What a file or table holds: what is written to it from other parts (chosen under their Sends to or Writes to),
@@ -15,6 +16,7 @@
 
     const resourceStore = useResourceStore();
     const dataSectionInformationService = useDataSectionInformationService();
+    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
@@ -60,6 +62,8 @@
         <InformationRows
             :field-ids="information.withoutFlow.fieldIds"
             :object-ids="information.withoutFlow.objectIds"
+            :repairs-of="(kind, id) => flowRepairService.getRepairs(resourceId, 'contains', kind, id)"
+            @repair="(kind, id, chosen) => flowRepairService.repair(resourceId, 'contains', kind, id, chosen)"
             :note-of="noteOf"
             removable
             @remove="remove"

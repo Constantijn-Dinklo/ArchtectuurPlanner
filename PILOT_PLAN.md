@@ -48,6 +48,10 @@ An api stays what an application or external element publishes, not a resource: 
 - [x] The api shows which of what it carries is not used: no flow goes through any of its connections for it. It is marked on the information of the api (dashed), on its page and on the edge
 - [x] When choosing what goes from A to B, only what the apis between them carry is offered
 
+## Step 7: Linking a chain again
+
+- [x] Information without a flow can be linked again from where it could come from, without picking it again: inside the resource (an output from its input), from its parent (an endpoint from its application's output), or through a connection into it (only what the connection lets through: through an api what it carries). Only places that hold it now are offered: one is a button, several a choice. Nothing is linked by itself (`flowRepair.service.ts`). Removing information from a data section only removes the flows of that section, so one link repairs the gap and the chain after it is still there
+
 ## Later: deleting
 
 - [ ] Write down what happens when each thing is removed: a resource (with its children and flows), information from a data section, information from an api, a connection, an api. From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (MongoDB transactions need a replica set; otherwise a cleanup check)
