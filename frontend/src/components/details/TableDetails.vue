@@ -52,7 +52,7 @@
         </header>
 
         <!-- Its columns: what is written to it from other parts, and new columns -->
-        <ContainsSection :resource-id="table.id" title="Columns" />
+        <ContainsSection :resource-id="table.id" />
 
         <EndpointsSection
             :resource-id="table.id"

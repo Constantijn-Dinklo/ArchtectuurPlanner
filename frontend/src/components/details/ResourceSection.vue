@@ -1,43 +1,47 @@
 <script setup lang="ts">
-    import { computed, ref } from 'vue';
+    import { computed, ref, watch } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useViewStore } from '../../stores/canvas/view.store';
     import { useUIStore } from '../../stores/canvas/ui.store';
-    import { FILE_TYPES, getChildTypes, getResourceIcon, getTypeLabel, type FileType, type ResourceType } from '../../types/resource.type';
+    import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type ResourceType } from '../../types/resource.type';
 
-    // The resources inside a resource: the scripts that run in an application, or the files of a file location
-    // (a file location only stores files, a script is a file as well). In a file location they are called files
+    // One resource section (resource container) of a resource: the scripts that run in an application, the files of a
+    // file location, the tables of a database. Its label and the types it holds come from the type table
     const props = defineProps<{
         resourceId: string;
+        section: string;
     }>();
 
     const resourceStore = useResourceStore();
     const viewStore = useViewStore();
     const UIStore = useUIStore();
 
-    const isFileLocation = computed(() => resourceStore.getResource(props.resourceId)?.type === 'fileLocation');
-    const noun = computed(() => isFileLocation.value ? 'file' : 'component');
-
-    // What the type table allows inside it: scripts in an application, scripts and files in a file location
-    const allowedTypes = computed<ResourceType[]>(() => {
+    const rule = computed(() => {
         const parent = resourceStore.getResource(props.resourceId);
-        return parent ? getChildTypes(parent.type) : [];
+        return parent ? RESOURCE_TYPES[parent.type].resourceSections.find(section => section.name === props.section) : undefined;
     });
 
-    const components = computed(() =>
+    const allowedTypes = computed(() => Object.keys(rule.value?.holds ?? {}) as ResourceType[]);
+
+    // The children of the resource of the types this section holds
+    const children = computed(() =>
         resourceStore.getChildren(props.resourceId)
-            .slice()
+            .filter(child => allowedTypes.value.includes(child.type))
             .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name))
     );
 
     const newName = ref('');
-    const newType = ref<ResourceType>('script');
+    const newType = ref<ResourceType | undefined>(allowedTypes.value[0]);
     const newFileType = ref<FileType>('excel');
 
-    async function addComponent() {
+    watch(allowedTypes, types => {
+        if (!newType.value || !types.includes(newType.value)) newType.value = types[0];
+    });
+
+    async function addChild() {
         const name = newName.value.trim();
-        if (!name) return;
+        if (!name || !newType.value) return;
         await resourceStore.createResource(newType.value, name, {
             parentId: props.resourceId,
             fileType: newType.value === 'file' ? newFileType.value : undefined
@@ -45,59 +49,55 @@
         newName.value = '';
     }
 
-    // Opens the details of the component by selecting its node on the canvas
-    function openComponent(componentId: string) {
-        const viewNode = viewStore.viewNodes.find(node => node.entityId === componentId);
+    // Opens the details of the child by selecting its node on the canvas
+    function openChild(childId: string) {
+        const viewNode = viewStore.viewNodes.find(node => node.entityId === childId);
         if (viewNode) UIStore.setSelectedEntity(viewNode.id, 'node');
     }
 </script>
 
 <template>
-    <section v-collapsible class="detail-section">
+    <section v-if="rule" v-collapsible class="detail-section">
         <div class="detail-section-title">
-            <span>{{ isFileLocation ? 'Files' : 'Components' }}</span>
-            <span class="detail-count">{{ components.length }}</span>
+            <span>{{ rule.label }}</span>
+            <span class="detail-count">{{ children.length }}</span>
         </div>
 
-        <div v-if="!components.length" class="detail-empty">
-            {{ isFileLocation
-                ? 'No files yet. Add the scripts and other files stored here.'
-                : 'No scripts yet. Add the scripts that run in this application.' }}
-        </div>
+        <div v-if="!children.length" class="detail-empty">{{ rule.empty }}</div>
 
         <div
-            v-for="component in components"
-            :key="component.id"
-            class="detail-row component-row"
+            v-for="child in children"
+            :key="child.id"
+            class="detail-row child-row"
             title="Open the details"
-            @click="openComponent(component.id)"
+            @click="openChild(child.id)"
         >
-            <i :class="getResourceIcon(component)" class="detail-row-icon" :style="{ color: component.type === 'script' ? '#4f46e5' : '#ea580c' }" />
-            <span class="detail-row-name">{{ component.name }}</span>
-            <span class="detail-count">{{ getTypeLabel(component.type) }}</span>
+            <i :class="[getResourceIcon(child), child.type]" class="detail-row-icon" />
+            <span class="detail-row-name">{{ child.name }}</span>
+            <span v-if="allowedTypes.length > 1" class="detail-count">{{ getTypeLabel(child.type) }}</span>
             <button
                 type="button"
                 class="detail-delete-button"
-                :title="`Delete ${noun}`"
-                @click.stop="resourceStore.deleteResource(component.id)"
+                :title="`Delete ${getTypeLabel(child.type).toLowerCase()}`"
+                @click.stop="resourceStore.deleteResource(child.id)"
             >
                 ×
             </button>
         </div>
 
-        <div class="detail-add-row">
+        <div v-if="newType" class="detail-add-row">
             <input
                 v-model="newName"
                 type="text"
                 class="detail-input"
                 :placeholder="`+ New ${getTypeLabel(newType).toLowerCase()}`"
-                @keyup.enter="addComponent"
+                @keyup.enter="addChild"
             />
             <select
                 v-if="allowedTypes.length > 1"
                 v-model="newType"
                 class="detail-select kind-select"
-                :title="`Kind of ${noun}`"
+                title="Kind"
             >
                 <option v-for="type in allowedTypes" :key="type" :value="type">{{ getTypeLabel(type) }}</option>
             </select>
@@ -114,9 +114,9 @@
             <button
                 type="button"
                 class="detail-add-button"
-                :title="`Add ${noun}`"
+                :title="`Add ${getTypeLabel(newType).toLowerCase()}`"
                 :disabled="!newName.trim()"
-                @click="addComponent"
+                @click="addChild"
             >
                 <i class="pi pi-plus" />
             </button>
@@ -125,8 +125,20 @@
 </template>
 
 <style scoped>
-.component-row {
+.child-row {
     cursor: pointer;
+}
+
+.detail-row-icon.script {
+    color: #4f46e5;
+}
+
+.detail-row-icon.file {
+    color: #ea580c;
+}
+
+.detail-row-icon.table {
+    color: #6366f1;
 }
 
 .kind-select {

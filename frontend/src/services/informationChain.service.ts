@@ -10,10 +10,10 @@ import { useResourceInformationService } from "./resourceInformation.service";
 import { useEndpointInformationService } from "./endpointInformation.service";
 import { useInformationEndpointService } from "./informationEndpoint.service";
 import type { InformationSource } from "../types/informationField.type";
-import { getDisplay, getResourceIcon, RESOURCE_TYPES, type Slot, type SlotInformation } from "../types/resource.type";
+import { getDisplay, getResourceIcon, RESOURCE_TYPES, type DataRole, type DataSectionInformation } from "../types/resource.type";
 
-// The role a holder has for each slot of a resource. A resource that only holds fields (a table) holds them as columns
-const SLOT_ROLES: Record<Slot, HolderRole> = {
+// The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
+const HOLDER_ROLES: Record<DataRole, HolderRole> = {
     input: 'input',
     output: 'output',
     contains: 'contains',
@@ -373,10 +373,10 @@ export function useInformationChainService() {
 
     // Information that is used in an endpoint gets an extra step from the resource to that endpoint.
     // In an application the step starts at the output when the application outputs the information, otherwise at the input
-    function getEndpointSourceStep(resourceId: string, isOutput: (output: SlotInformation) => boolean): ChainStep {
+    function getEndpointSourceStep(resourceId: string, isOutput: (output: DataSectionInformation) => boolean): ChainStep {
         const resource = resourceStore.getResource(resourceId);
         if (resource?.type !== 'application') return { resourceId };
-        return { resourceId, side: isOutput(resourceStore.getSlot(resource, 'output')) ? 'output' : 'input' };
+        return { resourceId, side: isOutput(resourceStore.getDataSection(resource, 'output')) ? 'output' : 'input' };
     }
 
     function getFieldEndpointEdges(informationFieldId: string, containingObjectIds: string[]): ChainEdge[] {
@@ -412,7 +412,7 @@ export function useInformationChainService() {
         const resource = resourceStore.getResource(step.resourceId);
         if (resource?.type !== 'application' || !step.side || step.endpointId || step.componentId) return [];
 
-        return resourceStore.getSlot(resource, step.side).objectIds.filter(objectId => objectIds.includes(objectId));
+        return resourceStore.getDataSection(resource, step.side).objectIds.filter(objectId => objectIds.includes(objectId));
     }
 
     function getObjectNames(objectIds: string[]) {
@@ -564,22 +564,22 @@ export function useInformationChainService() {
             objectIds: string[]
         ) => holders.push(...toHolder(place, kind, id, containingObjectIds, fieldIds, objectIds));
 
-        // Every slot of every resource. A resource drawn as a row (a script, a file) is a place inside its parent
+        // Every data section of every resource. A resource drawn as a row (a script, a file) is a place inside its parent
         const objectFieldIds = kind === 'object' ? informationObjectStore.getInformationObject(id)?.informationFieldIds ?? [] : [];
         for (const resource of resourceStore.resources) {
             const rule = RESOURCE_TYPES[resource.type];
             const place = resource.parentId && getDisplay(resource) === 'row'
                 ? { resourceId: resource.parentId, componentId: resource.id }
                 : { resourceId: resource.id };
-            for (const slot of rule.slots) {
-                const { fieldIds, objectIds } = resourceStore.getSlot(resource, slot);
-                if (rule.onlyFields) {
+            for (const dataSection of rule.dataSections) {
+                const { fieldIds, objectIds } = resourceStore.getDataSection(resource, dataSection.name);
+                if (dataSection.onlyFields) {
                     // A table only has fields: it holds an object when it has a column for each of the fields of the object
                     const holdsObject = objectFieldIds.length > 0 && objectFieldIds.every(fieldId => fieldIds.includes(fieldId));
                     add({ ...place, role: 'column' }, fieldIds, holdsObject ? [id] : []);
                 }
                 else {
-                    add({ ...place, role: SLOT_ROLES[slot] }, fieldIds, objectIds);
+                    add({ ...place, role: HOLDER_ROLES[dataSection.role] }, fieldIds, objectIds);
                 }
             }
         }

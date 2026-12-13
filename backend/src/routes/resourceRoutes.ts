@@ -66,38 +66,38 @@ router.delete('/:id', syncsExternalSources, async (req: AuthenticatedRequest, re
     }
 });
 
-// <-- The information in a slot of the resource: { informationField } or { informationObject } -->
+// <-- The information in a data section of the resource: { informationField } or { informationObject } -->
 
-router.post('/:id/information/:slot/fields', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/information/:dataSection/fields', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.slot, 'field', req.body.informationField ?? {}));
+        res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.dataSection, 'field', req.body.informationField ?? {}));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
     }
 });
 
-router.delete('/:id/information/:slot/fields/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:dataSection/fields/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.slot, 'field', req.params.informationId as string));
+        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, 'field', req.params.informationId as string));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
     }
 });
 
-router.post('/:id/information/:slot/objects', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/information/:dataSection/objects', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.slot, 'object', req.body.informationObject ?? {}));
+        res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.body.informationObject ?? {}));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
     }
 });
 
-router.delete('/:id/information/:slot/objects/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:dataSection/objects/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
     try {
-        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.slot, 'object', req.params.informationId as string));
+        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.params.informationId as string));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

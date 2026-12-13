@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationObject from "../models/information/informationObject.models";
 import { addInformationFieldToInformationObject, deleteInformationFieldFromInformationObject } from "../services/resourceObject.service";
-import { putFieldBackInSlot, takeFieldOutOfSlot } from "../services/resource.service";
+import { putFieldBackInDataSection, takeFieldOutOfDataSection } from "../services/resource.service";
 import { cleanupApisForInformationObject } from "../services/api.service";
 import { setInformationObjectSource, setInformationObjectSourceMethod } from "../services/informationSource.service";
 import { deleteInformation, getInformationUsage } from "../services/informationUsage.service";
@@ -28,10 +28,10 @@ router.post('/:id/informationFields', async (req: AuthenticatedRequest, res: Res
         const { informationField, fromResource } = req.body;
         const result = await addInformationFieldToInformationObject(user, req.params.id as string, informationField);
 
-        // The field was moved out of a slot of a resource, into an object in that slot. An api of the resource keeps
+        // The field was moved out of a data section of a resource, into an object in that data section. An api of the resource keeps
         // sending the field when it moved into an object it sends on
         if(fromResource && "informationFieldId" in informationField){
-            const resource = await takeFieldOutOfSlot(user, fromResource.resourceId, fromResource.slot, informationField.informationFieldId);
+            const resource = await takeFieldOutOfDataSection(user, fromResource.resourceId, fromResource.dataSection, informationField.informationFieldId);
             return res.status(201).json({ ...result, resource });
         }
         res.status(201).json(result);
@@ -46,12 +46,12 @@ router.delete('/:id/informationFields/:informationFieldId', async (req: Authenti
 
     try {
         const informationFieldId = req.params.informationFieldId as string;
-        const { resourceId, slot } = req.query;
+        const { resourceId, dataSection } = req.query;
         const result = await deleteInformationFieldFromInformationObject(user, req.params.id as string, informationFieldId);
 
-        // The field is moved back into the slot of the resource itself
+        // The field is moved back into the data section of the resource itself
         if(resourceId){
-            const resource = await putFieldBackInSlot(user, resourceId as string, slot as any, informationFieldId);
+            const resource = await putFieldBackInDataSection(user, resourceId as string, dataSection as any, informationFieldId);
             await cleanupApisForInformationObject(user, req.params.id as string);
             return res.status(200).json({ ...result, resource });
         }

@@ -5,7 +5,7 @@ import api from "../../helpers/axios";
 import { mergeById, shareRequest, updateInPlace } from "../../helpers/mergeById";
 import type { InformationField } from "../../types/informationField.type";
 import type { InformationObject, ResolvedInformationObject } from "../../types/informationObject.type";
-import type { Kind, Resource, ResourceType, Slot, SlotInformation } from "../../types/resource.type";
+import type { Kind, Resource, ResourceType, DataSection, DataSectionInformation } from "../../types/resource.type";
 import { useInformationFieldStore } from "../information/informationField.store";
 import { useInformationObjectStore } from "../information/informationObject.store";
 import { useViewStore } from "../canvas/view.store";
@@ -26,7 +26,7 @@ interface DeleteResponse {
     viewNodeIds: string[];
 }
 
-const NO_INFORMATION: SlotInformation = Object.freeze({ fieldIds: [], objectIds: [] }) as SlotInformation;
+const NO_INFORMATION: DataSectionInformation = Object.freeze({ fieldIds: [], objectIds: [] }) as DataSectionInformation;
 
 export const useResourceStore = defineStore('resource', () => {
     const resources = ref<Resource[]>([]);
@@ -79,19 +79,19 @@ export const useResourceStore = defineStore('resource', () => {
         return types.flatMap(type => byType.value.get(type) ?? []);
     }
 
-    function getSlot(resource: Resource | string | undefined, slot: Slot): SlotInformation {
+    function getDataSection(resource: Resource | string | undefined, dataSection: DataSection): DataSectionInformation {
         const found = typeof resource === 'string' ? getResource(resource) : resource;
-        return found?.information?.[slot] ?? NO_INFORMATION;
+        return found?.information?.[dataSection] ?? NO_INFORMATION;
     }
 
-    function getSlotFields(resource: Resource | string | undefined, slot: Slot): InformationField[] {
-        return getSlot(resource, slot).fieldIds
+    function getDataSectionFields(resource: Resource | string | undefined, dataSection: DataSection): InformationField[] {
+        return getDataSection(resource, dataSection).fieldIds
             .map(id => informationFieldStore.getInformationField(id))
             .filter(field => field !== undefined);
     }
 
-    function getSlotObjects(resource: Resource | string | undefined, slot: Slot): ResolvedInformationObject[] {
-        return getSlot(resource, slot).objectIds
+    function getDataSectionObjects(resource: Resource | string | undefined, dataSection: DataSection): ResolvedInformationObject[] {
+        return getDataSection(resource, dataSection).objectIds
             .map(id => informationObjectStore.getResolvedInformationObject(id))
             .filter(informationObject => informationObject !== undefined);
     }
@@ -211,15 +211,15 @@ export const useResourceStore = defineStore('resource', () => {
         }
     }
 
-    function getInformationPath(id: string, slot: Slot, kind: Kind) {
-        return `/resources/${id}/information/${slot}/${kind === 'field' ? 'fields' : 'objects'}`;
+    function getInformationPath(id: string, dataSection: DataSection, kind: Kind) {
+        return `/resources/${id}/information/${dataSection}/${kind === 'field' ? 'fields' : 'objects'}`;
     }
 
     // A new field or object, or an existing one. One that comes from another resource also gets the flow from
     // there, and a connection when there was none
-    async function addInformation(id: string, slot: Slot, kind: Kind, information: object) {
+    async function addInformation(id: string, dataSection: DataSection, kind: Kind, information: object) {
         try {
-            const res = await api.post<ResourceWithInformation>(getInformationPath(id, slot, kind), kind === 'field'
+            const res = await api.post<ResourceWithInformation>(getInformationPath(id, dataSection, kind), kind === 'field'
                 ? { informationField: information }
                 : { informationObject: information });
             apply(res.data);
@@ -231,9 +231,9 @@ export const useResourceStore = defineStore('resource', () => {
     }
 
     // What a resource no longer holds, it no longer receives or sends on from there
-    async function removeInformation(id: string, slot: Slot, kind: Kind, informationId: string) {
+    async function removeInformation(id: string, dataSection: DataSection, kind: Kind, informationId: string) {
         try {
-            const res = await api.delete<ResourceWithInformation>(`${getInformationPath(id, slot, kind)}/${informationId}`);
+            const res = await api.delete<ResourceWithInformation>(`${getInformationPath(id, dataSection, kind)}/${informationId}`);
             apply(res.data);
             await refreshAfterChange();
         }
@@ -248,9 +248,9 @@ export const useResourceStore = defineStore('resource', () => {
         getParent,
         getChildren,
         getByType,
-        getSlot,
-        getSlotFields,
-        getSlotObjects,
+        getDataSection,
+        getDataSectionFields,
+        getDataSectionObjects,
         getLabel,
         setResource,
         fetchResources,

@@ -18,7 +18,7 @@ export interface HeldObject {
     objectName: string;
 }
 
-// The information a resource holds, and therefore can show in its endpoints: what is in all its slots and in those of
+// The information a resource holds, and therefore can show in its endpoints: what is in all its data sections and in those of
 // the resources inside it (the scripts of an application, the tables of a database), including the fields inside
 // its objects
 export function useEndpointInformationService() {

@@ -1,5 +1,5 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
-import { RESOURCE_TYPE_NAMES, RESOURCE_TYPES, ResourceType, Slot, SLOT_NAMES } from '../types/resource.type';
+import { RESOURCE_TYPE_NAMES, RESOURCE_TYPES, ResourceType, DataSection, DATA_SECTION_NAMES, getDataSectionNames } from '../types/resource.type';
 
 // One collection for every resource, with a schema per type for the fields only that type has (discriminators, like
 // connections). What a type can do is in the type table (types/resource.type.ts), not here
@@ -13,13 +13,13 @@ export type ExternalKind = typeof EXTERNAL_KINDS[number];
 export const FILE_TYPES = ['excel', 'csv', 'word', 'pdf', 'other'] as const;
 export type FileType = typeof FILE_TYPES[number];
 
-// The information in one slot of a resource, in the order it was added
-export interface ISlotInformation {
+// The information in one data section of a resource, in the order it was added
+export interface IDataSectionInformation {
     fieldIds: Types.ObjectId[];
     objectIds: Types.ObjectId[];
 }
 
-const SlotInformationSchema = new Schema<ISlotInformation>(
+const DataSectionInformationSchema = new Schema<IDataSectionInformation>(
     {
         fieldIds: { type: [Schema.Types.ObjectId], ref: 'InformationField', default: [] },
         objectIds: { type: [Schema.Types.ObjectId], ref: 'InformationObject', default: [] }
@@ -35,8 +35,8 @@ export interface IResource extends Document {
     // The resource it is inside of: the server of an application, the application of a script, the database of a
     // table. null when it is on its own
     parentId: Types.ObjectId | null;
-    // Only the slots of its type are there
-    information: Partial<Record<Slot, ISlotInformation>>;
+    // Only the data sections of its type are there
+    information: Partial<Record<DataSection, IDataSectionInformation>>;
 }
 
 const ResourceSchema = new Schema<IResource>({
@@ -60,7 +60,7 @@ const ResourceSchema = new Schema<IResource>({
         index: true
     },
     information: new Schema(
-        Object.fromEntries(SLOT_NAMES.map((slot) => [slot, { type: SlotInformationSchema, default: undefined }])),
+        Object.fromEntries(DATA_SECTION_NAMES.map((dataSection) => [dataSection, { type: DataSectionInformationSchema, default: undefined }])),
         { _id: false }
     )
 },
@@ -136,9 +136,9 @@ export const RESOURCE_MODELS = Object.fromEntries(
     RESOURCE_TYPE_NAMES.map((type) => [type, Resource.discriminator(`Resource_${type}`, TYPE_SCHEMAS[type], type)])
 ) as unknown as Record<ResourceType, Model<IResource>>;
 
-// The empty slots a new resource of this type starts with
-export function getEmptySlots(type: ResourceType) {
-    return Object.fromEntries(RESOURCE_TYPES[type].slots.map((slot) => [slot, { fieldIds: [], objectIds: [] }]));
+// The empty data sections a new resource of this type starts with
+export function getEmptyDataSections(type: ResourceType) {
+    return Object.fromEntries(getDataSectionNames(type).map((dataSection) => [dataSection, { fieldIds: [], objectIds: [] }]));
 }
 
 export default Resource;

@@ -2,7 +2,7 @@
     import { computed, ref } from 'vue';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import type { InformationKind, RowNote, SlotFlow } from '../../services/slotInformation.service';
+    import type { InformationKind, RowNote, DataSectionFlow } from '../../services/dataSectionInformation.service';
     import ViaConnection from './ViaConnection.vue';
 
     // A list of fields and objects as rows, used by the input, output and contains sections. An object can be opened
@@ -12,7 +12,7 @@
         objectIds: string[];
         empty?: string;
         // The flow it came through: a flow through a connection shows that connection
-        flowOf?: (kind: InformationKind, id: string) => SlotFlow | undefined;
+        flowOf?: (kind: InformationKind, id: string) => DataSectionFlow | undefined;
         noteOf?: (kind: InformationKind, id: string) => RowNote | undefined;
         removable?: boolean;
     }>(), {

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
-import Resource, { EDITABLE_FIELDS, getEmptySlots, IResource, RESOURCE_MODELS } from "../models/resource.model";
+import Resource, { EDITABLE_FIELDS, getEmptyDataSections, IResource, RESOURCE_MODELS } from "../models/resource.model";
 import ViewNode from "../models/canvas/viewNode.model";
 import Endpoint from "../models/endpoint.model";
 import Api from "../models/api.model";
@@ -12,13 +12,17 @@ import {
     describeType,
     getChildRule,
     getParentTypes,
-    getSlotRule,
-    getSendingSlots,
+    getDataSectionNames,
+    getDataSectionRule,
+    getInternalFlows,
+    hasDataSection,
+    isOnlyFields,
+    getSendingDataSections,
     isResourceType,
     RESOURCE_TYPES,
     ResourceType,
-    Slot,
-    SLOT_NAMES
+    DataSection,
+    DATA_SECTION_NAMES
 } from "../types/resource.type";
 import { createInformationField } from "./resourceField.service";
 import { createInformationObject } from "./resourceObject.service";
@@ -26,7 +30,7 @@ import { deletePartConnections, getPartConnections } from "./connection.service"
 import { createFlow } from "./informationFlow.service";
 import { cleanupResourceApis } from "./api.service";
 
-// The only place that creates, changes and removes resources, and the information in their slots. What a type of
+// The only place that creates, changes and removes resources, and the information in their data sections. What a type of
 // resource can do comes from the type table (types/resource.type.ts)
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
@@ -72,26 +76,26 @@ export async function getDescendantIds(user: User, resourceIds: string[]) {
     return descendantIds;
 }
 
-// The ids of the information in a slot of a resource
-export function getSlotIds(resource: IResource, slot: Slot, kind: Kind): string[] {
-    return (resource.information?.[slot]?.[getIdsKey(kind)] ?? []).map((id) => id.toString());
+// The ids of the information in a data section of a resource
+export function getDataSectionIds(resource: IResource, dataSection: DataSection, kind: Kind): string[] {
+    return (resource.information?.[dataSection]?.[getIdsKey(kind)] ?? []).map((id) => id.toString());
 }
 
-// The ids of the information in all these slots of a resource
-export function getSlotsIds(resource: IResource, slots: Slot[], kind: Kind): string[] {
-    return [...new Set(slots.flatMap((slot) => getSlotIds(resource, slot, kind)))];
+// The ids of the information in all these data sections of a resource
+export function getDataSectionsIds(resource: IResource, dataSections: readonly DataSection[], kind: Kind): string[] {
+    return [...new Set(dataSections.flatMap((dataSection) => getDataSectionIds(resource, dataSection, kind)))];
 }
 
 // The information fields and objects resources refer to, so the frontend can resolve them
 async function getReferencedInformation(user: User, resources: IResource[]) {
     const informationObjects = await InformationObject.find({
-        _id: { $in: resources.flatMap((resource) => getSlotsIds(resource, SLOT_NAMES, 'object')) },
+        _id: { $in: resources.flatMap((resource) => getDataSectionsIds(resource, DATA_SECTION_NAMES, 'object')) },
         environmentId: user.environmentId
     });
     const informationFields = await InformationField.find({
         _id: {
             $in: [
-                ...resources.flatMap((resource) => getSlotsIds(resource, SLOT_NAMES, 'field')),
+                ...resources.flatMap((resource) => getDataSectionsIds(resource, DATA_SECTION_NAMES, 'field')),
                 ...informationObjects.flatMap((object) => object.informationFieldIds)
             ]
         },
@@ -146,7 +150,7 @@ export async function createResource(user: User, body: any) {
         environmentId: user.environmentId,
         name,
         parentId: parent?._id ?? null,
-        information: getEmptySlots(type)
+        information: getEmptyDataSections(type)
     }).save();
 
     const parentNode = parent ? await ViewNode.findOne({ environmentId: user.environmentId, entityId: parent._id }) : null;
@@ -277,29 +281,29 @@ export async function removeResourceFlows(user: User, resourceIds: string[]) {
     await InformationObject.updateMany(sourcedHere, { $set: { source: null } });
 
     for(const targetId of targetIds) {
-        if(!resourceIds.includes(targetId)) await syncSlotsWithFlows(user, targetId);
+        if(!resourceIds.includes(targetId)) await syncDataSectionsWithFlows(user, targetId);
     }
 }
 
-// <-- The information in the slots of a resource -->
+// <-- The information in the data sections of a resource -->
 
-function checkSlot(resource: IResource, slot: unknown, kind: Kind): Slot {
-    const rule = RESOURCE_TYPES[resource.type];
-    if(!rule.slots.includes(slot as Slot)) {
-        throw new Error(rule.slots.length
-            ? `${describeType(resource.type, true)} holds information in: ${rule.slots.join(', ')}`
+function checkDataSection(resource: IResource, dataSection: unknown, kind: Kind): DataSection {
+    const names = getDataSectionNames(resource.type);
+    if(!names.includes(dataSection as DataSection)) {
+        throw new Error(names.length
+            ? `${describeType(resource.type, true)} holds information in: ${names.join(', ')}`
             : `${describeType(resource.type, true)} holds no information itself`);
     }
-    if(kind === 'object' && rule.onlyFields) throw new Error(`${describeType(resource.type, true)} only holds fields: add the fields of the object instead`);
-    return slot as Slot;
+    if(kind === 'object' && isOnlyFields(resource.type, dataSection as DataSection)) throw new Error(`${describeType(resource.type, true)} only holds fields: add the fields of the object instead`);
+    return dataSection as DataSection;
 }
 
-// Puts the information in the slot. A resource that only holds fields gets the fields of an object instead
-export async function addToSlot(user: User, resourceId: string, slot: Slot, kind: Kind, informationId: string) {
+// Puts the information in the data section. A resource that only holds fields gets the fields of an object instead
+export async function addToDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
     const resource = await findResource(user, resourceId);
-    if(!resource || !RESOURCE_TYPES[resource.type].slots.includes(slot)) return;
+    if(!resource || !hasDataSection(resource.type, dataSection)) return;
 
-    const toField = kind === 'object' && RESOURCE_TYPES[resource.type].onlyFields;
+    const toField = kind === 'object' && isOnlyFields(resource.type, dataSection);
     const ids = toField
         ? ((await InformationObject.findOne({ _id: informationId, environmentId: user.environmentId }))?.informationFieldIds ?? []).map((id) => id.toString())
         : [informationId];
@@ -307,18 +311,18 @@ export async function addToSlot(user: User, resourceId: string, slot: Slot, kind
 
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
-        { $addToSet: { [`information.${slot}.${getIdsKey(toField ? 'field' : kind)}`]: { $each: ids } } }
+        { $addToSet: { [`information.${dataSection}.${getIdsKey(toField ? 'field' : kind)}`]: { $each: ids } } }
     );
 }
 
-// The flows of the information in the slot: from another resource into it when it receives, out of it to another
-// resource when it sends, or both. A flow inside the resource (input -> output) belongs to the slot it flows into:
+// The flows of the information in the data section: from another resource into it when it receives, out of it to another
+// resource when it sends, or both. A flow inside the resource (input -> output) belongs to the data section it flows into:
 // it goes when the information leaves the output, not when it leaves the input. Then the output keeps knowing where
 // it should come from, and shows that it no longer gets there
-function getSlotFlowFilter(user: User, resource: IResource, slot: Slot, kind: Kind, informationId: string) {
-    const rule = getSlotRule(slot);
+function getDataSectionFlowFilter(user: User, resource: IResource, dataSection: DataSection, kind: Kind, informationId: string) {
+    const rule = getDataSectionRule(resource.type, dataSection);
     const resourceId = resource._id.toString();
-    const flowsInto = RESOURCE_TYPES[resource.type].internalFlows.some((internalFlow) => internalFlow.to === slot);
+    const flowsInto = getInternalFlows(resource.type).some((internalFlow) => internalFlow.to === dataSection);
     const ends = [
         ...(rule.receives ? [{ targetResourceId: resourceId, sourceResourceId: { $ne: resourceId } }] : []),
         ...(rule.sends ? [{ sourceResourceId: resourceId, targetResourceId: { $ne: resourceId } }] : []),
@@ -331,47 +335,47 @@ function getSlotFlowFilter(user: User, resource: IResource, slot: Slot, kind: Ki
     };
 }
 
-// What a resource no longer holds in a slot, it no longer receives there or sends on from there. The connections stay
-export async function removeFromSlot(user: User, resourceId: string, slot: Slot, kind: Kind, informationId: string) {
+// What a resource no longer holds in a data section, it no longer receives there or sends on from there. The connections stay
+export async function removeFromDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
-        { $pull: { [`information.${slot}.${getIdsKey(kind)}`]: informationId } }
+        { $pull: { [`information.${dataSection}.${getIdsKey(kind)}`]: informationId } }
     );
     const resource = await findResource(user, resourceId);
     if(!resource) return;
     const Model = (kind === 'field' ? FieldFlow : ObjectFlow) as typeof FieldFlow;
-    await Model.deleteMany(getSlotFlowFilter(user, resource, slot, kind, informationId));
-    if(getSlotRule(slot).sends) await cleanupResourceApis(user, resourceId);
+    await Model.deleteMany(getDataSectionFlowFilter(user, resource, dataSection, kind, informationId));
+    if(getDataSectionRule(resource.type, dataSection).sends) await cleanupResourceApis(user, resourceId);
 }
 
-// A slot that follows the flows (what an external element receives) holds exactly what they bring
-export async function syncSlotsWithFlows(user: User, resourceId: string) {
+// A data section that follows the flows (what an external element receives) holds exactly what they bring
+export async function syncDataSectionsWithFlows(user: User, resourceId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource) return;
-    const slots = RESOURCE_TYPES[resource.type].slots.filter((slot) => getSlotRule(slot).followsFlows);
-    if(!slots.length) return;
+    const dataSections = getDataSectionNames(resource.type).filter((dataSection) => getDataSectionRule(resource.type, dataSection).followsFlows);
+    if(!dataSections.length) return;
 
     const into = { environmentId: user.environmentId, targetResourceId: resourceId };
     const fieldIds = await FieldFlow.distinct('informationFieldId', into);
     const objectIds = await ObjectFlow.distinct('informationObjectId', into);
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
-        { $set: Object.fromEntries(slots.map((slot) => [`information.${slot}`, { fieldIds, objectIds }])) }
+        { $set: Object.fromEntries(dataSections.map((dataSection) => [`information.${dataSection}`, { fieldIds, objectIds }])) }
     );
 }
 
 // What is added by hand: a new field or object, or an existing one. An existing one that comes from another resource
-// (or from another slot of the same resource, e.g. from its input to its output) also gets the flow from there
+// (or from another data section of the same resource, e.g. from its input to its output) also gets the flow from there
 export type InformationToAdd =
     | { fieldName: string }
     | { objectName: string }
     | { informationFieldId: string, sourceResourceId?: string, connectionId?: string | null }
     | { informationObjectId: string, sourceResourceId?: string, connectionId?: string | null };
 
-export async function addInformation(user: User, resourceId: string, slot: unknown, kind: Kind, information: InformationToAdd) {
+export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
-    const usedSlot = checkSlot(resource, slot, kind);
-    if(getSlotRule(usedSlot).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    const usedDataSection = checkDataSection(resource, dataSection, kind);
+    if(getDataSectionRule(resource.type, usedDataSection).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
     let informationId: string;
     if('fieldName' in information || 'objectName' in information) {
@@ -390,59 +394,59 @@ export async function addInformation(user: User, resourceId: string, slot: unkno
                 informationId,
                 sourceResourceId: information.sourceResourceId,
                 targetResourceId: resourceId,
-                targetSlot: usedSlot,
+                targetDataSection: usedDataSection,
                 connectionId: information.connectionId ?? null
             });
         }
     }
 
-    await addToSlot(user, resourceId, usedSlot, kind, informationId);
+    await addToDataSection(user, resourceId, usedDataSection, kind, informationId);
     return withInformation(user, await findResource(user, resourceId));
 }
 
-export async function removeInformation(user: User, resourceId: string, slot: unknown, kind: Kind, informationId: string) {
+export async function removeInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, informationId: string) {
     const resource = await getExistingResource(user, resourceId);
-    const usedSlot = checkSlot(resource, slot, kind);
-    if(getSlotRule(usedSlot).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    const usedDataSection = checkDataSection(resource, dataSection, kind);
+    if(getDataSectionRule(resource.type, usedDataSection).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
-    await removeFromSlot(user, resourceId, usedSlot, kind, informationId);
+    await removeFromDataSection(user, resourceId, usedDataSection, kind, informationId);
     return withInformation(user, await findResource(user, resourceId));
 }
 
-// <-- A field moves between the slot and an object in it -->
+// <-- A field moves between the data section and an object in it -->
 
-// The field now goes in an object in the slot: it leaves the slot itself. Its flows stay, since the field still
+// The field now goes in an object in the data section: it leaves the data section itself. Its flows stay, since the field still
 // lives on in the object
-export async function takeFieldOutOfSlot(user: User, resourceId: string, slot: Slot, informationFieldId: string) {
+export async function takeFieldOutOfDataSection(user: User, resourceId: string, dataSection: DataSection, informationFieldId: string) {
     const resource = await getExistingResource(user, resourceId);
-    checkSlot(resource, slot, 'field');
+    checkDataSection(resource, dataSection, 'field');
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
-        { $pull: { [`information.${slot}.fieldIds`]: informationFieldId } }
+        { $pull: { [`information.${dataSection}.fieldIds`]: informationFieldId } }
     );
     await cleanupResourceApis(user, resourceId);
     return findResource(user, resourceId);
 }
 
-// The field was taken out of an object: it goes back in the slot itself
-export async function putFieldBackInSlot(user: User, resourceId: string, slot: Slot, informationFieldId: string) {
+// The field was taken out of an object: it goes back in the data section itself
+export async function putFieldBackInDataSection(user: User, resourceId: string, dataSection: DataSection, informationFieldId: string) {
     const resource = await getExistingResource(user, resourceId);
-    checkSlot(resource, slot, 'field');
-    await addToSlot(user, resourceId, slot, 'field', informationFieldId);
+    checkDataSection(resource, dataSection, 'field');
+    await addToDataSection(user, resourceId, dataSection, 'field', informationFieldId);
     return findResource(user, resourceId);
 }
 
-// The resources that send this object on (it is in one of their sending slots)
-// Whether the resource has the information in one of these slots. A field also counts when it is inside an object there
-export async function holdsInformation(user: User, resource: IResource, slots: Slot[], kind: Kind, informationId: string) {
-    if(getSlotsIds(resource, slots, kind).includes(informationId)) return true;
+// The resources that send this object on (it is in one of their sending data sections)
+// Whether the resource has the information in one of these data sections. A field also counts when it is inside an object there
+export async function holdsInformation(user: User, resource: IResource, dataSections: DataSection[], kind: Kind, informationId: string) {
+    if(getDataSectionsIds(resource, dataSections, kind).includes(informationId)) return true;
     if(kind === 'object') return false;
-    const objectIds = getSlotsIds(resource, slots, 'object');
+    const objectIds = getDataSectionsIds(resource, dataSections, 'object');
     if(!objectIds.length) return false;
     return !!(await InformationObject.exists({ environmentId: user.environmentId, _id: { $in: objectIds }, informationFieldIds: informationId }));
 }
 
 export async function findSendersOf(user: User, kind: Kind, informationId: string) {
     const resources = await findResources(user);
-    return resources.filter((resource) => getSlotsIds(resource, getSendingSlots(resource.type), kind).includes(informationId));
+    return resources.filter((resource) => getDataSectionsIds(resource, getSendingDataSections(resource.type), kind).includes(informationId));
 }

@@ -6,7 +6,7 @@ import mongoose from 'mongoose';
 // One time: moves the applications, databases, file locations, servers, external elements and components into the one
 // resources collection. Every resource keeps its id, so its connections, flows, view nodes, apis and endpoints
 // stay with it.
-// - the information of a resource goes into its slots: { fieldIds, objectIds } per slot. The position of the
+// - the information of a resource goes into its data sections: { fieldIds, objectIds } per data section. The position of the
 //   information of an application goes: whether it is received follows from its flows
 // - a server no longer keeps a list of what is in it: each resource gets the server as its parent
 // - a component gets the resource it is part of as its parent, and its kind as its type
@@ -19,7 +19,7 @@ import mongoose from 'mongoose';
 type Doc = Record<string, any>;
 
 const ids = (refs: Doc[] | undefined, key: string) => (refs ?? []).map((ref) => ref[key]);
-const slot = (fieldIds: any[] = [], objectIds: any[] = []) => ({ fieldIds, objectIds });
+const dataSection = (fieldIds: any[] = [], objectIds: any[] = []) => ({ fieldIds, objectIds });
 const base = (doc: Doc, type: string) => ({
     _id: doc._id,
     environmentId: doc.environmentId,
@@ -40,8 +40,8 @@ const CONVERSIONS: Record<string, (doc: Doc) => Doc> = {
         hosting: doc.hosting ?? 'unknown',
         websiteUrl: doc.websiteUrl ?? '',
         information: {
-            input: slot(ids(doc.inputInformationFields, 'informationFieldId'), ids(doc.inputInformationObjects, 'informationObjectId')),
-            output: slot(ids(doc.outputInformationFields, 'informationFieldId'), ids(doc.outputInformationObjects, 'informationObjectId'))
+            input: dataSection(ids(doc.inputInformationFields, 'informationFieldId'), ids(doc.inputInformationObjects, 'informationObjectId')),
+            output: dataSection(ids(doc.outputInformationFields, 'informationFieldId'), ids(doc.outputInformationObjects, 'informationObjectId'))
         }
     }),
     databases: (doc) => ({ ...base(doc, 'database'), engine: doc.engine ?? '', information: {} }),
@@ -53,8 +53,8 @@ const CONVERSIONS: Record<string, (doc: Doc) => Doc> = {
         owner: doc.owner ?? '',
         kind: doc.kind ?? 'unknown',
         information: {
-            provides: slot(ids(doc.providedInformationFields, 'informationFieldId'), ids(doc.providedInformationObjects, 'informationObjectId')),
-            receives: slot(ids(doc.receivedInformationFields, 'informationFieldId'), ids(doc.receivedInformationObjects, 'informationObjectId'))
+            provides: dataSection(ids(doc.providedInformationFields, 'informationFieldId'), ids(doc.providedInformationObjects, 'informationObjectId')),
+            receives: dataSection(ids(doc.receivedInformationFields, 'informationFieldId'), ids(doc.receivedInformationObjects, 'informationObjectId'))
         }
     }),
     components: (doc) => ({
@@ -63,10 +63,10 @@ const CONVERSIONS: Record<string, (doc: Doc) => Doc> = {
         ...(doc.kind === 'file' ? { fileType: doc.fileType ?? 'other' } : {}),
         information: doc.kind === 'script'
             ? {
-                input: slot(doc.inputInformationFieldIds, doc.inputInformationObjectIds),
-                output: slot(doc.outputInformationFieldIds, doc.outputInformationObjectIds)
+                input: dataSection(doc.inputInformationFieldIds, doc.inputInformationObjectIds),
+                output: dataSection(doc.outputInformationFieldIds, doc.outputInformationObjectIds)
             }
-            : { contains: slot(doc.informationFieldIds, doc.kind === 'table' ? [] : doc.informationObjectIds) }
+            : { contains: dataSection(doc.informationFieldIds, doc.kind === 'table' ? [] : doc.informationObjectIds) }
     })
 };
 

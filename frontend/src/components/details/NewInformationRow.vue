@@ -4,7 +4,7 @@
 
     // Inputs to make a new field or object, for the sections where information is made
     withDefaults(defineProps<{
-        // Only fields can be made, for a slot that cannot hold objects (the columns of a table)
+        // Only fields can be made, for a data section that cannot hold objects (the columns of a table)
         fieldsOnly?: boolean;
     }>(), {
         fieldsOnly: false

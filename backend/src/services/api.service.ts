@@ -2,21 +2,21 @@ import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
 import { IResource } from "../models/resource.model";
 import InformationObject from "../models/information/informationObject.models";
-import { describeType, getSendingSlots } from "../types/resource.type";
-import { findResource, findSendersOf, getSlotsIds } from "./resource.service";
+import { describeType, getSendingDataSections } from "../types/resource.type";
+import { findResource, findSendersOf, getDataSectionsIds } from "./resource.service";
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
 // An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what
-// the owner sends on can be sent through the api: what is in its sending slots (the output of an application, what an
+// the owner sends on can be sent through the api: what is in its sending data sections (the output of an application, what an
 // external element provides), and the fields inside those objects
 export async function getSendableInformation(user: User, owner: IResource) {
-    const slots = getSendingSlots(owner.type);
-    const objectIds = getSlotsIds(owner, slots, 'object');
+    const dataSections = getSendingDataSections(owner.type);
+    const objectIds = getDataSectionsIds(owner, dataSections, 'object');
     const objects = await InformationObject.find({ _id: { $in: objectIds }, environmentId: user.environmentId });
     return {
         fieldIds: new Set([
-            ...getSlotsIds(owner, slots, 'field'),
+            ...getDataSectionsIds(owner, dataSections, 'field'),
             ...objects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
         ]),
         objectIds: new Set(objectIds)

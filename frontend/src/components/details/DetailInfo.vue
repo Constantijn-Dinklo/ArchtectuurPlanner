@@ -11,7 +11,7 @@
     import ConnectionWarnings from './ConnectionWarnings.vue';
     import EdgeConnectionsDetail from './EdgeConnectionsDetail.vue';
     import ComponentDetails from './ComponentDetails.vue';
-    import ComponentsSection from './ComponentsSection.vue';
+    import ResourceSection from './ResourceSection.vue';
     import { computed } from 'vue';
     import { RESOURCE_TYPES, getResourceIcon, getTypeLabel } from '../../types/resource.type';
 
@@ -61,9 +61,10 @@
                     </div>
                 </header>
                 <!-- A file location only stores files: it has no information of its own and no endpoints -->
-                <ComponentsSection
+                <ResourceSection
                     v-if="selectedNodeProjection.nodeInfo.value.node.type === 'fileLocation'"
                     :resource-id="selectedNodeProjection.nodeInfo.value.node.id"
+                    section="files"
                 />
                 <ConnectionsDetail :connections="selectedNodeProjection.nodeInfo.value.connections" />
             </template>

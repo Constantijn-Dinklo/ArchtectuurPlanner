@@ -3,8 +3,8 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationTransferService } from '../../services/informationTransfer.service';
-    import { useSlotInformationService, type InformationKind, type RowNote } from '../../services/slotInformation.service';
-    import { RESOURCE_TYPES, SLOTS } from '../../types/resource.type';
+    import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
+    import { findDataSection } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
@@ -16,17 +16,20 @@
 
     const resourceStore = useResourceStore();
     const informationTransferService = useInformationTransferService();
-    const slotInformationService = useSlotInformationService();
+    const dataSectionInformationService = useDataSectionInformationService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
-    const information = computed(() => slotInformationService.getSplit(props.resourceId, 'input'));
+
+    // The input of the resource, as its type table describes it: its label, and whether it only holds fields
+    const section = computed(() => resource.value ? findDataSection(resource.value.type, 'input') : undefined);
+    const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'input'));
     const count = computed(() => {
-        const slot = resourceStore.getSlot(props.resourceId, 'input');
-        return slot.fieldIds.length + slot.objectIds.length;
+        const held = resourceStore.getDataSection(props.resourceId, 'input');
+        return held.fieldIds.length + held.objectIds.length;
     });
 
     function flowOf(kind: InformationKind, id: string) {
-        return slotInformationService.getArrivingFlow(props.resourceId, 'input', kind, id);
+        return dataSectionInformationService.getArrivingFlow(props.resourceId, 'input', kind, id);
     }
 
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
@@ -41,7 +44,7 @@
 <template>
     <section v-if="resource" v-collapsible class="detail-section">
         <div class="detail-section-title">
-            <span>{{ SLOTS.input.label }}</span>
+            <span>{{ section?.label }}</span>
             <span class="detail-count">{{ count }}</span>
         </div>
 
@@ -62,7 +65,7 @@
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'input', kind, id)"
         />
         <NewInformationRow
-            :fields-only="RESOURCE_TYPES[resource.type].onlyFields"
+            :fields-only="section?.onlyFields"
             @add-field="field => resourceStore.addInformation(resourceId, 'input', 'field', field)"
             @add-object="informationObject => resourceStore.addInformation(resourceId, 'input', 'object', informationObject)"
         />

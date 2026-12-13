@@ -6,7 +6,7 @@ import InformationObject from "../models/information/informationObject.models";
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
 import Resource from "../models/resource.model";
-import { RESOURCE_TYPES, SLOT_NAMES } from "../types/resource.type";
+import { RESOURCE_TYPES, DATA_SECTION_NAMES } from "../types/resource.type";
 
 type Kind = 'field' | 'object';
 
@@ -25,7 +25,7 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
         : await ObjectFlow.countDocuments({ environmentId, informationObjectId: informationId });
     if(flows) usage.push(`${flows} ${flows === 1 ? 'flow' : 'flows'}`);
 
-    const resources = await Resource.find(has(...SLOT_NAMES.map((slot) => `information.${slot}.${kind}Ids`)));
+    const resources = await Resource.find(has(...DATA_SECTION_NAMES.map((dataSection) => `information.${dataSection}.${kind}Ids`)));
     usage.push(...resources.map((resource) => `${RESOURCE_TYPES[resource.type].label} ${resource.name}`));
 
     const endpoints = await Endpoint.find(has(idsKey));

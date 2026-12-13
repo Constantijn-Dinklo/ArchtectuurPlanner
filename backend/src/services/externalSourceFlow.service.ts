@@ -6,14 +6,14 @@ import Api from "../models/api.model";
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
 import { IResource } from "../models/resource.model";
-import { getChildRule, getReceivingSlot, isHolder, RESOURCE_TYPES, ResourceType } from "../types/resource.type";
-import { findResources, getSlotIds, syncSlotsWithFlows } from "./resource.service";
+import { getChildRule, getReceivingDataSection, isHolder, isOnlyFields, RESOURCE_TYPES, ResourceType } from "../types/resource.type";
+import { findResources, getDataSectionIds, syncDataSectionsWithFlows } from "./resource.service";
 import { getPartConnections } from "./connection.service";
 import { Connection, getConnectionKindRule } from "../types/connection.type";
 
 // External elements are black boxes, so what they provide and receive is filled in here as far as the connections
 // show it. Flows are only added, never taken away, except when they cannot be right:
-// - from an external element: what it provides reaches every resource it is connected to that takes it in, in the slot
+// - from an external element: what it provides reaches every resource it is connected to that takes it in, in the data section
 //   of its type that receives (the input of an application or script, what a table or file contains). A resource
 //   that only holds fields (a table) also takes in the fields inside a provided object. A connection to a database
 //   or file location reaches the tables or files that are connected through it
@@ -77,16 +77,16 @@ export async function syncExternalSourceFlows(user: Pick<UserJwtPayload, 'enviro
 
     // What external elements receive follows the flows to them
     for(const targetId of changedTargetIds) {
-        await syncSlotsWithFlows(user, targetId);
+        await syncDataSectionsWithFlows(user, targetId);
     }
 }
 
 // What an external element provides: its fields and objects, and the fields inside those objects
 async function getProvided(environmentId: string, external: IResource) {
-    const objectIds = getSlotIds(external, 'provides', 'object');
+    const objectIds = getDataSectionIds(external, 'provides', 'object');
     const objects = await InformationObject.find({ environmentId, _id: { $in: objectIds } });
     return {
-        fieldIds: getSlotIds(external, 'provides', 'field'),
+        fieldIds: getDataSectionIds(external, 'provides', 'field'),
         objectIds,
         fieldIdsInObjects: objects.flatMap((object) => object.informationFieldIds.map((id) => id.toString()))
     };
@@ -128,17 +128,17 @@ async function getFlowsFromExternals(environmentId: string, externals: IResource
         const from = { sourceId: link.source.id, sourceType: 'external' as ResourceType, connectionId: link.id };
 
         for(const holder of getReachedHolders(target, resources)) {
-            const slot = getReceivingSlot(holder.type);
-            if(!slot) continue;
+            const dataSection = getReceivingDataSection(holder.type);
+            if(!dataSection) continue;
             const to = { targetId: holder._id.toString(), targetType: holder.type };
             // A resource that only holds fields takes in the fields inside a provided object as well
-            const fieldIdsInReach = RESOURCE_TYPES[holder.type].onlyFields
+            const fieldIdsInReach = isOnlyFields(holder.type, dataSection)
                 ? [...provided.fieldIds, ...provided.fieldIdsInObjects]
                 : provided.fieldIds;
 
-            getSlotIds(holder, slot, 'field').filter((id) => fieldIdsInReach.includes(id))
+            getDataSectionIds(holder, dataSection, 'field').filter((id) => fieldIdsInReach.includes(id))
                 .forEach((informationId) => desired.push({ ...from, ...to, kind: 'field', informationId }));
-            getSlotIds(holder, slot, 'object').filter((id) => provided.objectIds.includes(id))
+            getDataSectionIds(holder, dataSection, 'object').filter((id) => provided.objectIds.includes(id))
                 .forEach((informationId) => desired.push({ ...from, ...to, kind: 'object', informationId }));
         }
     }

@@ -21,10 +21,10 @@
     const external = computed(() => selectedNodeProjection.nodeInfo.value?.node);
 
     // What it provides is set by hand; what it receives follows the flows to it
-    const providedFields = computed(() => resourceStore.getSlotFields(external.value, 'provides'));
-    const providedObjects = computed(() => resourceStore.getSlotObjects(external.value, 'provides'));
-    const receivedFields = computed(() => resourceStore.getSlotFields(external.value, 'receives'));
-    const receivedObjects = computed(() => resourceStore.getSlotObjects(external.value, 'receives'));
+    const providedFields = computed(() => resourceStore.getDataSectionFields(external.value, 'provides'));
+    const providedObjects = computed(() => resourceStore.getDataSectionObjects(external.value, 'provides'));
+    const receivedFields = computed(() => resourceStore.getDataSectionFields(external.value, 'receives'));
+    const receivedObjects = computed(() => resourceStore.getDataSectionObjects(external.value, 'receives'));
 
     function addProvided(kind: Kind, information: object) {
         if (external.value) resourceStore.addInformation(external.value.id, 'provides', kind, information);

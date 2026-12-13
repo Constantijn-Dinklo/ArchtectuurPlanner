@@ -18,7 +18,7 @@ import type { ResolvedInformationObject } from "../types/informationObject.type"
 import { getWebsiteHref } from "../types/application.types";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { getComponentHandleId, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow } from "../types/component.types";
-import { getDisplay, getResourceIcon, RESOURCE_TYPES, type Resource, type ResourceType, type Slot } from "../types/resource.type";
+import { getDataSectionNames, getDisplay, getResourceIcon, isOnlyFields, type Resource, type ResourceType, type DataSection } from "../types/resource.type";
 import { useCanvasEndService } from "../services/canvasEnd.service";
 import { usePartService } from "../services/part.service";
 import type { Connection } from "../types/connection.types";
@@ -229,9 +229,9 @@ export function useCanvasProjection() {
         };
     }
 
-    // The information in one slot of a resource (the inputs or outputs of a script), with the fields of each object
-    function getRowInformation(resource: Resource, slot: Slot): CanvasComponentInformation {
-        const { fieldIds, objectIds } = resourceStore.getSlot(resource, slot);
+    // The information in one data section of a resource (the inputs or outputs of a script), with the fields of each object
+    function getRowInformation(resource: Resource, dataSection: DataSection): CanvasComponentInformation {
+        const { fieldIds, objectIds } = resourceStore.getDataSection(resource, dataSection);
         return {
             objects: objectIds
                 .map((objectId) => informationObjectStore.getInformationObject(objectId))
@@ -258,8 +258,8 @@ export function useCanvasProjection() {
             .filter((component) => getDisplay(component) === 'row' && isResourceTypeVisible(UIStore.levelOfDetail, getCanvasEntityType(component.type)))
             .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name))
             .map((component) => {
-                const slots = RESOURCE_TYPES[component.type].slots;
-                const contains = resourceStore.getSlot(component, 'contains');
+                const dataSections = getDataSectionNames(component.type);
+                const contains = resourceStore.getDataSection(component, 'contains');
                 // What writes to it and what it is read by: for a file the parts that write it or read it
                 const incoming = getComponentConnections(component.id, 'target');
                 const outgoing = getComponentConnections(component.id, 'source');
@@ -271,8 +271,8 @@ export function useCanvasProjection() {
                     name: component.name,
                     icon: getResourceIcon(component),
                     searchMatch: componentMatchesSearch(component),
-                    inputs: slots.includes('input') ? getRowInformation(component, 'input') : undefined,
-                    outputs: slots.includes('output') ? getRowInformation(component, 'output') : undefined,
+                    inputs: dataSections.includes('input') ? getRowInformation(component, 'input') : undefined,
+                    outputs: dataSections.includes('output') ? getRowInformation(component, 'output') : undefined,
                     incoming: incoming.map((connection) => getConnectionLink(connection, connection.source.id)),
                     outgoing: outgoing.map((connection) => getConnectionLink(connection, connection.target.id)),
                     objectNames: contains.objectIds
@@ -328,7 +328,7 @@ export function useCanvasProjection() {
     }
 
     function getTableHeight(table: Resource) {
-        const rowCount = Math.max(resourceStore.getSlot(table, 'contains').fieldIds.length, 1);
+        const rowCount = Math.max(resourceStore.getDataSection(table, 'contains').fieldIds.length, 1);
         return TABLE_LAYOUT.tableHeaderHeight + rowCount * TABLE_LAYOUT.tableRowHeight + TABLE_LAYOUT.tablePaddingBottom;
     }
 
@@ -394,13 +394,13 @@ export function useCanvasProjection() {
         const fieldIds = new Set<string>();
         const objectIds = new Set<string>();
         for(const resource of resources) {
-            for(const slot of RESOURCE_TYPES[resource.type].slots) {
-                const information = resourceStore.getSlot(resource, slot);
+            for(const dataSection of getDataSectionNames(resource.type)) {
+                const information = resourceStore.getDataSection(resource, dataSection);
                 information.fieldIds.forEach((id) => fieldIds.add(id));
                 information.objectIds.forEach((id) => objectIds.add(id));
             }
-            if(RESOURCE_TYPES[resource.type].onlyFields) {
-                const columns = new Set(resourceStore.getSlot(resource, 'contains').fieldIds);
+            for(const dataSection of getDataSectionNames(resource.type).filter((name) => isOnlyFields(resource.type, name))) {
+                const columns = new Set(resourceStore.getDataSection(resource, dataSection).fieldIds);
                 for(const informationObject of informationObjectStore.informationObjects.values()) {
                     if(informationObject.informationFieldIds.length && informationObject.informationFieldIds.every((id) => columns.has(id))) {
                         objectIds.add(informationObject.id);
@@ -477,10 +477,10 @@ export function useCanvasProjection() {
                 // minHeight instead of height, so the node grows with its information fields and objects
                 minHeight: '100px'
             }
-            inputInformationFields = resourceStore.getSlotFields(application, 'input');
-            outputInformationFields = resourceStore.getSlotFields(application, 'output');
-            inputInformationObjects = resourceStore.getSlotObjects(application, 'input');
-            outputInformationObjects = resourceStore.getSlotObjects(application, 'output');
+            inputInformationFields = resourceStore.getDataSectionFields(application, 'input');
+            outputInformationFields = resourceStore.getDataSectionFields(application, 'output');
+            inputInformationObjects = resourceStore.getDataSectionObjects(application, 'input');
+            outputInformationObjects = resourceStore.getDataSectionObjects(application, 'output');
         }
 
         // At the detail level the node also lists the endpoints of the application
@@ -570,10 +570,10 @@ export function useCanvasProjection() {
                 kind: external.kind ?? 'unknown',
                 externalOrganisation: external.externalOrganisation ?? '',
                 expanded,
-                providedInformationFields: resourceStore.getSlotFields(external, 'provides'),
-                providedInformationObjects: resourceStore.getSlotObjects(external, 'provides'),
-                receivedInformationFields: resourceStore.getSlotFields(external, 'receives'),
-                receivedInformationObjects: resourceStore.getSlotObjects(external, 'receives')
+                providedInformationFields: resourceStore.getDataSectionFields(external, 'provides'),
+                providedInformationObjects: resourceStore.getDataSectionObjects(external, 'provides'),
+                receivedInformationFields: resourceStore.getDataSectionFields(external, 'receives'),
+                receivedInformationObjects: resourceStore.getDataSectionObjects(external, 'receives')
             }
         }
     }

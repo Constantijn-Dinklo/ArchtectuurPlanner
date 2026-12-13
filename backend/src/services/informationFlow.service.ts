@@ -1,8 +1,8 @@
 import { UserJwtPayload } from "../middelware";
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
-import { describeType, getReceivingSlot, getFlowRoutes, getSlotRule, isHolder, Slot } from "../types/resource.type";
-import { addToSlot, findResource, getResourceType, holdsInformation, removeFromSlot, syncSlotsWithFlows } from "./resource.service";
+import { describeType, getReceivingDataSection, getFlowRoutes, getDataSectionRule, isHolder, DataSection } from "../types/resource.type";
+import { addToDataSection, findResource, getResourceType, holdsInformation, removeFromDataSection, syncDataSectionsWithFlows } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getHolderIds } from "./connection.service";
 
@@ -10,12 +10,12 @@ import { connectParts, deleteConnection, getCarryingConnections, getConnection, 
 // the ends of the flow: the same resource, or the database of a table or file location of a file. The one
 // exception: inside one resource whose type has internal flows (from its input to its output) there is no connection.
 //
-// A flow follows the slots (SLOTS in types/resource.type.ts): it goes out of a slot of the source that sends and
-// that holds the information, into a slot of the target that receives. Inside one resource it goes along one of the
+// A flow follows the data sections (DATA_ROLES in types/resource.type.ts): it goes out of a data section of the source that sends and
+// that holds the information, into a data section of the target that receives. Inside one resource it goes along one of the
 // internal flows of its type instead.
 //
 // Only resources that hold information (holders) are the ends of flows. Flows added by hand, from what a
-// resource receives from or sends to another resource, also give the receiver what it receives, in the slot of its
+// resource receives from or sends to another resource, also give the receiver what it receives, in the data section of its
 // type that receives (types/resource.type.ts). When the last flow that brings it is removed, an input goes as
 // well; what a table or file contains stays.
 
@@ -27,8 +27,8 @@ export interface FlowToCreate {
     informationId: string;
     sourceResourceId: string;
     targetResourceId: string;
-    // The slot of the target it goes into, when the caller chose one; otherwise any slot of the target that fits
-    targetSlot?: Slot;
+    // The data section of the target it goes into, when the caller chose one; otherwise any data section of the target that fits
+    targetDataSection?: DataSection;
     connectionId?: string | null;
 }
 
@@ -50,26 +50,26 @@ export async function checkFlowConnection(user: User, sourceId: string, targetId
     }
 }
 
-// The flow has to follow one of the routes the slots allow, and the source has to have the information where the
+// The flow has to follow one of the routes the data sections allow, and the source has to have the information where the
 // route starts
-async function checkFlowSlots(user: User, flow: FlowToCreate, isInside: boolean) {
+async function checkFlowDataSections(user: User, flow: FlowToCreate, isInside: boolean) {
     const source = await findResource(user, flow.sourceResourceId);
     const target = isInside ? source : await findResource(user, flow.targetResourceId);
     if(!source || !isHolder(source.type)) throw new Error("Unknown source");
     if(!target || !isHolder(target.type)) throw new Error("Unknown target");
 
     const routes = getFlowRoutes(source.type, target.type, isInside)
-        .filter((route) => !flow.targetSlot || route.to === flow.targetSlot);
+        .filter((route) => !flow.targetDataSection || route.to === flow.targetDataSection);
     if(!routes.length) {
         if(isInside) throw new Error("Information cannot go from this resource to itself");
-        throw new Error(flow.targetSlot
-            ? `The ${flow.targetSlot} of ${describeType(target.type)} cannot receive information from another resource`
+        throw new Error(flow.targetDataSection
+            ? `The ${flow.targetDataSection} of ${describeType(target.type)} cannot receive information from another resource`
             : `${describeType(source.type, true)} cannot send information to ${describeType(target.type)}`);
     }
 
-    const fromSlots = [...new Set(routes.map((route) => route.from))];
-    if(!(await holdsInformation(user, source, fromSlots, flow.kind, flow.informationId))) {
-        throw new Error(`${source.name} does not have this ${flow.kind} in its ${fromSlots.join(' or ')}, so it cannot send it`);
+    const fromDataSections = [...new Set(routes.map((route) => route.from))];
+    if(!(await holdsInformation(user, source, fromDataSections, flow.kind, flow.informationId))) {
+        throw new Error(`${source.name} does not have this ${flow.kind} in its ${fromDataSections.join(' or ')}, so it cannot send it`);
     }
     return { sourceType: source.type, targetType: target.type };
 }
@@ -77,7 +77,7 @@ async function checkFlowSlots(user: User, flow: FlowToCreate, isInside: boolean)
 // Creates the flow, unless the same one already exists. Every flow is made here
 export async function createFlow(user: User, flow: FlowToCreate) {
     const isInside = flow.sourceResourceId === flow.targetResourceId;
-    const { sourceType, targetType } = await checkFlowSlots(user, flow, isInside);
+    const { sourceType, targetType } = await checkFlowDataSections(user, flow, isInside);
     const connectionId = isInside ? null : flow.connectionId ?? null;
     if(!isInside && !connectionId) throw new Error("A flow goes through one connection");
     if(connectionId) await checkFlowConnection(user, flow.sourceResourceId, flow.targetResourceId, connectionId);
@@ -124,13 +124,13 @@ export async function setFlowConnection(user: User, kind: Kind, flowId: string, 
     return flow;
 }
 
-// The receiver holds what it receives, in the slot of its type that receives
+// The receiver holds what it receives, in the data section of its type that receives
 export async function addToReceiver(user: User, resourceId: string, kind: Kind, informationId: string) {
     const type = await getResourceType(user, resourceId);
-    const slot = type && getReceivingSlot(type);
-    if(!slot) return;
-    if(getSlotRule(slot).followsFlows) await syncSlotsWithFlows(user, resourceId);
-    else await addToSlot(user, resourceId, slot, kind, informationId);
+    const dataSection = type && getReceivingDataSection(type);
+    if(!dataSection) return;
+    if(getDataSectionRule(type, dataSection).followsFlows) await syncDataSectionsWithFlows(user, resourceId);
+    else await addToDataSection(user, resourceId, dataSection, kind, informationId);
 }
 
 export async function removeInformationFlow(user: UserJwtPayload, kind: Kind, flowId: string) {
@@ -145,9 +145,9 @@ export async function removeInformationFlow(user: UserJwtPayload, kind: Kind, fl
         : (flow as any).informationObjectId).toString();
 
     const type = await getResourceType(user, targetId);
-    const slot = type && getReceivingSlot(type);
-    if(slot && getSlotRule(slot).followsFlows) await syncSlotsWithFlows(user, targetId);
-    if(slot && getSlotRule(slot).removedWithLastFlow) {
+    const dataSection = type && getReceivingDataSection(type);
+    if(dataSection && getDataSectionRule(type, dataSection).followsFlows) await syncDataSectionsWithFlows(user, targetId);
+    if(dataSection && getDataSectionRule(type, dataSection).removedWithLastFlow) {
         // Still received from another resource: the input stays
         const stillReceived = await Model.exists({
             environmentId: user.environmentId,
@@ -155,7 +155,7 @@ export async function removeInformationFlow(user: UserJwtPayload, kind: Kind, fl
             targetResourceId: targetId,
             sourceResourceId: { $ne: targetId }
         });
-        if(!stillReceived) await removeFromSlot(user, targetId, slot, kind, informationId);
+        if(!stillReceived) await removeFromDataSection(user, targetId, dataSection, kind, informationId);
     }
 
     return { status: 200, message: "Flow removed" };

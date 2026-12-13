@@ -13,7 +13,7 @@ export interface SendableObject {
     objectName: string;
 }
 
-// The information a resource can pass on to another resource: what is in its sending slots (the output of an
+// The information a resource can pass on to another resource: what is in its sending data sections (the output of an
 // application or script, what an external element provides, the columns of a table), including the fields inside
 // the objects it sends
 export function useSendableInformationService() {

@@ -10,7 +10,7 @@
 
     const table = computed(() => resourceStore.getResource(props.data.resourceId));
     // A table only holds fields: its columns
-    const columns = computed(() => resourceStore.getSlotFields(table.value, 'contains'));
+    const columns = computed(() => resourceStore.getDataSectionFields(table.value, 'contains'));
 
     // Deleting asks for a second click, so a table is not removed by accident
     const isConfirmingDelete = ref(false);

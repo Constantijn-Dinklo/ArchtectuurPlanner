@@ -5,7 +5,7 @@ import { useSelectedNodeProjection } from '../../projections/selectedNode.projec
 import { useResourceStore } from '../../stores/resources/resource.store.ts';
 import EndpointsSection from './EndpointsSection.vue';
 import ApisSection from './ApisSection.vue';
-import ComponentsSection from './ComponentsSection.vue';
+import ResourceSection from './ResourceSection.vue';
 import InformationFlowsSection from './InformationFlowsSection.vue';
 import InputSection from './InputSection.vue';
 import OutputSection from './OutputSection.vue';
@@ -110,7 +110,7 @@ function updateProperty(property: 'version' | 'developer' | 'hosting' | 'website
         <ApisSection :resource-id="application.id" />
 
         <!-- Components: the scripts that run in this application -->
-        <ComponentsSection :resource-id="application.id" />
+        <ResourceSection :resource-id="application.id" section="components" />
 
         <!-- What this application receives from other resources, and what it sends to them -->
         <InformationFlowsSection :resource-id="application.id" direction="incoming" />

@@ -6,8 +6,8 @@
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { useInformationEndpointService } from '../../services/informationEndpoint.service';
-    import { useSlotInformationService, type InformationKind, type RowNote } from '../../services/slotInformation.service';
-    import { RESOURCE_TYPES, SLOTS } from '../../types/resource.type';
+    import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
+    import { findDataSection } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
@@ -22,15 +22,18 @@
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationEndpointService = useInformationEndpointService();
-    const slotInformationService = useSlotInformationService();
+    const dataSectionInformationService = useDataSectionInformationService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
-    const output = computed(() => resourceStore.getSlot(props.resourceId, 'output'));
-    const information = computed(() => slotInformationService.getSplit(props.resourceId, 'output'));
+
+    // The output of the resource, as its type table describes it: its label, and whether it only holds fields
+    const section = computed(() => resource.value ? findDataSection(resource.value.type, 'output') : undefined);
+    const output = computed(() => resourceStore.getDataSection(props.resourceId, 'output'));
+    const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'output'));
 
     // What can be forwarded: what comes into the input, also a single field out of an object
     const forwardable = computed(() => {
-        const flowingIn = slotInformationService.getFlowingIn(props.resourceId, 'output');
+        const flowingIn = dataSectionInformationService.getFlowingIn(props.resourceId, 'output');
         const byLabel = (options: InformationOption[]) => options.sort((a, b) => a.label.localeCompare(b.label));
         return {
             fields: byLabel(flowingIn.fieldIds.map(id => ({ id, label: informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field' }))),
@@ -39,7 +42,7 @@
     });
 
     function flowOf(kind: InformationKind, id: string) {
-        return slotInformationService.getArrivingFlow(props.resourceId, 'output', kind, id);
+        return dataSectionInformationService.getArrivingFlow(props.resourceId, 'output', kind, id);
     }
 
     function isUnused(kind: InformationKind, id: string) {
@@ -49,7 +52,7 @@
     }
 
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
-        if (slotInformationService.isCutOff(props.resourceId, 'output', kind, id)) {
+        if (dataSectionInformationService.isCutOff(props.resourceId, 'output', kind, id)) {
             return { text: 'No longer comes into the input, so it cannot get here', tone: 'warning' };
         }
         return isUnused(kind, id) ? { text: 'Not used by any other resource', tone: 'unused' } : undefined;
@@ -68,7 +71,7 @@
 <template>
     <section v-if="resource" v-collapsible class="detail-section">
         <div class="detail-section-title">
-            <span>{{ SLOTS.output.label }}</span>
+            <span>{{ section?.label }}</span>
             <span class="detail-count">{{ output.fieldIds.length + output.objectIds.length }}</span>
         </div>
 
@@ -83,7 +86,7 @@
         />
         <div class="information-pickers">
             <Select
-                v-if="!RESOURCE_TYPES[resource.type].onlyFields"
+                v-if="!section?.onlyFields"
                 :model-value="undefined"
                 :options="forwardable.objects"
                 option-label="label"
@@ -120,7 +123,7 @@
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'output', kind, id)"
         />
         <NewInformationRow
-            :fields-only="RESOURCE_TYPES[resource.type].onlyFields"
+            :fields-only="section?.onlyFields"
             @add-field="field => resourceStore.addInformation(resourceId, 'output', 'field', field)"
             @add-object="informationObject => resourceStore.addInformation(resourceId, 'output', 'object', informationObject)"
         />

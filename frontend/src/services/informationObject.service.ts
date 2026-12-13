@@ -46,7 +46,7 @@ export function useInformationObjectService() {
             `/informationObjects/${informationObjectId}/informationFields`,
             {
                 informationField,
-                fromResource: fromApplication && { resourceId: fromApplication.applicationId, slot: fromApplication.direction }
+                fromResource: fromApplication && { resourceId: fromApplication.applicationId, dataSection: fromApplication.direction }
             }
         );
         if (res.data.resource) {
@@ -67,7 +67,7 @@ export function useInformationObjectService() {
         const res = await api.delete<DeleteInformationObjectFieldResponse>(
             `/informationObjects/${informationObjectId}/informationFields/${informationFieldId}`,
             {
-                params: toApplication && { resourceId: toApplication.applicationId, slot: toApplication.direction }
+                params: toApplication && { resourceId: toApplication.applicationId, dataSection: toApplication.direction }
             }
         );
         informationObjectStore.setInformationObjects([res.data.informationObject]);

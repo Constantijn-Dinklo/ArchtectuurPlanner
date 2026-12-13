@@ -1,10 +1,10 @@
 <script setup lang="ts">
-    import { computed, ref, type Component } from 'vue';
+    import { computed, ref } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { usePartService } from '../../services/part.service';
     import { useInformationFlowStore } from '../../stores/information/informationFlow.store';
-    import { FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type FileType, type Slot } from '../../types/resource.type';
+    import { FILE_TYPES, getResourceIcon, getTypeLabel, type FileType } from '../../types/resource.type';
     import InformationFlowsSection from './InformationFlowsSection.vue';
     import InputSection from './InputSection.vue';
     import OutputSection from './OutputSection.vue';
@@ -21,20 +21,6 @@
 
     const component = computed(() => resourceStore.getResource(props.componentId));
     const host = computed(() => resourceStore.getParent(props.componentId));
-
-    // The section of each slot: a script has an input and output like an application, a file contains information
-    const SLOT_SECTIONS: Partial<Record<Slot, Component>> = {
-        input: InputSection,
-        output: OutputSection,
-        contains: ContainsSection
-    };
-
-    const slotSections = computed(() => component.value
-        ? RESOURCE_TYPES[component.value.type].slots
-            .map(slot => ({ slot, section: SLOT_SECTIONS[slot] }))
-            .filter(entry => entry.section !== undefined)
-        : []
-    );
 
     // The parts that write to this file and that read from it: the other ends of its flows
     function getOtherEnds(side: 'writers' | 'readers') {
@@ -139,13 +125,14 @@
             <InformationFlowsSection :resource-id="component.id" direction="outgoing" />
         </template>
 
-        <!-- The information the script takes in and produces, or the file contains -->
-        <component
-            :is="entry.section"
-            v-for="entry in slotSections"
-            :key="entry.slot"
-            :resource-id="component.id"
-        />
+        <!-- Script: what it takes in and produces -->
+        <template v-if="component.type === 'script'">
+            <InputSection :resource-id="component.id" />
+            <OutputSection :resource-id="component.id" />
+        </template>
+
+        <!-- File: what it contains -->
+        <ContainsSection v-if="component.type === 'file'" :resource-id="component.id" />
 
         <!-- File: what writes to it and reads from it, changed under Sends to / Receives from of those parts -->
         <template v-if="component.type === 'file'">
