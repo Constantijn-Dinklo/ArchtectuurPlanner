@@ -36,6 +36,30 @@ Work through the steps in order and tick items off as they are done. The earlier
 - [x] It has one data section, `uses`, with the role `uses`: it receives from its parent's `output` (`receivesFromParent`) and goes with its last flow. A flow from the parent into it has no connection (`connectionId` stays empty): being inside the application connects them. A type whose data sections neither send nor receive between resources is never the end of a connection
 - [x] The endpoint has the component details (name, endpoint type, description) and a Uses section that picks from what the application outputs; on the canvas it is a row in the application node, under its own Endpoints title. Output that only goes to an endpoint is used, since that is a flow out of the output. In the information chain an endpoint is a step like a script or file
 
+## Step 5: External elements are ordinary resources
+
+- [x] Remove `externalSourceFlow.service.ts` and `keepExternalSourceFlowsInSync`: no flows are added automatically any more. People choose flows from what an external element provides, like from any other resource. Removing information from `provides` already removes its flows (step 3), and what `receives` holds already follows the flows to it (`followsFlows`)
+
+## Step 6: An api says what goes through it
+
+An api stays what an application or external element publishes, not a resource: in the information chain it is the arrow, not a box. It says itself which fields and objects it carries, taken from the owner's sending data sections (as now). Its connection is the way it goes, and the api is what may go that way:
+- [ ] A flow through an api connection is only for information the api carries (a field directly or inside a carried object). Two resources connected by several apis: the flow names the connection, so the api it goes through
+- [ ] Removing information from an api removes the flows that went through it for that information, like removing it from a data section
+- [ ] The api shows which of what it carries is not used: no flow goes through any of its connections for it
+- [ ] When choosing what goes from A to B, only what the apis between them carry is offered
+
+## Later: deleting
+
+- [ ] Write down what happens when each thing is removed: a resource (with its children and flows), information from a data section, information from an api, a connection, an api. From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (MongoDB transactions need a replica set; otherwise a cleanup check)
+
+## Later: tests
+
+- [ ] Tests for the rules in the type tables: `canFlow`, `receivesFromParent`, the flow paths and the warnings
+
+## Later: a resource of more than one type
+
+- [ ] Something like SharePoint is an application, but also holds files (or lists that are like tables). Work out whether a resource can have more than one type, or a type that combines the sections of both
+
 ## Later: connections as dependencies
 
 - [ ] Work out what it means that a connection records a dependency: does a flow between two resources keep its `connectionId`, or is it enough that the two resources are connected? And how do two tables in one database depend on each other (a view on a table)?

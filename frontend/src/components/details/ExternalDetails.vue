@@ -270,7 +270,7 @@
         <!-- The apis the external element offers, and what is sent through them -->
         <ApisSection :resource-id="external.id" />
 
-        <!-- The information we send to the external element. Filled in by the connections to it -->
+        <!-- The information we send to the external element: the flows to it, chosen under Sends to of the sender -->
         <section v-collapsible class="detail-section">
             <div class="detail-section-title">
                 <span>Receives</span>

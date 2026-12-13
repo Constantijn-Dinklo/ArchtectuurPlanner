@@ -205,11 +205,7 @@ export function isConnectionEndType(type: ResourceType) {
 
 export const CONNECTION_END_TYPES = RESOURCE_TYPE_NAMES.filter(isConnectionEndType);
 
-// Where information goes in a resource that receives it, and where it comes from in a resource that sends it
-export function getReceivingDataSection(type: ResourceType): DataSection | undefined {
-    return getReceivingDataSections(type)[0];
-}
-
+// Where information comes from in a resource that sends it, and where it goes in a resource that receives it
 export function getSendingDataSections(type: ResourceType): DataSection[] {
     return getDataSectionNames(type).filter((dataSection) => getDataSectionRule(type, dataSection).sends);
 }
@@ -222,12 +218,6 @@ export function getReceivingDataSections(type: ResourceType): DataSection[] {
 // of its fields
 export function isOnlyFields(type: ResourceType, dataSection: DataSection) {
     return !!RESOURCE_TYPES[type].dataSections.find((candidate) => candidate.name === dataSection)?.onlyFields;
-}
-
-// Whether what is sent to a resource of this type is stored as fields only
-export function receivesOnlyFields(type: ResourceType) {
-    const dataSection = getReceivingDataSection(type);
-    return !!dataSection && isOnlyFields(type, dataSection);
 }
 
 // The ways information goes from one data section to another inside a resource of this type, without a connection:

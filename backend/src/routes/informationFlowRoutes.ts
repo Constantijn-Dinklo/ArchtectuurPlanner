@@ -4,7 +4,6 @@ import { AuthenticatedRequest, getUser } from "../middelware";
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
 import { addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
-import { keepExternalSourceFlowsInSync } from "../services/externalSourceFlow.service";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
 const router: Router = express.Router();
@@ -44,7 +43,7 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // What a resource receives from or sends to another resource, added by hand. The receiver gets the information as well
-router.post('/', keepExternalSourceFlowsInSync, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const flow = await addInformationFlow(getUser(req), {
             kind: getKind(req.body.kind),
@@ -73,7 +72,7 @@ router.patch('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-router.delete('/:kind/:id', keepExternalSourceFlowsInSync, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const result = await removeInformationFlow(getUser(req), getPathKind(req.params.kind), req.params.id as string);
         if(result.status !== 200) return res.status(result.status).json({ error: result.message });

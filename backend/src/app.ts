@@ -17,7 +17,6 @@ import informationFieldRoutes from './routes/informationFieldRoutes';
 import informationObjectRoutes from './routes/informationObjectRoutes';
 import informationFlowRoutes from './routes/informationFlowRoutes';
 import connectionRoutes from './routes/connectionRoutes';
-import { keepExternalSourceFlowsInSync } from './services/externalSourceFlow.service';
 
 
 import viewRoutes from './routes/canvas/viewRoutes';
@@ -58,23 +57,18 @@ app.use('/environments', environmentRoutes);
 // routers themselves do not use authenticateToken. Public routes are mounted without inEnvironment
 const inEnvironment = [authenticateToken, requireEnvironment];
 
-// Routes that change what external elements provide, what resources take in or how resources are connected:
-// the flows from external elements are kept up to date after every change
-const syncsExternalSources = keepExternalSourceFlowsInSync;
-
 // ** Resources: everything in the landscape, from servers to the tables of a database ** //
-// The routes that can change those flows sync them themselves
 app.use('/resources', inEnvironment, resourceRoutes);
 
-app.use('/apis', inEnvironment, syncsExternalSources, apiRoutes);
+app.use('/apis', inEnvironment, apiRoutes);
 
 // ** Information ** //
-app.use('/informationFields', inEnvironment, syncsExternalSources, informationFieldRoutes);
-app.use('/informationObjects', inEnvironment, syncsExternalSources, informationObjectRoutes);
+app.use('/informationFields', inEnvironment, informationFieldRoutes);
+app.use('/informationObjects', inEnvironment, informationObjectRoutes);
 app.use('/informationFlows', inEnvironment, informationFlowRoutes);
 
 // ** Connections ** //
-app.use('/connections', inEnvironment, syncsExternalSources, connectionRoutes);
+app.use('/connections', inEnvironment, connectionRoutes);
 
 
 app.use('/views', inEnvironment, viewRoutes);

@@ -9,14 +9,9 @@ import {
     setResourceParent,
     updateResource
 } from "../services/resource.service";
-import { keepExternalSourceFlowsInSync } from "../services/externalSourceFlow.service";
 
-// Every type of resource goes through these routes; what a type can do is checked in the resource service.
-// The flows from external elements are synced after the changes that can change them: moving a resource (what is
-// reached through a parent), deleting one (its connections go with it) and changing what it holds. A new resource and
-// its own fields (a name, a version) cannot, so they skip the sync and answer at once
+// Every type of resource goes through these routes; what a type can do is checked in the resource service
 const router: Router = express.Router();
-const syncsExternalSources = keepExternalSourceFlowsInSync;
 
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     try {
@@ -47,7 +42,7 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Moves the resource into another one: { parentId }, or out of it: { parentId: null }
-router.patch('/:id/parent', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/:id/parent', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await setResourceParent(getUser(req), req.params.id as string, req.body.parentId ?? null));
     }
@@ -56,7 +51,7 @@ router.patch('/:id/parent', syncsExternalSources, async (req: AuthenticatedReque
     }
 });
 
-router.delete('/:id', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const result = await deleteResource(getUser(req), req.params.id as string);
         res.status(result.status).json(result);
@@ -68,7 +63,7 @@ router.delete('/:id', syncsExternalSources, async (req: AuthenticatedRequest, re
 
 // <-- The information in a data section of the resource: { informationField } or { informationObject } -->
 
-router.post('/:id/information/:dataSection/fields', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/information/:dataSection/fields', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.dataSection, 'field', req.body.informationField ?? {}));
     }
@@ -77,7 +72,7 @@ router.post('/:id/information/:dataSection/fields', syncsExternalSources, async 
     }
 });
 
-router.delete('/:id/information/:dataSection/fields/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:dataSection/fields/:informationId', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, 'field', req.params.informationId as string));
     }
@@ -86,7 +81,7 @@ router.delete('/:id/information/:dataSection/fields/:informationId', syncsExtern
     }
 });
 
-router.post('/:id/information/:dataSection/objects', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/:id/information/:dataSection/objects', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.body.informationObject ?? {}));
     }
@@ -95,7 +90,7 @@ router.post('/:id/information/:dataSection/objects', syncsExternalSources, async
     }
 });
 
-router.delete('/:id/information/:dataSection/objects/:informationId', syncsExternalSources, async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:dataSection/objects/:informationId', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.params.informationId as string));
     }

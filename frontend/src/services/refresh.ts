@@ -4,8 +4,8 @@ import { useInformationFlowStore } from "../stores/information/informationFlow.s
 import { useResourceStore } from "../stores/resources/resource.store";
 
 // A change in the backend can change more than what was changed: adding information can make a flow and a
-// connection, removing it removes the flows it had, and what external elements receive follows the connections
-// and apis to them. Every write reloads these afterwards, here, and never from a watcher.
+// connection, removing it removes the flows it had, and what external elements receive follows the flows to them.
+// Every write reloads these afterwards, here, and never from a watcher.
 // The stores take over what came back in place, so only what really changed is drawn again
 export async function refreshAfterChange() {
     await Promise.all([
