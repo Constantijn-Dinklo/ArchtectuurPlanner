@@ -12,14 +12,14 @@ export function useInformationEndpointService() {
 
     const usedOutputFields = computed(() => new Set([
         ...informationFlowStore.fieldFlows
-            .filter(flow => flow.sourceResourceId !== flow.targetResourceId)
-            .map(flow => `${flow.sourceResourceId}:${flow.informationFieldId}`)
+            .filter(flow => flow.source.resourceId !== flow.target.resourceId)
+            .map(flow => `${flow.source.resourceId}:${flow.informationFieldId}`)
     ]));
 
     const usedOutputObjects = computed(() => new Set([
         ...informationFlowStore.objectFlows
-            .filter(flow => flow.sourceResourceId !== flow.targetResourceId)
-            .map(flow => `${flow.sourceResourceId}:${flow.informationObjectId}`)
+            .filter(flow => flow.source.resourceId !== flow.target.resourceId)
+            .map(flow => `${flow.source.resourceId}:${flow.informationObjectId}`)
     ]));
 
     function isUnusedOutputField(resourceId: string, informationFieldId: string) {

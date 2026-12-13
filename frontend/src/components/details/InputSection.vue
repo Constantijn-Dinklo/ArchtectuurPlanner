@@ -33,6 +33,8 @@
     }
 
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
+        const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, 'input', kind, id);
+        if (missingFlow) return missingFlow;
         const sourceId = kind === 'field'
             ? informationTransferService.getUnsentInputFieldSource(props.resourceId, id)
             : informationTransferService.getUnsentInputObjectSource(props.resourceId, id);
@@ -57,10 +59,11 @@
             empty="Nothing comes in from other parts yet"
         />
 
-        <div class="detail-subtitle">Made here</div>
+        <div class="detail-subtitle">Without a flow</div>
         <InformationRows
-            :field-ids="information.made.fieldIds"
-            :object-ids="information.made.objectIds"
+            :field-ids="information.withoutFlow.fieldIds"
+            :object-ids="information.withoutFlow.objectIds"
+            :note-of="noteOf"
             removable
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'input', kind, id)"
         />

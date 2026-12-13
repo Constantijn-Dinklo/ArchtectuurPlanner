@@ -3,17 +3,21 @@ import { computed, ref } from "vue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
-import type { PartType } from "../../types/connection.types";
+import type { DataSection } from "../../types/resource.type";
 import { refreshAfterChange } from "../../services/refresh";
 
-// One piece of information moving from a source to a target, through one connection. Only a flow inside one
-// resource (from its input to its output) has no connection
+// One end of a flow: a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output' }
+export interface FlowEnd {
+    resourceId: string;
+    dataSection: DataSection;
+}
+
+// One piece of information moving from one data section to another, through one connection. A flow inside one
+// resource (from its input to its output) has the same resource on both ends, and no connection
 export interface ResourceFlow {
     id: string;
-    sourceResourceId: string;
-    sourceResourceType: PartType;
-    targetResourceId: string;
-    targetResourceType: PartType;
+    source: FlowEnd;
+    target: FlowEnd;
 
     connectionId: string | null;
 }
@@ -29,8 +33,9 @@ export interface ObjectFlow extends ResourceFlow {
 export interface FlowToAdd {
     kind: 'field' | 'object';
     informationId: string;
-    sourceResourceId: string;
-    targetResourceId: string;
+    // Both ends name their data section: it is never worked out afterwards
+    source: FlowEnd;
+    target: FlowEnd;
     connectionId?: string | null;
 }
 
@@ -65,8 +70,8 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
             return map;
         });
     }
-    const byTarget = indexBy(flow => flow.targetResourceId);
-    const bySource = indexBy(flow => flow.sourceResourceId);
+    const byTarget = indexBy(flow => flow.target.resourceId);
+    const bySource = indexBy(flow => flow.source.resourceId);
     const byConnection = indexBy(flow => flow.connectionId);
 
     function getFlowsInto(resourceId: string) {

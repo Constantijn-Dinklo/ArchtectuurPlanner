@@ -1,13 +1,13 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
+import { FlowEndSchema, IFlowEnd } from './flowEnd.model';
 
 
 export interface IFieldFlow {
     environmentId: Types.ObjectId;
     informationFieldId: Types.ObjectId;
-    sourceResourceId: Types.ObjectId;
-    sourceResourceType: string;
-    targetResourceId: Types.ObjectId;
-    targetResourceType: string;
+    // Where it goes from and to: a data section of a resource on each end
+    source: IFlowEnd;
+    target: IFlowEnd;
 
     // The connection the information travels through from the source to the target.
     // Only a flow inside one resource (from its input to its output) has none
@@ -27,20 +27,12 @@ export const FieldFlowSchema = new Schema<IFieldFlow>(
             ref: 'InformationField',
             required: true
         },
-        sourceResourceId: {
-            type: Schema.Types.ObjectId,
+        source: {
+            type: FlowEndSchema,
             required: true
         },
-        sourceResourceType: {
-            type: Schema.Types.String,
-            required: true
-        },
-        targetResourceId: {
-            type: Schema.Types.ObjectId,
-            required: true
-        },
-        targetResourceType: {
-            type: Schema.Types.String,
+        target: {
+            type: FlowEndSchema,
             required: true
         },
         connectionId: {

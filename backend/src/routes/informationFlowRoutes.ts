@@ -5,12 +5,20 @@ import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
 import { addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
 import { keepExternalSourceFlowsInSync } from "../services/externalSourceFlow.service";
+import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
 const router: Router = express.Router();
 
 function getKind(value: unknown) {
     if(value !== 'field' && value !== 'object') throw new Error("Unknown kind of information");
     return value;
+}
+
+// One end of a flow in a request: { resourceId, dataSection }, both always given
+function getEnd(value: any) {
+    if(!value || typeof value.resourceId !== 'string') throw new Error("Choose both ends of the flow");
+    if(!DATA_SECTION_NAMES.includes(value.dataSection)) throw new Error("Choose the data section of both ends of the flow");
+    return { resourceId: value.resourceId, dataSection: value.dataSection as DataSection };
 }
 
 // The kind in a path: 'fields' or 'objects'
@@ -41,8 +49,8 @@ router.post('/', keepExternalSourceFlowsInSync, async (req: AuthenticatedRequest
         const flow = await addInformationFlow(getUser(req), {
             kind: getKind(req.body.kind),
             informationId: req.body.informationId,
-            sourceResourceId: req.body.sourceResourceId,
-            targetResourceId: req.body.targetResourceId,
+            source: getEnd(req.body.source),
+            target: getEnd(req.body.target),
             connectionId: req.body.connectionId ?? null
         });
         res.status(201).json(flow);

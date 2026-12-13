@@ -14,7 +14,6 @@ import {
     getParentTypes,
     getDataSectionNames,
     getDataSectionRule,
-    getInternalFlows,
     hasDataSection,
     isOnlyFields,
     getSendingDataSections,
@@ -27,7 +26,7 @@ import {
 import { createInformationField } from "./resourceField.service";
 import { createInformationObject } from "./resourceObject.service";
 import { deletePartConnections, getPartConnections } from "./connection.service";
-import { createFlow } from "./informationFlow.service";
+import { createFlow, FlowEndToCreate } from "./informationFlow.service";
 import { cleanupResourceApis } from "./api.service";
 
 // The only place that creates, changes and removes resources, and the information in their data sections. What a type of
@@ -261,14 +260,14 @@ export async function removeResourceFlows(user: User, resourceIds: string[]) {
     const touchingResources = {
         environmentId: user.environmentId,
         $or: [
-            { sourceResourceId: { $in: resourceIds } },
-            { targetResourceId: { $in: resourceIds } }
+            { 'source.resourceId': { $in: resourceIds } },
+            { 'target.resourceId': { $in: resourceIds } }
         ]
     };
     const targetIds = new Set<string>([
-        ...(await FieldFlow.distinct('targetResourceId', touchingResources)),
-        ...(await ObjectFlow.distinct('targetResourceId', touchingResources))
-    ].map((id) => id.toString()));
+        ...(await FieldFlow.distinct('target.resourceId', touchingResources)),
+        ...(await ObjectFlow.distinct('target.resourceId', touchingResources))
+    ].map((id) => String(id)));
 
     await FieldFlow.deleteMany(touchingResources);
     await ObjectFlow.deleteMany(touchingResources);
@@ -315,27 +314,20 @@ export async function addToDataSection(user: User, resourceId: string, dataSecti
     );
 }
 
-// The flows of the information in the data section: from another resource into it when it receives, out of it to another
-// resource when it sends, or both. A flow inside the resource (input -> output) belongs to the data section it flows into:
-// it goes when the information leaves the output, not when it leaves the input. Then the output keeps knowing where
-// it should come from, and shows that it no longer gets there
-function getDataSectionFlowFilter(user: User, resource: IResource, dataSection: DataSection, kind: Kind, informationId: string) {
-    const rule = getDataSectionRule(resource.type, dataSection);
-    const resourceId = resource._id.toString();
-    const flowsInto = getInternalFlows(resource.type).some((internalFlow) => internalFlow.to === dataSection);
-    const ends = [
-        ...(rule.receives ? [{ targetResourceId: resourceId, sourceResourceId: { $ne: resourceId } }] : []),
-        ...(rule.sends ? [{ sourceResourceId: resourceId, targetResourceId: { $ne: resourceId } }] : []),
-        ...(flowsInto ? [{ sourceResourceId: resourceId, targetResourceId: resourceId }] : [])
-    ];
+// The flows of the information that start or end in the data section. The information that a flow from there brought
+// further stays where it went, and warns there that nothing brings it any more
+function getDataSectionFlowFilter(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
     return {
         environmentId: user.environmentId,
         [kind === 'field' ? 'informationFieldId' : 'informationObjectId']: informationId,
-        $or: ends
+        $or: [
+            { 'source.resourceId': resourceId, 'source.dataSection': dataSection },
+            { 'target.resourceId': resourceId, 'target.dataSection': dataSection }
+        ]
     };
 }
 
-// What a resource no longer holds in a data section, it no longer receives there or sends on from there. The connections stay
+// What a resource no longer holds in a data section, no longer flows into or out of it. The connections stay
 export async function removeFromDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
@@ -344,7 +336,7 @@ export async function removeFromDataSection(user: User, resourceId: string, data
     const resource = await findResource(user, resourceId);
     if(!resource) return;
     const Model = (kind === 'field' ? FieldFlow : ObjectFlow) as typeof FieldFlow;
-    await Model.deleteMany(getDataSectionFlowFilter(user, resource, dataSection, kind, informationId));
+    await Model.deleteMany(getDataSectionFlowFilter(user, resourceId, dataSection, kind, informationId));
     if(getDataSectionRule(resource.type, dataSection).sends) await cleanupResourceApis(user, resourceId);
 }
 
@@ -355,13 +347,15 @@ export async function syncDataSectionsWithFlows(user: User, resourceId: string) 
     const dataSections = getDataSectionNames(resource.type).filter((dataSection) => getDataSectionRule(resource.type, dataSection).followsFlows);
     if(!dataSections.length) return;
 
-    const into = { environmentId: user.environmentId, targetResourceId: resourceId };
-    const fieldIds = await FieldFlow.distinct('informationFieldId', into);
-    const objectIds = await ObjectFlow.distinct('informationObjectId', into);
-    await Resource.updateOne(
-        { _id: resourceId, environmentId: user.environmentId },
-        { $set: Object.fromEntries(dataSections.map((dataSection) => [`information.${dataSection}`, { fieldIds, objectIds }])) }
-    );
+    const information: Record<string, { fieldIds: unknown[], objectIds: unknown[] }> = {};
+    for(const dataSection of dataSections) {
+        const into = { environmentId: user.environmentId, 'target.resourceId': resourceId, 'target.dataSection': dataSection };
+        information[`information.${dataSection}`] = {
+            fieldIds: await FieldFlow.distinct('informationFieldId', into),
+            objectIds: await ObjectFlow.distinct('informationObjectId', into)
+        };
+    }
+    await Resource.updateOne({ _id: resourceId, environmentId: user.environmentId }, { $set: information });
 }
 
 // What is added by hand: a new field or object, or an existing one. An existing one that comes from another resource
@@ -369,8 +363,8 @@ export async function syncDataSectionsWithFlows(user: User, resourceId: string) 
 export type InformationToAdd =
     | { fieldName: string }
     | { objectName: string }
-    | { informationFieldId: string, sourceResourceId?: string, connectionId?: string | null }
-    | { informationObjectId: string, sourceResourceId?: string, connectionId?: string | null };
+    | { informationFieldId: string, source?: FlowEndToCreate, connectionId?: string | null }
+    | { informationObjectId: string, source?: FlowEndToCreate, connectionId?: string | null };
 
 export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
@@ -388,13 +382,13 @@ export async function addInformation(user: User, resourceId: string, dataSection
     else {
         informationId = 'informationFieldId' in information ? information.informationFieldId : information.informationObjectId;
         if(!informationId) throw new Error(`Choose the ${kind}`);
-        if(information.sourceResourceId) {
+        if(information.source) {
+            if(!DATA_SECTION_NAMES.includes(information.source.dataSection)) throw new Error("Choose the data section it comes from");
             await createFlow(user, {
                 kind,
                 informationId,
-                sourceResourceId: information.sourceResourceId,
-                targetResourceId: resourceId,
-                targetDataSection: usedDataSection,
+                source: information.source,
+                target: { resourceId, dataSection: usedDataSection },
                 connectionId: information.connectionId ?? null
             });
         }

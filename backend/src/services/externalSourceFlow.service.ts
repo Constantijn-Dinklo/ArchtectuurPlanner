@@ -6,7 +6,7 @@ import Api from "../models/api.model";
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
 import { IResource } from "../models/resource.model";
-import { getChildRule, getReceivingDataSection, isHolder, isOnlyFields, RESOURCE_TYPES, ResourceType } from "../types/resource.type";
+import { DataSection, getChildRule, getReceivingDataSection, getSendingDataSections, isHolder, isOnlyFields } from "../types/resource.type";
 import { findResources, getDataSectionIds, syncDataSectionsWithFlows } from "./resource.service";
 import { getPartConnections } from "./connection.service";
 import { Connection, getConnectionKindRule } from "../types/connection.type";
@@ -27,9 +27,9 @@ interface DesiredFlow {
     kind: Kind;
     informationId: string;
     sourceId: string;
-    sourceType: ResourceType;
+    sourceDataSection: DataSection;
     targetId: string;
-    targetType: ResourceType;
+    targetDataSection: DataSection;
     connectionId: string;
 }
 
@@ -64,10 +64,8 @@ export async function syncExternalSourceFlows(user: Pick<UserJwtPayload, 'enviro
 
         const fields = {
             environmentId,
-            sourceResourceId: flow.sourceId,
-            sourceResourceType: flow.sourceType,
-            targetResourceId: flow.targetId,
-            targetResourceType: flow.targetType,
+            source: { resourceId: flow.sourceId, dataSection: flow.sourceDataSection },
+            target: { resourceId: flow.targetId, dataSection: flow.targetDataSection },
             connectionId: flow.connectionId
         };
         if(flow.kind === 'field') await FieldFlow.create({ ...fields, informationFieldId: flow.informationId });
@@ -96,7 +94,7 @@ async function getProvided(environmentId: string, external: IResource) {
 async function removeWhatIsNotProvided(environmentId: string, externals: IResource[]) {
     for(const external of externals) {
         const provided = await getProvided(environmentId, external);
-        const fromExternal = { environmentId, sourceResourceId: external._id };
+        const fromExternal = { environmentId, 'source.resourceId': external._id };
         await FieldFlow.deleteMany({ ...fromExternal, informationFieldId: { $nin: [...provided.fieldIds, ...provided.fieldIdsInObjects] } });
         await ObjectFlow.deleteMany({ ...fromExternal, informationObjectId: { $nin: provided.objectIds } });
     }
@@ -125,12 +123,14 @@ async function getFlowsFromExternals(environmentId: string, externals: IResource
         const target = resources.find((resource) => resource._id.toString() === link.target.id);
         if(!target) continue;
         const provided = await getProvided(environmentId, external);
-        const from = { sourceId: link.source.id, sourceType: 'external' as ResourceType, connectionId: link.id };
+        const sourceDataSection = getSendingDataSections('external')[0];
+        if(!sourceDataSection) continue;
+        const from = { sourceId: link.source.id, sourceDataSection, connectionId: link.id };
 
         for(const holder of getReachedHolders(target, resources)) {
             const dataSection = getReceivingDataSection(holder.type);
             if(!dataSection) continue;
-            const to = { targetId: holder._id.toString(), targetType: holder.type };
+            const to = { targetId: holder._id.toString(), targetDataSection: dataSection };
             // A resource that only holds fields takes in the fields inside a provided object as well
             const fieldIdsInReach = isOnlyFields(holder.type, dataSection)
                 ? [...provided.fieldIds, ...provided.fieldIdsInObjects]
@@ -157,11 +157,16 @@ async function getApiFlowsToExternals(environmentId: string, externalIds: string
         const api = apis.find((api) => api._id.toString() === connection.apiId);
         if(!api) continue;
 
+        // From where the owner sends what the api carries, into what the external element receives
+        const ownerType = resources.find((resource) => resource._id.toString() === connection.source.id)?.type;
+        const sourceDataSection = ownerType && getSendingDataSections(ownerType)[0];
+        const targetDataSection = getReceivingDataSection('external');
+        if(!sourceDataSection || !targetDataSection) continue;
         const ends = {
             sourceId: connection.source.id,
-            sourceType: resources.find((resource) => resource._id.toString() === connection.source.id)?.type ?? 'application',
+            sourceDataSection,
             targetId: connection.target.id,
-            targetType: 'external' as ResourceType,
+            targetDataSection,
             connectionId: connection.id
         };
         api.informationFieldIds.forEach((id) => desired.push({ ...ends, kind: 'field', informationId: id.toString() }));
@@ -177,14 +182,14 @@ async function getPresentKeys(environmentId: string, candidates: DesiredFlow[]) 
 
     const ends = {
         environmentId,
-        sourceResourceId: { $in: candidates.map((flow) => flow.sourceId) },
-        targetResourceId: { $in: candidates.map((flow) => flow.targetId) }
+        'source.resourceId': { $in: candidates.map((flow) => flow.sourceId) },
+        'target.resourceId': { $in: candidates.map((flow) => flow.targetId) }
     };
     for(const flow of await FieldFlow.find(ends)) {
-        present.add(flowKey({ kind: 'field', informationId: flow.informationFieldId.toString(), sourceId: flow.sourceResourceId.toString(), targetId: flow.targetResourceId.toString() }));
+        present.add(flowKey({ kind: 'field', informationId: flow.informationFieldId.toString(), sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }));
     }
     for(const flow of await ObjectFlow.find(ends)) {
-        present.add(flowKey({ kind: 'object', informationId: flow.informationObjectId.toString(), sourceId: flow.sourceResourceId.toString(), targetId: flow.targetResourceId.toString() }));
+        present.add(flowKey({ kind: 'object', informationId: flow.informationObjectId.toString(), sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }));
     }
     return present;
 }

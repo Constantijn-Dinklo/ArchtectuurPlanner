@@ -2,7 +2,7 @@
     import { computed } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useDataSectionInformationService, type InformationKind } from '../../services/dataSectionInformation.service';
+    import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
     import { findDataSection } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
@@ -30,6 +30,10 @@
         return dataSectionInformationService.getArrivingFlow(props.resourceId, 'contains', kind, id);
     }
 
+    function noteOf(kind: InformationKind, id: string): RowNote | undefined {
+        return dataSectionInformationService.getMissingFlowNote(props.resourceId, 'contains', kind, id);
+    }
+
     function remove(kind: InformationKind, id: string) {
         resourceStore.removeInformation(props.resourceId, 'contains', kind, id);
     }
@@ -52,10 +56,11 @@
             @remove="remove"
         />
 
-        <div class="detail-subtitle">Made here</div>
+        <div class="detail-subtitle">Without a flow</div>
         <InformationRows
-            :field-ids="information.made.fieldIds"
-            :object-ids="information.made.objectIds"
+            :field-ids="information.withoutFlow.fieldIds"
+            :object-ids="information.withoutFlow.objectIds"
+            :note-of="noteOf"
             removable
             @remove="remove"
         />

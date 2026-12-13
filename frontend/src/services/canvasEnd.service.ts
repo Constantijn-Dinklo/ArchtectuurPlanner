@@ -42,8 +42,8 @@ export function useCanvasEndService() {
 
     // The part inside an end of the connection the flow goes to (target) or comes from (source)
     function getInnerPartId(connection: Connection, flow: ResourceFlow) {
-        if (flow.targetResourceId !== connection.target.id) return flow.targetResourceId;
-        if (flow.sourceResourceId !== connection.source.id) return flow.sourceResourceId;
+        if (flow.target.resourceId !== connection.target.id) return flow.target.resourceId;
+        if (flow.source.resourceId !== connection.source.id) return flow.source.resourceId;
         return null;
     }
 
@@ -55,8 +55,8 @@ export function useCanvasEndService() {
 
         const pieces = new Map<string, ConnectionPiece>();
         for (const flow of flows) {
-            const sourceId = getVisibleEndId(flow.sourceResourceId);
-            const targetId = getVisibleEndId(flow.targetResourceId);
+            const sourceId = getVisibleEndId(flow.source.resourceId);
+            const targetId = getVisibleEndId(flow.target.resourceId);
             const partId = getInnerPartId(connection, flow);
             const key = `${sourceId}>${targetId}>${partId ?? ''}`;
             const piece = pieces.get(key) ?? { connection, sourceId, targetId, partId, flows: [] };

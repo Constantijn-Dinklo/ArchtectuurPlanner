@@ -350,16 +350,14 @@ export function useInformationChainService() {
     // A flow between two resources goes from the output of the source to the input of the target. A script or
     // file is a step of its own, inside its resource. Through an api connection the link shows the api
     function flowToEdge(flow: ResourceFlow, carriedByObjectId?: string): ChainEdge {
-        const isForwarded = flow.sourceResourceId === flow.targetResourceId;
-
-        const source = getPartStep(flow.sourceResourceId);
-        if (flow.sourceResourceType === 'application') {
-            source.side = isForwarded ? 'input' : 'output';
+        const source = getPartStep(flow.source.resourceId);
+        if (resourceStore.getResource(flow.source.resourceId)?.type === 'application') {
+            source.side = flow.source.dataSection as ChainStep['side'];
         }
 
-        const target = getPartStep(flow.targetResourceId);
-        if (flow.targetResourceType === 'application') {
-            target.side = isForwarded ? 'output' : 'input';
+        const target = getPartStep(flow.target.resourceId);
+        if (resourceStore.getResource(flow.target.resourceId)?.type === 'application') {
+            target.side = flow.target.dataSection as ChainStep['side'];
         }
 
         const connection = connectionStore.getConnection(flow.connectionId);
@@ -629,7 +627,7 @@ export function useInformationChainService() {
                 if (!upstreamIds.has(provider.resourceId)) continue;
                 // A flow from the external element already shows how the information gets there
                 if (flows.some(flow =>
-                    flow.sourceResourceId === provider.resourceId && flow.targetResourceId === partId
+                    flow.source.resourceId === provider.resourceId && flow.target.resourceId === partId
                 )) continue;
                 edges.push({
                     source: { resourceId: provider.resourceId },
@@ -683,7 +681,7 @@ export function useInformationChainService() {
             const partId = getHolderPartId(holder);
             const step = holderToStep(holder);
             const receives = flows.some(flow =>
-                flow.targetResourceId === partId && flow.sourceResourceId !== partId
+                flow.target.resourceId === partId && flow.source.resourceId !== partId
             ) || externalEdges.some(edge => stepKey(edge.target) === stepKey(step));
             if (!receives) {
                 breaks.push({
@@ -699,10 +697,10 @@ export function useInformationChainService() {
         // information goes from the input to the output, so there the input has to have it
         const missingAt = new Set<string>();
         for (const flow of flows) {
-            const isForwarded = flow.sourceResourceId === flow.targetResourceId;
+            const isForwarded = flow.source.resourceId === flow.target.resourceId;
             const has = isForwarded
-                ? holders.some(holder => getHolderPartId(holder) === flow.sourceResourceId && holder.role === 'input')
-                : partProvides(holders, flow.sourceResourceId);
+                ? holders.some(holder => getHolderPartId(holder) === flow.source.resourceId && holder.role === 'input')
+                : partProvides(holders, flow.source.resourceId);
             if (has) continue;
 
             const step = flowToEdge(flow).source;

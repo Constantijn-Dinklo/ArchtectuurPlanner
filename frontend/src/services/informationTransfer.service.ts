@@ -51,11 +51,11 @@ export function useInformationTransferService() {
 
     // Keyed by `${targetResourceId}:${informationId}`, the value is the id of the resource it comes from
     const unsentInputFields = computed(() => new Map(
-        unsentFieldFlows.value.map(flow => [`${flow.targetResourceId}:${flow.informationFieldId}`, flow.sourceResourceId])
+        unsentFieldFlows.value.map(flow => [`${flow.target.resourceId}:${flow.informationFieldId}`, flow.source.resourceId])
     ));
 
     const unsentInputObjects = computed(() => new Map(
-        unsentObjectFlows.value.map(flow => [`${flow.targetResourceId}:${flow.informationObjectId}`, flow.sourceResourceId])
+        unsentObjectFlows.value.map(flow => [`${flow.target.resourceId}:${flow.informationObjectId}`, flow.source.resourceId])
     ));
 
     // Returns the id of the resource the input field comes from through an api that does not send it
@@ -90,7 +90,7 @@ export function useInformationTransferService() {
     const flowsPerArrow = computed(() => {
         const arrows = new Map<string, ArrowFlows>();
         const getArrow = (flow: ResourceFlow) => {
-            const key = arrowKey(getVisibleEndId(flow.sourceResourceId), getVisibleEndId(flow.targetResourceId));
+            const key = arrowKey(getVisibleEndId(flow.source.resourceId), getVisibleEndId(flow.target.resourceId));
             let arrow = arrows.get(key);
             if (!arrow) {
                 arrow = { unsentFields: [], unsentObjects: [], unknownFields: [], unknownObjects: [] };

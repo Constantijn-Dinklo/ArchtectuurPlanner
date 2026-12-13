@@ -25,8 +25,8 @@
     // The parts that write to this file and that read from it: the other ends of its flows
     function getOtherEnds(side: 'writers' | 'readers') {
         const ids = new Set(side === 'writers'
-            ? informationFlowStore.getFlowsInto(props.componentId).map(flow => flow.sourceResourceId)
-            : informationFlowStore.getFlowsOutOf(props.componentId).map(flow => flow.targetResourceId));
+            ? informationFlowStore.getFlowsInto(props.componentId).map(flow => flow.source.resourceId)
+            : informationFlowStore.getFlowsOutOf(props.componentId).map(flow => flow.target.resourceId));
         ids.delete(props.componentId);
         return [...ids]
             .map(id => ({ id, label: partService.getPartLabel(id), icon: partService.getPart(id)?.icon ?? 'pi pi-box' }))

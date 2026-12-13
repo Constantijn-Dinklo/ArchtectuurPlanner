@@ -25,8 +25,10 @@ Work through the steps in order and tick items off as they are done. The earlier
 
 ## Step 3: Flows show their sections
 
-- [ ] The backend: a flow stores `source: { resourceId, section }` and `target: { resourceId, section }` instead of the resource ids and types. `connectionId` stays: required between two resources, empty inside one. Creating a flow checks the roles of the two sections in the role table. Removing information from a section removes the flows of that section, so the special case for flows inside a resource goes (`getDataSectionFlowFilter`). Remove the one-time migration scripts (`migrate:resources`, `migrate:connection-kinds`)
-- [ ] The frontend: the flow store and types use the two ends. The input, output and contains sections (`dataSectionInformation.service.ts`) read the section from the flow instead of working it out, and the canvas and the information chain take the resource from the ends
+- [x] The backend: a flow stores `source: { resourceId, dataSection }` and `target: { resourceId, dataSection }` instead of the resource ids and types. `connectionId` stays: required between two resources, empty inside one. Creating a flow checks the roles of the two sections in the role table. Removing information from a section removes the flows of that section, so the special case for flows inside a resource goes (`getDataSectionFlowFilter`). Remove the one-time migration scripts (`migrate:resources`, `migrate:connection-kinds`)
+- [x] The frontend: the flow store and types use the two ends. The input, output and contains sections (`dataSectionInformation.service.ts`) read the section from the flow instead of working it out, and the canvas and the information chain take the resource from the ends
+- [x] Removing a field or object from a data section removes every flow into and out of that section, without exceptions
+- [x] Warnings: information in a data section warns only when no flow ends there. Without a source it says "No source"; with a source that is not this resource it says "Nothing brings it here"; in its source there is no warning. Sources are never assigned automatically: people choose them on purpose
 
 ## Later: connections as dependencies
 

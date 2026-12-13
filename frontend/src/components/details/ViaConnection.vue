@@ -24,7 +24,7 @@
 
     // A script decides itself what it carries, so its flows cannot move
     const candidates = computed(() =>
-        informationSourceService.getCarryingConnections(props.flow.sourceResourceId, props.flow.targetResourceId)
+        informationSourceService.getCarryingConnections(props.flow.source.resourceId, props.flow.target.resourceId)
     );
 
     function choose(connectionId: string) {

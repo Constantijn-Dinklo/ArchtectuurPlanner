@@ -279,6 +279,11 @@ export function getSendingDataSections(type: ResourceType): DataSection[] {
     return getDataSectionNames(type).filter(dataSection => getDataSectionRule(type, dataSection).sends);
 }
 
+// The data section information leaves a resource of this type from, when it goes to another resource
+export function getSendingDataSection(type: ResourceType): DataSection | undefined {
+    return getSendingDataSections(type)[0];
+}
+
 // A data section that only holds fields (the columns of a table): an object that goes into it gives a field for each
 // of its fields
 export function isOnlyFields(type: ResourceType, dataSection: DataSection) {

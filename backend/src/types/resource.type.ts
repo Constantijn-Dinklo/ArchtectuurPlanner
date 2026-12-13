@@ -216,12 +216,13 @@ export function getInternalFlows(type: ResourceType): { from: DataSection, to: D
         .map((from) => ({ from: from.name, to: to.name })));
 }
 
-// The ways information can go into a data section of a resource: between two resources out of a data section that
-// sends of the source into a data section that receives of the target; inside one resource only along one of its
-// internal flows (from its input to its output). Every flow follows one of these
-export function getFlowRoutes(sourceType: ResourceType, targetType: ResourceType, inside: boolean): { from: DataSection, to: DataSection }[] {
-    if(inside) return getInternalFlows(sourceType);
-    return getSendingDataSections(sourceType).flatMap((from) => getReceivingDataSections(targetType).map((to) => ({ from, to })));
+// Whether information can go from this data section into that one: between two resources out of a data section that
+// sends into a data section that receives; inside one resource only along one of its internal flows (from its input
+// to its output). Every flow follows this
+export function canFlow(sourceType: ResourceType, from: DataSection, targetType: ResourceType, to: DataSection, inside: boolean) {
+    if(inside) return getInternalFlows(sourceType).some((route) => route.from === from && route.to === to);
+    return hasDataSection(sourceType, from) && getDataSectionRule(sourceType, from).sends
+        && hasDataSection(targetType, to) && getDataSectionRule(targetType, to).receives;
 }
 
 // Whether information can go from one data section to another inside a resource of this type, without a connection

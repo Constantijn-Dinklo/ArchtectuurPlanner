@@ -9,7 +9,7 @@
     import { useConnectionParts, type PartOption } from '../../services/connectionParts.service';
     import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
     import { getConnectionKindRule, type Connection, type ConnectionInput, type ConnectionKind, type PartType } from '../../types/connection.types';
-    import { receivesOnlyFields } from '../../types/resource.type';
+    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
     // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
@@ -94,7 +94,7 @@
         }
 
         function addFlow(flow: ResourceFlow, kind: 'field' | 'object', informationId: string) {
-            const otherId = getOtherId(flow.sourceResourceId, flow.targetResourceId);
+            const otherId = getOtherId(flow.source.resourceId, flow.target.resourceId);
             if (!otherId) return;
             const end = getConnectionEnd(otherId, connectionStore.getConnection(flow.connectionId));
             const ids = kind === 'field' ? end.informationFieldIds : end.informationObjectIds;
@@ -233,12 +233,32 @@
         await informationFlowStore.removeFlows(getFlows(end));
     }
 
+    // The data sections the information goes between, from the type table: out of the data section of the sender that
+    // sends (the output of an application) into the data section of the receiver that receives (its input)
+    function getFlowEnds(otherId: string) {
+        const [sourceId, targetId] = getEnds(otherId);
+        const sourceType = partService.getPart(sourceId)?.type;
+        const targetType = partService.getPart(targetId)?.type;
+        const sourceDataSection = sourceType && getSendingDataSection(sourceType);
+        const targetDataSection = targetType && getReceivingDataSection(targetType);
+        if (!sourceDataSection || !targetDataSection) return undefined;
+        return {
+            source: { resourceId: sourceId, dataSection: sourceDataSection },
+            target: { resourceId: targetId, dataSection: targetDataSection }
+        };
+    }
+
     // Only existing information is received or sent: new information is made in the inputs or outputs
     async function addInformation(index: number, kind: 'field' | 'object', informationId: string) {
         const end = ends.value[index];
-        if (!end) return;
-        const [sourceResourceId, targetResourceId] = getEnds(end.resourceId);
-        await informationFlowStore.addFlow({ kind, informationId, sourceResourceId, targetResourceId, connectionId: end.connectionId ?? null });
+        const flowEnds = end && getFlowEnds(end.resourceId);
+        if (!end || !flowEnds) return;
+        await informationFlowStore.addFlow({
+            kind,
+            informationId,
+            ...flowEnds,
+            connectionId: end.connectionId ?? null
+        });
     }
 
     function addField(index: number, information: InformationFieldToAdd) {

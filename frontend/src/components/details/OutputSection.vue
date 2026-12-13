@@ -52,16 +52,15 @@
     }
 
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
-        if (dataSectionInformationService.isCutOff(props.resourceId, 'output', kind, id)) {
-            return { text: 'No longer comes into the input, so it cannot get here', tone: 'warning' };
-        }
+        const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, 'output', kind, id);
+        if (missingFlow) return missingFlow;
         return isUnused(kind, id) ? { text: 'Not used by any other resource', tone: 'unused' } : undefined;
     }
 
     // Forwarding gets a flow inside the resource, from its input to its output
     function forward(kind: InformationKind, option: InformationOption | undefined) {
         if (!option || !resource.value) return;
-        const source = { sourceResourceId: resource.value.id, sourceResourceType: resource.value.type };
+        const source = { source: { resourceId: resource.value.id, dataSection: 'input' as const } };
         resourceStore.addInformation(props.resourceId, 'output', kind, kind === 'field'
             ? { informationFieldId: option.id, ...source }
             : { informationObjectId: option.id, ...source });
@@ -114,10 +113,10 @@
             />
         </div>
 
-        <div class="detail-subtitle">Made here</div>
+        <div class="detail-subtitle">Without a flow</div>
         <InformationRows
-            :field-ids="information.made.fieldIds"
-            :object-ids="information.made.objectIds"
+            :field-ids="information.withoutFlow.fieldIds"
+            :object-ids="information.withoutFlow.objectIds"
             :note-of="noteOf"
             removable
             @remove="(kind, id) => resourceStore.removeInformation(resourceId, 'output', kind, id)"

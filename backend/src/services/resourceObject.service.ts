@@ -1,20 +1,7 @@
 import { UserJwtPayload } from "../middelware";
 import InformationObject from "../models/information/informationObject.models";
 import InformationField from "../models/information/informationField.model";
-import { ResourceType } from "../types/resource.type";
 import { createInformationField } from "./resourceField.service";
-
-export type resourceObjectInformation =
-    | {
-          objectName: string;
-      }
-    | {
-          informationObjectId: string;
-          sourceResourceId: string;
-          sourceResourceType: ResourceType;
-          // The connection the information comes through; none inside one resource
-          connectionId?: string | null;
-      };
 
 export async function createInformationObject(user: UserJwtPayload, objectName: string) {
     //Create new information field since
