@@ -4,6 +4,7 @@ import Connection, { CONNECTION_MODELS, IConnection } from "../models/connection
 import FieldFlow from "../models/information/fieldFlow.model";
 import ObjectFlow from "../models/information/objectFlow.model";
 import { findResource, getResourceType } from "./resource.service";
+import { carries, getCarriedInformation } from "./api.service";
 import { getChildRule } from "../types/resource.type";
 import {
     Connection as ConnectionType,
@@ -163,12 +164,13 @@ export async function updateConnection(user: User, connectionId: string, body: a
     });
     await checkConnection(user, input);
 
-    // Through a kind that carries nothing, nothing can go
-    if(!getConnectionKindRule(input.kind).carriesInformation && getConnectionKindRule(existing.kind).carriesInformation) {
-        const hasFlows = await FieldFlow.exists({ environmentId: user.environmentId, connectionId })
-            || await ObjectFlow.exists({ environmentId: user.environmentId, connectionId });
-        if(hasFlows) throw new Error("Information still goes through this connection: remove it first, or choose another way");
-    }
+    // What goes through it has to be able to go the new way
+    const allows = await getConnectionAllows(user, input);
+    const fieldFlows = await FieldFlow.find({ environmentId: user.environmentId, connectionId });
+    const objectFlows = await ObjectFlow.find({ environmentId: user.environmentId, connectionId });
+    const blocked = fieldFlows.filter((flow) => !allows('field', flow.informationFieldId.toString())).length
+        + objectFlows.filter((flow) => !allows('object', flow.informationObjectId.toString())).length;
+    if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go this way: remove them first, or choose another way`);
 
     // The new kind decides which fields the connection has: checked with its own schema, then stored in place
     const replacement = new CONNECTION_MODELS[input.kind]({ _id: document._id, environmentId: document.environmentId, ...input });
@@ -209,6 +211,16 @@ export async function deletePartConnections(user: User, partIds: string[]) {
         environmentId: user.environmentId,
         $or: [{ 'source.id': { $in: partIds } }, { 'target.id': { $in: partIds } }]
     });
+}
+
+// What may go through a connection of this kind (CONNECTION_KINDS): nothing when it carries nothing, only what its api
+// carries when it goes through an api of its source, otherwise anything
+export async function getConnectionAllows(user: User, connection: ConnectionType | ConnectionInput): Promise<(kind: 'field' | 'object', informationId: string) => boolean> {
+    const rule = getConnectionKindRule(connection.kind);
+    if(!rule.carriesInformation) return () => false;
+    if(!rule.throughApiOfSource) return () => true;
+    const carried = 'apiId' in connection ? await getCarriedInformation(user, connection.apiId) : undefined;
+    return (kind, informationId) => !!carried && carries(carried, kind, informationId);
 }
 
 // The connections that go through this api

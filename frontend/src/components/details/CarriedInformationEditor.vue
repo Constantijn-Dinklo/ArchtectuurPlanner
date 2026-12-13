@@ -8,7 +8,19 @@
         sourceId: string;
         informationFieldIds: string[];
         informationObjectIds: string[];
+        // Marks what is carried but goes nowhere (no flow through the api for it)
+        isUnused?: (kind: 'field' | 'object', informationId: string) => boolean;
     }>();
+
+    const UNUSED_TITLE = 'Nothing goes through this API for it';
+
+    function getFieldTitle(field: SendableField) {
+        const lines = [
+            ...(field.objectNames.length ? [`Part of ${field.objectNames.join(', ')}`] : []),
+            ...(props.isUnused?.('field', field.id) ? [UNUSED_TITLE] : [])
+        ];
+        return lines.join(' · ') || undefined;
+    }
 
     const emit = defineEmits<{
         addField: [informationFieldId: string];
@@ -37,6 +49,8 @@
                 v-for="informationObject in carriedObjects"
                 :key="informationObject.id"
                 class="carried-chip object"
+                :class="{ unused: isUnused?.('object', informationObject.id) }"
+                :title="isUnused?.('object', informationObject.id) ? UNUSED_TITLE : undefined"
             >
                 ▱ {{ informationObject.objectName }}
                 <button
@@ -52,7 +66,8 @@
                 v-for="field in carriedFields"
                 :key="field.id"
                 class="carried-chip"
-                :title="field.objectNames.length ? `Part of ${field.objectNames.join(', ')}` : undefined"
+                :class="{ unused: isUnused?.('field', field.id) }"
+                :title="getFieldTitle(field)"
             >
                 {{ field.fieldName }}
                 <button
@@ -130,6 +145,13 @@
     border-color: #c7d2fe;
     background: #eef2ff;
     color: #3730a3;
+}
+
+.carried-chip.unused {
+    border-style: dashed;
+    border-color: #f59e0b;
+    background: #fffbeb;
+    color: #92400e;
 }
 
 .carried-chip button {

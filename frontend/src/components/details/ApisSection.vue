@@ -5,6 +5,7 @@
     import { useConnectionStore } from '../../stores/connection.store';
     import { useSendableInformationService } from '../../services/sendableInformation.service';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
+    import { useOutputUsageService } from '../../services/outputUsage.service';
 
     // The api urls a resource (an application or an external element) offers, and what is sent through each of them.
     // Only what the resource passes on can be sent: the output of an application, what an external element provides
@@ -15,6 +16,7 @@
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const sendableInformationService = useSendableInformationService();
+    const outputUsageService = useOutputUsageService();
 
     const apis = computed(() => apiStore.getApplicationApis(props.resourceId));
 
@@ -130,6 +132,7 @@
                     :source-id="resourceId"
                     :information-field-ids="api.informationFieldIds ?? []"
                     :information-object-ids="api.informationObjectIds ?? []"
+                    :is-unused="(kind, id) => outputUsageService.isUnusedInApi(api.id, kind, id)"
                     @add-field="id => apiStore.addInformationField(api.id, id)"
                     @remove-field="id => apiStore.removeInformationField(api.id, id)"
                     @add-object="id => apiStore.addInformationObject(api.id, id)"

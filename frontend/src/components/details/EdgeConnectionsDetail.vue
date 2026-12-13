@@ -10,6 +10,7 @@
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
+    import { useOutputUsageService } from '../../services/outputUsage.service';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
     // is two cards, one per file, though it is one connection. A card can be opened: how the information gets there
@@ -37,6 +38,7 @@
     const partService = usePartService();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
+    const outputUsageService = useOutputUsageService();
 
     // The name of the part of a piece, e.g. the file it writes to
     function getPartName(piece: ConnectionPiece) {
@@ -314,6 +316,7 @@
                             :source-id="apiStore.getApi(card.connection.apiId)!.applicationId"
                             :information-field-ids="apiStore.getApi(card.connection.apiId)!.informationFieldIds ?? []"
                             :information-object-ids="apiStore.getApi(card.connection.apiId)!.informationObjectIds ?? []"
+                            :is-unused="(kind, id) => outputUsageService.isUnusedInApi((card.connection as any).apiId, kind, id)"
                             @add-field="id => apiStore.addInformationField((card.connection as any).apiId, id)"
                             @remove-field="id => apiStore.removeInformationField((card.connection as any).apiId, id)"
                             @add-object="id => apiStore.addInformationObject((card.connection as any).apiId, id)"

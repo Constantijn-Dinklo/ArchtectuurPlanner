@@ -4,8 +4,40 @@ import { IResource } from "../models/resource.model";
 import InformationObject from "../models/information/informationObject.models";
 import { describeType, getSendingDataSections } from "../types/resource.type";
 import { findResource, findSendersOf, getDataSectionsIds } from "./resource.service";
+import { removeFlowsNotAllowed } from "./informationFlow.service";
+import { getApiConnections } from "./connection.service";
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
+
+// What an api says goes through it: its objects, its fields and the fields inside its objects. A flow through one of
+// its connections is only for this information (checked in informationFlow.service)
+export interface CarriedInformation {
+    fieldIds: Set<string>;
+    objectIds: Set<string>;
+}
+
+export async function getCarriedInformation(user: User, apiId: string): Promise<CarriedInformation | undefined> {
+    const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
+    if(!api) return undefined;
+    const objectIds = api.informationObjectIds.map((id) => id.toString());
+    const objects = await InformationObject.find({ _id: { $in: objectIds }, environmentId: user.environmentId });
+    return {
+        fieldIds: new Set([
+            ...api.informationFieldIds.map((id) => id.toString()),
+            ...objects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
+        ]),
+        objectIds: new Set(objectIds)
+    };
+}
+
+export function carries(carried: CarriedInformation, kind: 'field' | 'object', informationId: string) {
+    return (kind === 'field' ? carried.fieldIds : carried.objectIds).has(informationId);
+}
+
+// What the api no longer carries no longer goes through its connections
+async function removeApiFlowsNotCarried(user: User, apiId: string) {
+    for(const connection of await getApiConnections(user, apiId)) await removeFlowsNotAllowed(user, connection);
+}
 
 // An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what
 // the owner sends on can be sent through the api: what is in its sending data sections (the output of an application, what an
@@ -34,7 +66,7 @@ async function getApiSendableInformation(user: User, apiId: string) {
     };
 }
 
-// Removes everything from the apis of the resource that it can no longer send
+// Removes everything from the apis of the resource that it can no longer send, and the flows that went through them for it
 export async function cleanupResourceApis(user: User, resourceId: string) {
     const owner = await findResource(user, resourceId);
     if(!owner) return;
@@ -52,6 +84,7 @@ export async function cleanupResourceApis(user: User, resourceId: string) {
                 }
             }
         );
+        await removeApiFlowsNotCarried(user, api._id.toString());
     }
 }
 
@@ -98,6 +131,7 @@ export async function removeApiInformationField(user: UserJwtPayload, apiId: str
     if(!api) {
         throw new Error("Api not found");
     }
+    await removeApiFlowsNotCarried(user, apiId);
     return api;
 }
 
@@ -137,5 +171,6 @@ export async function removeApiInformationObject(user: UserJwtPayload, apiId: st
     if(!api) {
         throw new Error("Api not found");
     }
+    await removeApiFlowsNotCarried(user, apiId);
     return api;
 }

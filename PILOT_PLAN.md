@@ -43,10 +43,10 @@ Work through the steps in order and tick items off as they are done. The earlier
 ## Step 6: An api says what goes through it
 
 An api stays what an application or external element publishes, not a resource: in the information chain it is the arrow, not a box. It says itself which fields and objects it carries, taken from the owner's sending data sections (as now). Its connection is the way it goes, and the api is what may go that way:
-- [ ] A flow through an api connection is only for information the api carries (a field directly or inside a carried object). Two resources connected by several apis: the flow names the connection, so the api it goes through
-- [ ] Removing information from an api removes the flows that went through it for that information, like removing it from a data section
-- [ ] The api shows which of what it carries is not used: no flow goes through any of its connections for it
-- [ ] When choosing what goes from A to B, only what the apis between them carry is offered
+- [x] A flow through an api connection is only for information the api carries (a field directly or inside a carried object). Two resources connected by several apis: the flow names the connection, so the api it goes through. The backend checks it when a flow is made, when it moves to another connection, and when a connection gets another api
+- [x] Removing information from an api removes the flows that went through it for that information, like removing it from a data section
+- [x] The api shows which of what it carries is not used: no flow goes through any of its connections for it. It is marked on the information of the api (dashed), on its page and on the edge
+- [x] When choosing what goes from A to B, only what the apis between them carry is offered
 
 ## Later: deleting
 

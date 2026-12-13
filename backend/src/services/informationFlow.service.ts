@@ -4,7 +4,8 @@ import ObjectFlow from "../models/information/objectFlow.model";
 import { canFlow, getDataSectionRule, isHolder, receivesFromParent, DataSection, FlowPath } from "../types/resource.type";
 import { addToDataSection, findResource, getResourceType, holdsInformation, removeFromDataSection, syncDataSectionsWithFlows } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
-import { connectParts, deleteConnection, getCarryingConnections, getConnection, getHolderIds } from "./connection.service";
+import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds } from "./connection.service";
+import { Connection } from "../types/connection.type";
 
 // Every flow is one piece of information moving from one data section to another: { resourceId, dataSection } on each
 // end. Between two resources it goes through a connection whose ends hold the ends of the flow: the same resource, or
@@ -45,13 +46,17 @@ function getIdKey(kind: Kind) {
     return kind === 'field' ? 'informationFieldId' : 'informationObjectId';
 }
 
-// The connection has to exist and its ends have to hold the ends of the flow
-export async function checkFlowConnection(user: User, sourceId: string, targetId: string, connectionId: string) {
+// The connection has to exist, its ends have to hold the ends of the flow, and it has to let the information through
+// (getConnectionAllows: through an api only what the api carries)
+export async function checkFlowConnection(user: User, flow: { kind: Kind, informationId: string, sourceId: string, targetId: string }, connectionId: string) {
     const connection = await getConnection(user, connectionId);
     if(!connection) throw new Error("The connection of the flow does not exist");
     if(!getConnectionKindRule(connection.kind).carriesInformation) throw new Error("Choose how the information goes first");
-    if(!(await getHolderIds(user, sourceId)).includes(connection.source.id) || !(await getHolderIds(user, targetId)).includes(connection.target.id)) {
+    if(!(await getHolderIds(user, flow.sourceId)).includes(connection.source.id) || !(await getHolderIds(user, flow.targetId)).includes(connection.target.id)) {
         throw new Error("The connection does not go from the source to the target of the flow");
+    }
+    if(!(await getConnectionAllows(user, connection))(flow.kind, flow.informationId)) {
+        throw new Error(`This ${flow.kind} cannot go through this connection: add it to what the connection carries first`);
     }
 }
 
@@ -81,7 +86,7 @@ export async function createFlow(user: User, flow: FlowToCreate) {
     const path = await checkFlowEnds(user, flow);
     const connectionId = path === 'connection' ? flow.connectionId ?? null : null;
     if(path === 'connection' && !connectionId) throw new Error("A flow goes through one connection");
-    if(connectionId) await checkFlowConnection(user, flow.source.resourceId, flow.target.resourceId, connectionId);
+    if(connectionId) await checkFlowConnection(user, { kind: flow.kind, informationId: flow.informationId, sourceId: flow.source.resourceId, targetId: flow.target.resourceId }, connectionId);
 
     const fields = {
         environmentId: user.environmentId,
@@ -126,7 +131,8 @@ export async function setFlowConnection(user: User, kind: Kind, flowId: string, 
     const flow = await Model.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return undefined;
 
-    await checkFlowConnection(user, flow.source.resourceId.toString(), flow.target.resourceId.toString(), connectionId);
+    const informationId = (kind === 'field' ? (flow as any).informationFieldId : (flow as any).informationObjectId).toString();
+    await checkFlowConnection(user, { kind, informationId, sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
     flow.connectionId = connectionId as any;
     await flow.save();
     return flow;
@@ -140,7 +146,7 @@ export async function addToReceiver(user: User, resourceId: string, dataSection:
     else await addToDataSection(user, resourceId, dataSection, kind, informationId);
 }
 
-export async function removeInformationFlow(user: UserJwtPayload, kind: Kind, flowId: string) {
+export async function removeInformationFlow(user: User, kind: Kind, flowId: string) {
     const Model = getModel(kind);
     const flow = await Model.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return { status: 404, message: "Flow not found" };
@@ -167,6 +173,18 @@ export async function removeInformationFlow(user: UserJwtPayload, kind: Kind, fl
     }
 
     return { status: 200, message: "Flow removed" };
+}
+
+// Removes the flows through the connection for information it no longer lets through (what its api stopped carrying)
+export async function removeFlowsNotAllowed(user: User, connection: Connection) {
+    const allows = await getConnectionAllows(user, connection);
+    for(const kind of ['field', 'object'] as const) {
+        const flows = await getModel(kind).find({ environmentId: user.environmentId, connectionId: connection.id });
+        for(const flow of flows) {
+            const informationId = (kind === 'field' ? (flow as any).informationFieldId : (flow as any).informationObjectId).toString();
+            if(!allows(kind, informationId)) await removeInformationFlow(user, kind, flow._id.toString());
+        }
+    }
 }
 
 // A connection goes with everything that goes through it
