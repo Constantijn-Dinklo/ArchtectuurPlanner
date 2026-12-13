@@ -5,10 +5,9 @@ import { useInformationFlowStore, type ResourceFlow } from "../stores/informatio
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { useResourceInformationService } from "./resourceInformation.service";
 import { useOutputUsageService } from "./outputUsage.service";
 import type { InformationSource } from "../types/informationField.type";
-import { getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type ResourceType } from "../types/resource.type";
+import { getDataSectionRule, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
 
 // The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
 const HOLDER_ROLES: Record<DataRole, HolderRole> = {
@@ -87,6 +86,8 @@ export interface ChainHolder {
     resourceId: string;
     componentId?: string;
     role: HolderRole;
+    // The data section of the resource it is in
+    dataSection: DataSection;
     // Whether the place has the information itself; for a field it can also (or only) be inside objects
     direct: boolean;
     // The objects the field is part of at this place
@@ -95,7 +96,7 @@ export interface ChainHolder {
 
 // - noSource: no source is set (a warning)
 // - sourceNotHeld: the source does not hold the information
-// - unknownOrigin: an application, script or endpoint takes the information in, but nothing sends it there (a warning)
+// - unknownOrigin: a data section that receives has the information, but no flow brings it there, and it is not its source (a warning)
 // - sourceMissing: a resource sends the information on, but no longer has it
 // - deadEnd: an application outputs the information, but no other resource or endpoint uses it (as shown on the node)
 // - notConnected: the information is here, but it is not known how it gets here from the source (a warning)
@@ -144,7 +145,6 @@ export function useInformationChainService() {
     const partService = usePartService();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
-    const resourceInformationService = useResourceInformationService();
     const outputUsageService = useOutputUsageService();
 
     function getChain(kind: InformationKind, id: string): InformationChain | undefined {
@@ -160,15 +160,11 @@ export function useInformationChainService() {
     }
 
     function assemble(kind: InformationKind, id: string, name: string, source: InformationSource | null, containingObjectIds: string[]): InformationChain {
-        const sourceId = source?.resourceId ?? null;
         const holders = getHolders(kind, id, containingObjectIds);
         const flows = getFlows(kind, id, containingObjectIds);
-        const externalEdges = getExternalEdges(holders, flows);
-        const edges = [
-            ...(kind === 'field' ? getFieldEdges(id, containingObjectIds) : getObjectEdges(id)),
-            ...externalEdges
-        ];
-        const holderBreaks = getBreaks(kind, id, sourceId, flows, externalEdges, holders);
+        // Only flows link the steps: where no flow goes, the chain is broken
+        const edges = kind === 'field' ? getFieldEdges(id, containingObjectIds) : getObjectEdges(id);
+        const holderBreaks = getBreaks(kind, id, source, flows, holders);
 
         const steps = new Map<string, ChainStep>();
         edges.forEach(edge => {
@@ -176,22 +172,9 @@ export function useInformationChainService() {
             steps.set(stepKey(edge.target), edge.target);
         });
 
-        // Inside one application the information goes from the input to the output, also without a flow for it
         const holderSteps = holders.map(holderToStep);
-        const heldKeys = new Set(holderSteps.map(stepKey));
-        const throughEdges: ChainEdge[] = holderSteps
-            .filter(step => step.side === 'input' && heldKeys.has(stepKey({ resourceId: step.resourceId, side: 'output' })))
-            .filter(step => !edges.some(edge =>
-                stepKey(edge.source) === stepKey(step) && stepKey(edge.target) === stepKey({ resourceId: step.resourceId, side: 'output' })
-            ))
-            .map(step => ({ source: step, target: { resourceId: step.resourceId, side: 'output' }, carriedByObjectIds: [] }));
-        throughEdges.forEach(edge => {
-            steps.set(stepKey(edge.source), edge.source);
-            steps.set(stepKey(edge.target), edge.target);
-        });
-
         const sourceStep = source && resourceStore.getResource(source.resourceId) ? getSourceStep(source) : undefined;
-        const flowEdges = sourceStep ? toSourceFlow([...edges, ...throughEdges], sourceStep) : [...edges, ...throughEdges];
+        const flowEdges = sourceStep ? toSourceFlow(edges, sourceStep) : edges;
         const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.source), stepKey(edge.target)]));
         const ownInputKey = sourceStep?.side === 'output' ? stepKey({ resourceId: sourceStep.resourceId, side: 'input' }) : undefined;
 
@@ -494,7 +477,7 @@ export function useInformationChainService() {
 
     // Whether a place with these fields and objects holds the information; for a field also inside one of its objects
     function toHolder(
-        place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role'>,
+        place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role' | 'dataSection'>,
         kind: InformationKind,
         id: string,
         containingObjectIds: string[],
@@ -511,7 +494,7 @@ export function useInformationChainService() {
     function getHolders(kind: InformationKind, id: string, containingObjectIds: string[]): ChainHolder[] {
         const holders: ChainHolder[] = [];
         const add = (
-            place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role'>,
+            place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role' | 'dataSection'>,
             fieldIds: string[],
             objectIds: string[]
         ) => holders.push(...toHolder(place, kind, id, containingObjectIds, fieldIds, objectIds));
@@ -528,10 +511,10 @@ export function useInformationChainService() {
                 if (dataSection.onlyFields) {
                     // A table only has fields: it holds an object when it has a column for each of the fields of the object
                     const holdsObject = objectFieldIds.length > 0 && objectFieldIds.every(fieldId => fieldIds.includes(fieldId));
-                    add({ ...place, role: 'column' }, fieldIds, holdsObject ? [id] : []);
+                    add({ ...place, role: 'column', dataSection: dataSection.name }, fieldIds, holdsObject ? [id] : []);
                 }
                 else {
-                    add({ ...place, role: HOLDER_ROLES[dataSection.role] }, fieldIds, objectIds);
+                    add({ ...place, role: HOLDER_ROLES[dataSection.role], dataSection: dataSection.name }, fieldIds, objectIds);
                 }
             }
         }
@@ -549,42 +532,6 @@ export function useInformationChainService() {
         );
     }
 
-    // ---- External elements ----
-
-    // External elements are only linked by flows when information is sent to them through a connection.
-    // What an external element provides reaches the parts it is connected to without a flow: an edge is added
-    // from the external element to every connected part that takes the information in (an application or script
-    // input, a table, a file)
-    function getExternalEdges(holders: ChainHolder[], flows: ResourceFlow[]): ChainEdge[] {
-        const edges: ChainEdge[] = [];
-        const providers = holders.filter(holder => holder.role === 'provided');
-
-        // The objects that carry a field from the external element to the receiver; none when both have the field itself
-        const carriedBy = (provider: ChainHolder, receiver: ChainHolder) =>
-            provider.direct && receiver.direct ? [] : provider.objectIds.filter(objectId => receiver.objectIds.includes(objectId));
-
-        for (const receiver of holders) {
-            if (receiver.role !== 'input' && receiver.role !== 'column' && receiver.role !== 'contains') continue;
-
-            const partId = getHolderPartId(receiver);
-            const upstreamIds = new Set(partService.getHolderIds(partId).flatMap(id => resourceInformationService.getUpstreamResourceIds(id)));
-            for (const provider of providers) {
-                if (!upstreamIds.has(provider.resourceId)) continue;
-                // A flow from the external element already shows how the information gets there
-                if (flows.some(flow =>
-                    flow.source.resourceId === provider.resourceId && flow.target.resourceId === partId
-                )) continue;
-                edges.push({
-                    source: { resourceId: provider.resourceId },
-                    target: holderToStep(receiver),
-                    carriedByObjectIds: carriedBy(provider, receiver)
-                });
-            }
-        }
-
-        return edges;
-    }
-
     // ---- Breaks ----
 
     function getFlows(kind: InformationKind, id: string, containingObjectIds: string[]): ResourceFlow[] {
@@ -599,13 +546,14 @@ export function useInformationChainService() {
     function getBreaks(
         kind: InformationKind,
         id: string,
-        sourceId: string | null,
+        sourceRef: InformationSource | null,
         flows: ResourceFlow[],
-        externalEdges: ChainEdge[],
         holders: ChainHolder[]
     ): ChainBreak[] {
         const breaks: ChainBreak[] = [];
         const noun = kind === 'field' ? 'field' : 'object';
+        const sourceId = sourceRef?.resourceId ?? null;
+        const sourcePartId = sourceRef ? sourceRef.componentId ?? sourceRef.resourceId : undefined;
 
         // The source: set, still in the architecture, and holding the information
         const source = sourceId ? resourceStore.getResource(sourceId) : undefined;
@@ -618,24 +566,25 @@ export function useInformationChainService() {
             breaks.push({ kind: 'sourceNotHeld', severity: 'error', message: `The source, ${source.name}, does not have this ${noun}` });
         }
 
-        // An application, script or endpoint that takes the information in, but nothing sends it there: no flow, and no
-        // connected external element that provides it
+        // A data section that receives (from another resource, from inside the resource or from its parent) has the
+        // information, but no flow ends there. Not where the information starts: its source. The same rule as the
+        // details pages (getMissingFlowNote)
         for (const holder of holders) {
-            if (holder.role !== 'input' && holder.role !== 'endpoint') continue;
-            if (holder.resourceId === sourceId && !holder.componentId) continue;
             const partId = getHolderPartId(holder);
+            if (partId === sourcePartId) continue;
+            const type = resourceStore.getResource(partId)?.type;
+            if (!type) continue;
+            const rule = getDataSectionRule(type, holder.dataSection);
+            if (!rule.receives && !rule.receivesInsideFrom?.length && !rule.receivesFromParent?.length) continue;
+            const arrives = flows.some(flow => flow.target.resourceId === partId && flow.target.dataSection === holder.dataSection);
+            if (arrives) continue;
             const step = holderToStep(holder);
-            const receives = flows.some(flow =>
-                flow.target.resourceId === partId && flow.source.resourceId !== partId
-            ) || externalEdges.some(edge => stepKey(edge.target) === stepKey(step));
-            if (!receives) {
-                breaks.push({
-                    kind: 'unknownOrigin',
-                    severity: 'warning',
-                    message: `${getStepLabel(step)} takes this ${noun} in, but nothing sends it there`,
-                    stepKey: stepKey(step)
-                });
-            }
+            breaks.push({
+                kind: 'unknownOrigin',
+                severity: 'warning',
+                message: `${getStepLabel(step)} has this ${noun}, but nothing brings it there`,
+                stepKey: stepKey(step)
+            });
         }
 
         // A resource that sends the information on, but no longer has it. Within an application or script the
