@@ -10,10 +10,12 @@
     import ExternalDetails from './ExternalDetails.vue';
     import ConnectionWarnings from './ConnectionWarnings.vue';
     import EdgeConnectionsDetail from './EdgeConnectionsDetail.vue';
-    import ComponentDetails from './ComponentDetails.vue';
+    import ScriptDetails from './ScriptDetails.vue';
+    import FileDetails from './FileDetails.vue';
+    import EndpointDetails from './EndpointDetails.vue';
     import ResourceSection from './ResourceSection.vue';
     import { computed } from 'vue';
-    import { RESOURCE_TYPES, getResourceIcon, getTypeLabel } from '../../types/resource.type';
+    import { getResourceIcon, getTypeLabel } from '../../types/resource.type';
 
     const selectedNodeProjection = useSelectedNodeProjection();
     const selectedEdgeProjection = useSelectedEdgeProjection();
@@ -21,27 +23,11 @@
     const selectedResource = computed(() =>
         selectedNodeProjection.isNodeSelected() ? selectedNodeProjection.nodeInfo.value?.node : undefined
     );
-
-    // A resource that has to be inside another one (a script, a file, an endpoint) still has the details of a component,
-    // until it has details of its own as the table has
-    const selectedComponent = computed(() =>
-        selectedResource.value
-            && !RESOURCE_TYPES[selectedResource.value.type].standalone
-            && selectedResource.value.type !== 'table'
-            ? selectedResource.value
-            : undefined
-    );
 </script>
 
 <template>
     <div class="detail-panel">
-        <ComponentDetails
-            v-if="selectedComponent"
-            :key="selectedComponent.id"
-            :component-id="selectedComponent.id"
-        />
-
-        <template v-else-if="selectedResource && selectedNodeProjection.nodeInfo.value">
+        <template v-if="selectedResource && selectedNodeProjection.nodeInfo.value">
             <ApplicationDetails v-if="selectedNodeProjection.nodeInfo.value.node.type === 'application'" />
 
             <DatabaseDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'database'" />
@@ -52,8 +38,26 @@
 
             <TableDetails
                 v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'table'"
-                :key="selectedNodeProjection.nodeInfo.value.node.id"
+                :key="`table-${selectedNodeProjection.nodeInfo.value.node.id}`"
                 :table-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
+
+            <ScriptDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'script'"
+                :key="`script-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :script-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
+
+            <FileDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'file'"
+                :key="`file-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :file-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
+
+            <EndpointDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'endpoint'"
+                :key="`endpoint-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :endpoint-id="selectedNodeProjection.nodeInfo.value.node.id"
             />
 
             <template v-else>
