@@ -22,23 +22,21 @@
         selectedNodeProjection.isNodeSelected() ? selectedNodeProjection.nodeInfo.value?.node : undefined
     );
 
-    // A resource that has to be inside another one (a script, a file, a table) has the details of a component
+    // A resource that has to be inside another one (a script, a file, an endpoint) still has the details of a component,
+    // until it has details of its own as the table has
     const selectedComponent = computed(() =>
-        selectedResource.value && !RESOURCE_TYPES[selectedResource.value.type].standalone ? selectedResource.value : undefined
+        selectedResource.value
+            && !RESOURCE_TYPES[selectedResource.value.type].standalone
+            && selectedResource.value.type !== 'table'
+            ? selectedResource.value
+            : undefined
     );
 </script>
 
 <template>
     <div class="detail-panel">
-        <!-- A table has its own details: its columns -->
-        <TableDetails
-            v-if="selectedComponent?.type === 'table'"
-            :key="selectedComponent.id"
-            :table-id="selectedComponent.id"
-        />
-
         <ComponentDetails
-            v-else-if="selectedComponent"
+            v-if="selectedComponent"
             :key="selectedComponent.id"
             :component-id="selectedComponent.id"
         />
@@ -51,6 +49,12 @@
             <ServerDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'server'" />
 
             <ExternalDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'external'" />
+
+            <TableDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'table'"
+                :key="selectedNodeProjection.nodeInfo.value.node.id"
+                :table-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
 
             <template v-else>
                 <header class="detail-header">
