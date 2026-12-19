@@ -2,7 +2,6 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { computed, ref } from 'vue';
     import { Select } from 'primevue';
-    import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
@@ -10,21 +9,22 @@
     import type { ExternalKind, Kind } from '../../types/resource.type';
     import type { InformationField } from '../../types/informationField.type';
     import type { InformationObject } from '../../types/informationObject.type';
-    import ConnectionsDetail from '../ConnectionsDetail.vue';
     import ApisSection from './ApisSection.vue';
+    import InformationFlowsSection from './InformationFlowsSection.vue';
 
-    const selectedNodeProjection = useSelectedNodeProjection();
+    const props = defineProps<{
+        externalId: string;
+    }>();
+
     const resourceStore = useResourceStore();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
 
-    const external = computed(() => selectedNodeProjection.nodeInfo.value?.node);
+    const external = computed(() => resourceStore.getResource(props.externalId));
 
-    // What it provides is set by hand; what it receives follows the flows to it
+    // What it provides is set by hand; what it receives follows the flows to it (Receives from)
     const providedFields = computed(() => resourceStore.getDataSectionFields(external.value, 'provides'));
     const providedObjects = computed(() => resourceStore.getDataSectionObjects(external.value, 'provides'));
-    const receivedFields = computed(() => resourceStore.getDataSectionFields(external.value, 'receives'));
-    const receivedObjects = computed(() => resourceStore.getDataSectionObjects(external.value, 'receives'));
 
     function addProvided(kind: Kind, information: object) {
         if (external.value) resourceStore.addInformation(external.value.id, 'provides', kind, information);
@@ -144,6 +144,13 @@
                 />
             </label>
         </section>
+
+        <!-- The apis the external element offers, and what is sent through them -->
+        <ApisSection :resource-id="external.id" />
+
+        <!-- What it receives from other resources, and what it sends to them, like an application -->
+        <InformationFlowsSection :resource-id="external.id" direction="incoming" />
+        <InformationFlowsSection :resource-id="external.id" direction="outgoing" />
 
         <!-- The information we can read from the external element -->
         <section v-collapsible class="detail-section">
@@ -267,47 +274,6 @@
             </div>
         </section>
 
-        <!-- The apis the external element offers, and what is sent through them -->
-        <ApisSection :resource-id="external.id" />
-
-        <!-- The information we send to the external element: the flows to it, chosen under Sends to of the sender -->
-        <section v-collapsible class="detail-section">
-            <div class="detail-section-title">
-                <span>Receives</span>
-                <span class="detail-count">
-                    {{ receivedObjects.length + receivedFields.length }}
-                </span>
-            </div>
-
-            <div
-                v-if="!receivedObjects.length && !receivedFields.length"
-                class="detail-empty"
-            >
-                Nothing is sent to this element yet
-            </div>
-
-            <div
-                v-for="informationObject in receivedObjects"
-                :key="informationObject.id"
-                class="detail-row"
-            >
-                <span class="detail-row-icon object-icon">▱</span>
-                <span class="detail-row-name">{{ informationObject.objectName }}</span>
-            </div>
-
-            <div
-                v-for="field in receivedFields"
-                :key="field.id"
-                class="detail-row"
-            >
-                <span class="detail-row-name">{{ field.fieldName }}</span>
-            </div>
-        </section>
-
-        <ConnectionsDetail
-            v-if="selectedNodeProjection.nodeInfo.value"
-            :connections="selectedNodeProjection.nodeInfo.value.connections"
-        />
     </div>
 </template>
 

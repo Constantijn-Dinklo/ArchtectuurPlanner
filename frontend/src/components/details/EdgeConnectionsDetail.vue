@@ -9,8 +9,7 @@
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
-    import CarriedInformationEditor from './CarriedInformationEditor.vue';
-    import { useOutputUsageService } from '../../services/outputUsage.service';
+    import { ToggleSwitch } from 'primevue';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
     // is two cards, one per file, though it is one connection. A card can be opened: how the information gets there
@@ -38,7 +37,6 @@
     const partService = usePartService();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
-    const outputUsageService = useOutputUsageService();
 
     // The name of the part of a piece, e.g. the file it writes to
     function getPartName(piece: ConnectionPiece) {
@@ -96,6 +94,41 @@
             }
         }
         return [...items.values()];
+    }
+
+    // The api an api connection goes through
+    function getApiOf(card: EdgeCard) {
+        return 'apiId' in card.connection ? apiStore.getApi(card.connection.apiId) : undefined;
+    }
+
+    // What the api carries is shown on request, next to what goes through this connection: what does not go through it
+    // has no flows. What an api carries is changed in the APIs of its application
+    const shownApiContents = ref<Set<string>>(new Set());
+
+    function toggleApiContents(card: EdgeCard) {
+        const shown = new Set(shownApiContents.value);
+        if (shown.has(card.key)) shown.delete(card.key);
+        else shown.add(card.key);
+        shownApiContents.value = shown;
+    }
+
+    function getRows(card: EdgeCard): PassedAlong[] {
+        const passed = getPassedAlong(card);
+        const api = getApiOf(card);
+        if (!api || !shownApiContents.value.has(card.key)) return passed;
+
+        const byKey = new Map(passed.map(item => [item.key, item]));
+        const carried: PassedAlong[] = [
+            ...(api.informationObjectIds ?? []).map(id => byKey.get(`object:${id}`) ?? {
+                key: `object:${id}`, kind: 'object' as const, label: informationObjectStore.getInformationObject(id)?.objectName ?? 'Unknown object', flows: []
+            }),
+            ...(api.informationFieldIds ?? []).map(id => byKey.get(`field:${id}`) ?? {
+                key: `field:${id}`, kind: 'field' as const, label: informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field', flows: []
+            })
+        ];
+        // A field that goes through on its own out of a carried object is not in the api's own list
+        const carriedKeys = new Set(carried.map(item => item.key));
+        return [...carried, ...passed.filter(item => !carriedKeys.has(item.key))];
     }
 
     // Removing one piece of information: its flows. The connection stays
@@ -204,11 +237,13 @@
             :key="card.key"
             class="edge-connection"
         >
-            <button
-                type="button"
+            <div
+                role="button"
+                tabindex="0"
                 class="edge-connection-header"
                 :class="{ unknown: card.connection.kind === 'unknown' }"
                 @click="toggleCard(card)"
+                @keydown.enter="toggleCard(card)"
             >
                 <i
                     class="pi pi-chevron-right expand-icon"
@@ -231,7 +266,18 @@
                 >
                     <i class="pi pi-exclamation-triangle" />
                 </span>
-            </button>
+
+                <button
+                    type="button"
+                    class="remove-connection-button"
+                    :class="{ confirming: confirmingRemove === card.key }"
+                    :title="card.piece.partId ? `Remove the connection to ${getPartName(card.piece)}` : 'Remove the connection'"
+                    @click.stop="onRemoveClick(card)"
+                >
+                    <i class="pi pi-trash" />
+                    <span v-if="confirmingRemove === card.key">Click again: also removes what goes through it</span>
+                </button>
+            </div>
 
             <div
                 v-if="expandedCards.has(card.key)"
@@ -285,55 +331,41 @@
                         How and the description are shared with: {{ getSharedWith(card).join(', ') }}
                     </div>
 
-                    <!-- What goes through it: its flows -->
-                    <div class="passed-along">
-                        <span
-                            v-for="item in getPassedAlong(card)"
-                            :key="item.key"
-                            class="passed-chip"
-                            :class="item.kind"
-                        >
-                            {{ item.kind === 'object' ? `▱ ${item.label}` : item.label }}
-                            <button
-                                type="button"
-                                class="passed-chip-remove"
-                                title="Remove: this no longer goes through the connection"
-                                @click="removePassedAlong(item)"
-                            >
-                                ×
-                            </button>
-                        </span>
-                        <span v-if="!hasInformation(card)" class="detail-empty">Nothing goes through it yet</span>
-                    </div>
-                    <div class="passed-along-hint">
-                        What the receiving part takes in through this connection. Remove it here, or change it under Receives from or Sends to of the application, or Reads from or Writes to of the script.
+                    <!-- An api connection: the api, and on request everything it carries -->
+                    <div v-if="getApiOf(card)" class="api-row">
+                        <i class="pi pi-globe api-row-icon" />
+                        <span class="api-row-url" :title="getApiOf(card)!.url">{{ getApiOf(card)!.url }}</span>
+                        <label class="api-row-toggle" title="Also show what the API carries but does not go through this connection">
+                            <span>All in API</span>
+                            <ToggleSwitch
+                                :model-value="shownApiContents.has(card.key)"
+                                class="api-row-switch"
+                                @update:model-value="toggleApiContents(card)"
+                            />
+                        </label>
                     </div>
 
-                    <!-- What an api sends belongs to the api, so it is the same for every connection through it -->
-                    <template v-if="card.connection.kind === 'api' && apiStore.getApi(card.connection.apiId)">
-                        <div class="passed-along-hint">What the API sends</div>
-                        <CarriedInformationEditor
-                            :source-id="apiStore.getApi(card.connection.apiId)!.applicationId"
-                            :information-field-ids="apiStore.getApi(card.connection.apiId)!.informationFieldIds ?? []"
-                            :information-object-ids="apiStore.getApi(card.connection.apiId)!.informationObjectIds ?? []"
-                            :is-unused="(kind, id) => outputUsageService.isUnusedInApi((card.connection as any).apiId, kind, id)"
-                            @add-field="id => apiStore.addInformationField((card.connection as any).apiId, id)"
-                            @remove-field="id => apiStore.removeInformationField((card.connection as any).apiId, id)"
-                            @add-object="id => apiStore.addInformationObject((card.connection as any).apiId, id)"
-                            @remove-object="id => apiStore.removeInformationObject((card.connection as any).apiId, id)"
-                        />
-                    </template>
-
-                    <button
-                        type="button"
-                        class="remove-connection-button"
-                        :class="{ confirming: confirmingRemove === card.key }"
-                        @click="onRemoveClick(card)"
+                    <!-- What goes through it: a row per piece of information -->
+                    <div v-if="!getRows(card).length" class="detail-empty">Nothing goes through it yet</div>
+                    <div
+                        v-for="item in getRows(card)"
+                        :key="item.key"
+                        class="detail-row information-row"
+                        :class="{ 'not-here': !item.flows.length }"
+                        :title="item.flows.length ? undefined : 'The API carries this, but it does not go through this connection'"
                     >
-                        <i class="pi pi-trash" />
-                        <template v-if="confirmingRemove === card.key">Click again: also removes what goes through it</template>
-                        <template v-else>{{ card.piece.partId ? `Remove the connection to ${getPartName(card.piece)}` : 'Remove connection' }}</template>
-                    </button>
+                        <span v-if="item.kind === 'object'" class="object-icon">▱</span>
+                        <span class="detail-row-name">{{ item.label }}</span>
+                        <button
+                            v-if="item.flows.length"
+                            type="button"
+                            class="detail-delete-button"
+                            title="Remove: this no longer goes through the connection"
+                            @click="removePassedAlong(item)"
+                        >
+                            ×
+                        </button>
+                    </div>
                 </template>
 
             </div>
@@ -437,11 +469,6 @@
     border-top: 1px solid #f1f5f9;
 }
 
-/* The editor indents itself for use under a row; inside a card that is not needed */
-.edge-connection-body :deep(.carried-information) {
-    padding: 6px 0 0;
-}
-
 .connection-setting {
     display: flex;
     align-items: center;
@@ -468,47 +495,61 @@
     color: #b45309;
 }
 
-.passed-along {
+.api-row {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding-top: 6px;
-}
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 4px 0;
+    border-bottom: 1px solid #f1f5f9;
 
-.passed-chip {
-    padding: 1px 8px;
-    border: 1px solid #e2e8f0;
-    border-radius: 999px;
-
-    background: #ffffff;
+    color: #475569;
     font-size: 11px;
 }
 
-.passed-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+.api-row-icon {
+    color: #64748b;
+    font-size: 11px;
 }
 
-.passed-chip-remove {
-    padding: 0;
-    border: none;
-    background: none;
+.api-row-url {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
 
-    color: #94a3b8;
-    font: inherit;
-    line-height: 1;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.api-row-toggle {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 6px;
+
+    color: #64748b;
+    font-size: 10px;
     cursor: pointer;
 }
 
-.passed-chip-remove:hover {
-    color: #b91c1c;
+.api-row-switch {
+    transform: scale(0.75);
+    transform-origin: right center;
 }
 
-.passed-chip.object {
-    border-color: #c7d2fe;
-    background: #eef2ff;
-    color: #3730a3;
+.information-row {
+    font-size: 11px;
+}
+
+.information-row.not-here .detail-row-name {
+    color: #94a3b8;
+    font-style: italic;
+}
+
+.object-icon {
+    color: #6366f1;
+    font-size: 11px;
 }
 
 .passed-along-hint {
@@ -521,18 +562,19 @@
 
 .remove-connection-button {
     display: inline-flex;
+    flex: 0 0 auto;
     align-items: center;
     gap: 5px;
-    margin-top: 8px;
-    padding: 3px 8px;
+    margin-left: 4px;
+    padding: 2px 6px;
 
-    border: 1px solid #e2e8f0;
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: #ffffff;
+    background: transparent;
 
-    color: #64748b;
+    color: #94a3b8;
     font: inherit;
-    font-size: 11px;
+    font-size: 10px;
     cursor: pointer;
 }
 

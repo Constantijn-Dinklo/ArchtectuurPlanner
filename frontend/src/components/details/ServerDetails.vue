@@ -1,13 +1,15 @@
 <script setup lang="ts">
     import { vCollapsible } from '../../directives/collapsible';
     import { computed } from 'vue';
-    import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
     import { useResourceStore } from '../../stores/resources/resource.store';
 
-    const selectedNodeProjection = useSelectedNodeProjection();
+    const props = defineProps<{
+        serverId: string;
+    }>();
+
     const resourceStore = useResourceStore();
 
-    const server = computed(() => selectedNodeProjection.nodeInfo.value?.node);
+    const server = computed(() => resourceStore.getResource(props.serverId));
 
     function onIPChange(){
         if(!server.value) { return }

@@ -1,17 +1,23 @@
 <script setup lang="ts">
     import { vCollapsible } from '../../directives/collapsible';
     import { computed } from 'vue';
-    import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
+    import { useConnectionStore } from '../../stores/connection.store';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { DATABASE_ENGINES } from '../../types/resource.type';
 
-    import ConnectionsDetail from '../ConnectionsDetail.vue';
+    import ConnectionsDetail from './ConnectionsDetail.vue';
     import ResourceSection from './ResourceSection.vue';
 
-    const selectedNodeProjection = useSelectedNodeProjection();
-    const resourceStore = useResourceStore();
+    const props = defineProps<{
+        databaseId: string;
+    }>();
 
-    const database = computed(() => selectedNodeProjection.nodeInfo.value?.node);
+    const resourceStore = useResourceStore();
+    const connectionStore = useConnectionStore();
+
+    const database = computed(() => resourceStore.getResource(props.databaseId));
+    // The connections of the database, in either direction
+    const connections = computed(() => connectionStore.getPartConnections(props.databaseId));
 
     function onEngineChange() {
         if(!database.value) { return }
@@ -60,9 +66,6 @@
         <!-- Its tables -->
         <ResourceSection :resource-id="database.id" section="tables" />
 
-        <ConnectionsDetail
-            v-if="selectedNodeProjection.nodeInfo.value"
-            :connections="selectedNodeProjection.nodeInfo.value.connections"
-        />
+        <ConnectionsDetail :connections="connections" />
     </div>
 </template>

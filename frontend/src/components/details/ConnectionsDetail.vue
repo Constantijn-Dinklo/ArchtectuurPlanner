@@ -1,9 +1,9 @@
 <script setup lang="ts">
     import { computed } from 'vue';
-    import { vCollapsible } from '../directives/collapsible';
-    import { usePartService } from '../services/part.service';
-    import { useInformationSourceService } from '../services/informationSource.service';
-    import { getConnectionKindInfo, getConnectionKindRule, type Connection } from '../types/connection.types';
+    import { vCollapsible } from '../../directives/collapsible';
+    import { usePartService } from '../../services/part.service';
+    import { useInformationSourceService } from '../../services/informationSource.service';
+    import { getConnectionKindInfo, getConnectionKindRule, type Connection } from '../../types/connection.types';
 
     // The connections of a resource, in either direction. What goes through a connection, and how it works,
     // is shown and changed by selecting its edge on the canvas

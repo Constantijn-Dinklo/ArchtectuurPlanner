@@ -2,7 +2,6 @@
 <script setup lang="ts">
     import { useSelectedEdgeProjection } from '../../projections/selectedEdge.projection.ts';
     import { useSelectedNodeProjection } from '../../projections/selectedNode.projection.ts';
-    import ConnectionsDetail from '../ConnectionsDetail.vue';
     import ApplicationDetails from './ApplicationDetails.vue';
     import DatabaseDetails from './DatabaseDetails.vue';
     import ServerDetails from './ServerDetails.vue';
@@ -13,7 +12,6 @@
     import ScriptDetails from './ScriptDetails.vue';
     import FileDetails from './FileDetails.vue';
     import EndpointDetails from './EndpointDetails.vue';
-    import ResourceSection from './ResourceSection.vue';
     import { computed } from 'vue';
     import { getResourceIcon, getTypeLabel } from '../../types/resource.type';
 
@@ -28,13 +26,29 @@
 <template>
     <div class="detail-panel">
         <template v-if="selectedResource && selectedNodeProjection.nodeInfo.value">
-            <ApplicationDetails v-if="selectedNodeProjection.nodeInfo.value.node.type === 'application'" />
+            <ApplicationDetails
+                v-if="selectedNodeProjection.nodeInfo.value.node.type === 'application'"
+                :key="`application-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :application-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
 
-            <DatabaseDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'database'" />
+            <DatabaseDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'database'"
+                :key="`database-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :database-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
 
-            <ServerDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'server'" />
+            <ServerDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'server'"
+                :key="`server-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :server-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
 
-            <ExternalDetails v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'external'" />
+            <ExternalDetails
+                v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'external'"
+                :key="`external-${selectedNodeProjection.nodeInfo.value.node.id}`"
+                :external-id="selectedNodeProjection.nodeInfo.value.node.id"
+            />
 
             <TableDetails
                 v-else-if="selectedNodeProjection.nodeInfo.value.node.type === 'table'"
@@ -68,13 +82,6 @@
                         <h2>{{ selectedNodeProjection.nodeInfo.value.node.name }}</h2>
                     </div>
                 </header>
-                <!-- A file location only stores files: it has no information of its own -->
-                <ResourceSection
-                    v-if="selectedNodeProjection.nodeInfo.value.node.type === 'fileLocation'"
-                    :resource-id="selectedNodeProjection.nodeInfo.value.node.id"
-                    section="files"
-                />
-                <ConnectionsDetail :connections="selectedNodeProjection.nodeInfo.value.connections" />
             </template>
         </template>
 

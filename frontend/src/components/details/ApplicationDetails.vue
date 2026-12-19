@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { vCollapsible } from '../../directives/collapsible';
 import { computed } from 'vue';
-import { useSelectedNodeProjection } from '../../projections/selectedNode.projection';
 import { useResourceStore } from '../../stores/resources/resource.store.ts';
 import ApisSection from './ApisSection.vue';
 import ResourceSection from './ResourceSection.vue';
@@ -11,9 +10,11 @@ import OutputSection from './OutputSection.vue';
 import { APPLICATION_HOSTINGS, getWebsiteHref } from '../../types/application.types.ts';
 
 const resourceStore = useResourceStore();
-const selectedNodeProjection = useSelectedNodeProjection();
+const props = defineProps<{
+    applicationId: string;
+}>();
 
-const application = computed(() => selectedNodeProjection.nodeInfo.value?.node);
+const application = computed(() => resourceStore.getResource(props.applicationId));
 
 // Only the changed property is sent; the information of the application has its own routes
 function updateProperty(property: 'version' | 'developer' | 'hosting' | 'websiteUrl', value: string) {
