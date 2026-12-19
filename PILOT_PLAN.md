@@ -56,6 +56,27 @@ An api stays what an application or external element publishes, not a resource: 
 
 - [ ] Write down what happens when each thing is removed: a resource (with its children and flows), information from a data section, information from an api, a connection, an api. From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (MongoDB transactions need a replica set; otherwise a cleanup check)
 
+## Later: Written by and Read by as InformationFlowsSection
+
+- [ ] Look at `FileDetails.vue`: its Written by and Read by are a read-only list of the other ends of its flows. Work out how `InformationFlowsSection` can be used there, so it works both for resources that connections end at (an application, a script) and for resources that are reached through their parent and have no connections of their own (a file through its file location, a table through its database). Points found so far: the verbs per type (`isScript`) and which other ends are shown per connection (`isPerConnection`) should come from the type table, and the handling of a table or file picked without information yet assumes it is the other end. A table would get the same sections
+
+## Later: updating how information is handled
+
+- [ ] Change how information fields and objects are handled (to be worked out). Information is added, picked and removed in many places, each with its own pickers; check all of them when changing it:
+  - Shared editors:
+    - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue` and on an api connection in `EdgeConnectionsDetail.vue`)
+    - `NewInformationRow.vue`: new information in a data section (in `InputSection.vue`, `OutputSection.vue`, `ContainsSection.vue`)
+    - `InformationEditor.vue`: what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`), and the fields of an object (in `DataCatalogueCard.vue`)
+    - `InformationRows.vue`: the rows of a data section, with removing and linking again (in the input, output, contains and uses sections)
+  - Pickers of their own:
+    - `OutputSection.vue`: forwarding from the input
+    - `UsesSection.vue`: what an endpoint uses from its application's output
+    - `ExternalDetails.vue`: what an external element provides (inline, not a shared editor)
+    - `EdgeConnectionsDetail.vue`: the chips of what goes through a connection
+  - Elsewhere:
+    - `DataCatalogueCard.vue`: the fields of an object, deleting information, its source
+    - `ApplicationNode.vue`: dragging a field out of an object on the canvas
+
 ## Later: tests
 
 - [ ] Tests for the rules in the type tables: `canFlow`, `receivesFromParent`, the flow paths and the warnings
