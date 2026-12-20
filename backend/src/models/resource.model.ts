@@ -1,3 +1,4 @@
+import { Kind, KINDS } from '../types/information.type';
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 import { RESOURCE_TYPE_NAMES, RESOURCE_TYPES, ResourceType, DataSection, DATA_SECTION_NAMES, getDataSectionNames } from '../types/resource.type';
 
@@ -16,16 +17,20 @@ export type FileType = typeof FILE_TYPES[number];
 export const ENDPOINT_TYPES = ['dashboard', 'map', 'download', 'report', 'screen', 'other'] as const;
 export type EndpointType = typeof ENDPOINT_TYPES[number];
 
-// The information in one data section of a resource, in the order it was added
-export interface IDataSectionInformation {
-    fieldIds: Types.ObjectId[];
-    objectIds: Types.ObjectId[];
+// One field or object in a data section. The same information can be in a data section more than once, each time as an
+// entry of its own: flows go from entry to entry
+export interface IEntry {
+    entryId: Types.ObjectId;
+    kind: Kind;
+    // The field or the object, depending on the kind
+    informationId: Types.ObjectId;
 }
 
-const DataSectionInformationSchema = new Schema<IDataSectionInformation>(
+const EntrySchema = new Schema<IEntry>(
     {
-        fieldIds: { type: [Schema.Types.ObjectId], ref: 'InformationField', default: [] },
-        objectIds: { type: [Schema.Types.ObjectId], ref: 'InformationObject', default: [] }
+        entryId: { type: Schema.Types.ObjectId, required: true },
+        kind: { type: Schema.Types.String, enum: KINDS, required: true },
+        informationId: { type: Schema.Types.ObjectId, required: true }
     },
     { _id: false }
 );
@@ -38,8 +43,8 @@ export interface IResource extends Document {
     // The resource it is inside of: the server of an application, the application of a script, the database of a
     // table. null when it is on its own
     parentId: Types.ObjectId | null;
-    // Only the data sections of its type are there
-    information: Partial<Record<DataSection, IDataSectionInformation>>;
+    // Only the data sections of its type are there, each with its entries in the order they were added
+    information: Partial<Record<DataSection, IEntry[]>>;
 }
 
 const ResourceSchema = new Schema<IResource>({
@@ -63,7 +68,7 @@ const ResourceSchema = new Schema<IResource>({
         index: true
     },
     information: new Schema(
-        Object.fromEntries(DATA_SECTION_NAMES.map((dataSection) => [dataSection, { type: DataSectionInformationSchema, default: undefined }])),
+        Object.fromEntries(DATA_SECTION_NAMES.map((dataSection) => [dataSection, { type: [EntrySchema], default: undefined }])),
         { _id: false }
     )
 },
@@ -145,7 +150,7 @@ export const RESOURCE_MODELS = Object.fromEntries(
 
 // The empty data sections a new resource of this type starts with
 export function getEmptyDataSections(type: ResourceType) {
-    return Object.fromEntries(getDataSectionNames(type).map((dataSection) => [dataSection, { fieldIds: [], objectIds: [] }]));
+    return Object.fromEntries(getDataSectionNames(type).map((dataSection) => [dataSection, []]));
 }
 
 export default Resource;

@@ -23,8 +23,12 @@ export interface ConnectionEnd extends ConnectionEndTarget {
 export interface InformationOption {
     id: string;
     label: string;
+    // The entry it comes from, when it is picked out of a data section
+    entryId?: string;
+    // Whether it is already there; without it, information that is there already cannot be picked again
+    disabled?: boolean;
 }
 
 // Information to add: an existing field or object, or a new one with this name
-export type InformationFieldToAdd = { fieldName: string } | { informationFieldId: string };
-export type InformationObjectToAdd = { objectName: string } | { informationObjectId: string };
+export type InformationFieldToAdd = { fieldName: string } | { informationFieldId: string, sourceEntryId?: string };
+export type InformationObjectToAdd = { objectName: string } | { informationObjectId: string, sourceEntryId?: string };

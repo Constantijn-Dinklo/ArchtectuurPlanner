@@ -34,15 +34,17 @@
     const sendableFields = computed(() => sendableInformationService.getSendableFields(props.sourceId));
     const sendableObjects = computed(() => sendableInformationService.getSendableObjects(props.sourceId));
 
-    // Only shows information the source can still pass on
     const carriedFields = computed(() => sendableFields.value.filter(field => props.informationFieldIds.includes(field.id)));
     const carriedObjects = computed(() => sendableObjects.value.filter(informationObject => props.informationObjectIds.includes(informationObject.id)));
+
+    // What is carried stays until it is removed here, also when the source no longer has it to send: that is a warning
+    const missing = computed(() => sendableInformationService.getMissing(props.sourceId, props.informationFieldIds, props.informationObjectIds));
 </script>
 
 <template>
     <div class="carried-information">
         <div
-            v-if="carriedObjects.length || carriedFields.length"
+            v-if="carriedObjects.length || carriedFields.length || missing.length"
             class="carried-chips"
         >
             <span
@@ -74,6 +76,23 @@
                     type="button"
                     title="No longer sent"
                     @click="emit('removeField', field.id)"
+                >
+                    ×
+                </button>
+            </span>
+
+            <span
+                v-for="item in missing"
+                :key="item.id"
+                class="carried-chip missing"
+                :title="item.warning"
+            >
+                <i class="pi pi-exclamation-triangle" />
+                {{ item.kind === 'object' ? `▱ ${item.name}` : item.name }}
+                <button
+                    type="button"
+                    title="No longer sent"
+                    @click="item.kind === 'object' ? emit('removeObject', item.id) : emit('removeField', item.id)"
                 >
                     ×
                 </button>
@@ -152,6 +171,16 @@
     border-color: #f59e0b;
     background: #fffbeb;
     color: #92400e;
+}
+
+.carried-chip.missing {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.carried-chip.missing .pi {
+    font-size: 9px;
 }
 
 .carried-chip button {

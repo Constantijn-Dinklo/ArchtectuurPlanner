@@ -18,6 +18,8 @@ export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 //   what was stored in it
 // - followsFlows: what an external element receives is exactly what the flows to it bring (a black box), so
 //   it is never changed by hand
+// - oneEntryPerInformation: information that arrives from several places is stored once (one column of a table, written
+//   by two scripts). Elsewhere every flow that arrives has an entry of its own
 interface DataRoleRule {
     sends: boolean;
     receives: boolean;
@@ -25,6 +27,7 @@ interface DataRoleRule {
     receivesFromParent?: readonly DataRole[];
     removedWithLastFlow?: boolean;
     followsFlows?: boolean;
+    oneEntryPerInformation?: boolean;
 }
 
 export type DataRole = 'input' | 'output' | 'contains' | 'provides' | 'receives' | 'uses';
@@ -32,7 +35,7 @@ export type DataRole = 'input' | 'output' | 'contains' | 'provides' | 'receives'
 export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
     input: { sends: false, receives: true, removedWithLastFlow: true },
     output: { sends: true, receives: false, receivesInsideFrom: ['input'] },
-    contains: { sends: true, receives: true },
+    contains: { sends: true, receives: true, oneEntryPerInformation: true },
     provides: { sends: true, receives: false },
     receives: { sends: false, receives: true, followsFlows: true },
     uses: { sends: false, receives: false, receivesFromParent: ['output'], removedWithLastFlow: true }

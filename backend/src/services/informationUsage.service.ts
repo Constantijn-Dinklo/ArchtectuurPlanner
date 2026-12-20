@@ -20,7 +20,7 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
     const flows = await InformationFlow.countDocuments({ environmentId, kind, informationId });
     if(flows) usage.push(`${flows} ${flows === 1 ? 'flow' : 'flows'}`);
 
-    const resources = await Resource.find(has(...DATA_SECTION_NAMES.map((dataSection) => `information.${dataSection}.${kind}Ids`)));
+    const resources = await Resource.find(has(...DATA_SECTION_NAMES.map((dataSection) => `information.${dataSection}.informationId`)));
     usage.push(...resources.map((resource) => `${RESOURCE_TYPES[resource.type].label} ${resource.name}`));
 
     const apis = await Api.find(has(idsKey));

@@ -72,15 +72,6 @@ router.post('/:id/information/:dataSection/fields', async (req: AuthenticatedReq
     }
 });
 
-router.delete('/:id/information/:dataSection/fields/:informationId', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, 'field', req.params.informationId as string));
-    }
-    catch(err: any) {
-        res.status(400).json({ error: err.message });
-    }
-});
-
 router.post('/:id/information/:dataSection/objects', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.body.informationObject ?? {}));
@@ -90,9 +81,9 @@ router.post('/:id/information/:dataSection/objects', async (req: AuthenticatedRe
     }
 });
 
-router.delete('/:id/information/:dataSection/objects/:informationId', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/information/:dataSection/:entryId', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.params.informationId as string));
+        res.json(await removeInformation(getUser(req), req.params.id as string, req.params.dataSection, req.params.entryId as string));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

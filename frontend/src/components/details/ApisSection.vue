@@ -27,12 +27,14 @@
 
     const unusedApiCount = computed(() => apis.value.filter(api => !isApiUsed(api.id)).length);
 
-    // Counts only what the resource can still pass on
     function getSentCount(api: Api) {
-        const fieldIds = new Set(sendableInformationService.getSendableFields(props.resourceId).map(field => field.id));
-        const objectIds = new Set(sendableInformationService.getSendableObjects(props.resourceId).map(object => object.id));
-        return (api.informationFieldIds ?? []).filter(id => fieldIds.has(id)).length
-            + (api.informationObjectIds ?? []).filter(id => objectIds.has(id)).length;
+        return (api.informationFieldIds ?? []).length + (api.informationObjectIds ?? []).length;
+    }
+
+    // What the api carries, but the resource no longer has to send
+    function getMissingTitle(api: Api) {
+        const missing = sendableInformationService.getMissing(props.resourceId, api.informationFieldIds ?? [], api.informationObjectIds ?? []);
+        return missing.length ? `Nothing brings ${missing.map(item => item.name).join(', ')} to this API` : undefined;
     }
 
     // Every api card starts collapsed and can be opened to see and edit what is sent through it
@@ -116,6 +118,12 @@
                     Not used
                 </span>
 
+                <i
+                    v-if="getMissingTitle(api)"
+                    class="pi pi-exclamation-triangle api-missing-icon"
+                    :title="getMissingTitle(api)"
+                />
+
                 <span
                     class="detail-count"
                     title="Information objects and fields sent through this API"
@@ -184,6 +192,11 @@
 </template>
 
 <style scoped>
+.api-missing-icon {
+    color: #dc2626;
+    font-size: 10px;
+}
+
 .unused-api-count {
     display: inline-flex;
     align-items: center;

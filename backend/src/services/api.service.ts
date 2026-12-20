@@ -3,7 +3,7 @@ import Api from "../models/api.model";
 import { IResource } from "../models/resource.model";
 import InformationObject from "../models/information/informationObject.models";
 import { describeType, getSendingDataSections } from "../types/resource.type";
-import { findResource, findSendersOf, getDataSectionsIds } from "./resource.service";
+import { findResource, getDataSectionsIds } from "./resource.service";
 import { removeFlowsNotAllowed } from "./informationFlow.service";
 import { getApiConnections } from "./connection.service";
 
@@ -42,7 +42,7 @@ async function removeApiFlowsNotCarried(user: User, apiId: string) {
 // An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what
 // the owner sends on can be sent through the api: what is in its sending data sections (the output of an application, what an
 // external element provides), and the fields inside those objects
-export async function getSendableInformation(user: User, owner: IResource) {
+async function getSendableInformation(user: User, owner: IResource) {
     const dataSections = getSendingDataSections(owner.type);
     const objectIds = getDataSectionsIds(owner, dataSections, 'object');
     const objects = await InformationObject.find({ _id: { $in: objectIds }, environmentId: user.environmentId });
@@ -66,33 +66,11 @@ async function getApiSendableInformation(user: User, apiId: string) {
     };
 }
 
-// Removes everything from the apis of the resource that it can no longer send, and the flows that went through them for it
-export async function cleanupResourceApis(user: User, resourceId: string) {
-    const owner = await findResource(user, resourceId);
-    if(!owner) return;
-    const apis = await Api.find({ environmentId: user.environmentId, applicationId: resourceId });
-    if(!apis.length) return;
-
-    const sendable = await getSendableInformation(user, owner);
-    for(const api of apis) {
-        await Api.updateOne(
-            { _id: api._id },
-            {
-                $pull: {
-                    informationFieldIds: { $in: api.informationFieldIds.filter((fieldId) => !sendable.fieldIds.has(fieldId.toString())) },
-                    informationObjectIds: { $in: api.informationObjectIds.filter((objectId) => !sendable.objectIds.has(objectId.toString())) }
-                }
-            }
-        );
-        await removeApiFlowsNotCarried(user, api._id.toString());
-    }
-}
-
-// An InformationObject changed, so every resource that sends it on might no longer be able to send some fields
-export async function cleanupApisForInformationObject(user: User, informationObjectId: string) {
-    for(const sender of await findSendersOf(user, 'object', informationObjectId)) {
-        await cleanupResourceApis(user, sender._id.toString());
-    }
+// What an api carries is only changed by hand: it stays on the api when its owner no longer sends it on, with a warning
+// in the frontend. A field that left an object is different: the apis that carry the object no longer carry the field
+export async function removeApiFlowsOfInformationObject(user: User, informationObjectId: string) {
+    const apis = await Api.find({ environmentId: user.environmentId, informationObjectIds: informationObjectId });
+    for(const api of apis) await removeApiFlowsNotCarried(user, api._id.toString());
 }
 
 export async function addApiInformationField(user: UserJwtPayload, apiId: string, informationFieldId: string) {

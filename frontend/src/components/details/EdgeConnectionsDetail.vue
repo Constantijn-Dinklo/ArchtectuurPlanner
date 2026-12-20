@@ -6,6 +6,7 @@
     import { useInformationFlowStore } from '../../stores/information/informationFlow.store';
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
+    import { useSendableInformationService } from '../../services/sendableInformation.service';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
@@ -35,6 +36,7 @@
     const connectionStore = useConnectionStore();
     const informationFlowStore = useInformationFlowStore();
     const { getConnectionPieces } = useCanvasEndService();
+    const { getMissing } = useSendableInformationService();
     const partService = usePartService();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
@@ -119,6 +121,14 @@
         // A field that goes through on its own out of a carried object is not in the api's own list
         const carriedKeys = new Set(carried.map(item => item.key));
         return [...carried, ...passed.filter(item => !carriedKeys.has(item.key))];
+    }
+
+    function getRowTitle(card: EdgeCard, item: PassedAlong) {
+        if (item.flowIds.length) return undefined;
+        const api = getApiOf(card);
+        const missing = api && getMissing(api.applicationId, api.informationFieldIds ?? [], api.informationObjectIds ?? [])
+            .find(candidate => `${candidate.kind}:${candidate.id}` === item.key);
+        return missing?.warning ?? 'The API carries this, but it does not go through this connection';
     }
 
     // Removing one piece of information: its flows. The connection stays
@@ -342,7 +352,7 @@
                         :key="item.key"
                         class="detail-row information-row"
                         :class="{ 'not-here': !item.flowIds.length }"
-                        :title="item.flowIds.length ? undefined : 'The API carries this, but it does not go through this connection'"
+                        :title="getRowTitle(card, item)"
                     >
                         <span v-if="item.kind === 'object'" class="object-icon">▱</span>
                         <span class="detail-row-name">{{ item.label }}</span>

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
-import Resource, { EDITABLE_FIELDS, getEmptyDataSections, IResource, RESOURCE_MODELS } from "../models/resource.model";
+import Resource, { EDITABLE_FIELDS, getEmptyDataSections, IEntry, IResource, RESOURCE_MODELS } from "../models/resource.model";
 import ViewNode from "../models/canvas/viewNode.model";
 import Api from "../models/api.model";
 import InformationField from "../models/information/informationField.model";
@@ -14,7 +14,6 @@ import {
     getDataSectionRule,
     hasDataSection,
     isOnlyFields,
-    getSendingDataSections,
     isResourceType,
     RESOURCE_TYPES,
     ResourceType,
@@ -26,7 +25,6 @@ import { createInformationField } from "./resourceField.service";
 import { createInformationObject } from "./resourceObject.service";
 import { deletePartConnections, getPartConnections } from "./connection.service";
 import { createFlow, FlowEndToCreate } from "./informationFlow.service";
-import { cleanupResourceApis } from "./api.service";
 
 // The only place that creates, changes and removes resources, and the information in their data sections. What a type of
 // resource can do comes from the type table (types/resource.type.ts)
@@ -35,10 +33,6 @@ type User = Pick<UserJwtPayload, 'environmentId'>;
 
 // The view node types of the canvas: a resource inside another one (a script, a file, a table) is a component there
 const OWN_VIEW_NODE_TYPES: ResourceType[] = ['application', 'database', 'fileLocation', 'server', 'external'];
-
-function getIdsKey(kind: Kind) {
-    return kind === 'field' ? 'fieldIds' : 'objectIds';
-}
 
 // <-- Reading -->
 
@@ -73,14 +67,34 @@ export async function getDescendantIds(user: User, resourceIds: string[]) {
     return descendantIds;
 }
 
-// The ids of the information in a data section of a resource
-export function getDataSectionIds(resource: IResource, dataSection: DataSection, kind: Kind): string[] {
-    return (resource.information?.[dataSection]?.[getIdsKey(kind)] ?? []).map((id) => id.toString());
+// The entries in a data section of a resource
+export function getEntries(resource: IResource, dataSection: DataSection): IEntry[] {
+    return [...resource.information?.[dataSection] ?? []];
 }
 
-// The ids of the information in all these data sections of a resource
+export function isEntryOf(entry: IEntry, kind: Kind, informationId: string) {
+    return entry.kind === kind && entry.informationId.toString() === informationId;
+}
+
+// The ids of the information in all these data sections of a resource, each once
 export function getDataSectionsIds(resource: IResource, dataSections: readonly DataSection[], kind: Kind): string[] {
-    return [...new Set(dataSections.flatMap((dataSection) => getDataSectionIds(resource, dataSection, kind)))];
+    const entries = dataSections.flatMap((dataSection) => getEntries(resource, dataSection));
+    return [...new Set(entries.filter((entry) => entry.kind === kind).map((entry) => entry.informationId.toString()))];
+}
+
+// The entry in the data section that has the information: the information itself, or for a field an object it is in.
+// entryId: only that entry
+export async function findHoldingEntry(user: User, resource: IResource, dataSection: DataSection, kind: Kind, informationId: string, entryId?: string | null) {
+    const entries = getEntries(resource, dataSection).filter((entry) => !entryId || entry.entryId.toString() === entryId);
+    const own = entries.find((entry) => isEntryOf(entry, kind, informationId));
+    if(own || kind === 'object') return own;
+
+    const objects = await InformationObject.find({
+        environmentId: user.environmentId,
+        _id: { $in: entries.filter((entry) => entry.kind === 'object').map((entry) => entry.informationId) },
+        informationFieldIds: informationId
+    });
+    return entries.find((entry) => objects.some((object) => isEntryOf(entry, 'object', object._id.toString())));
 }
 
 // The information fields and objects resources refer to, so the frontend can resolve them
@@ -290,7 +304,31 @@ function checkDataSection(resource: IResource, dataSection: unknown, kind: Kind)
     return dataSection as DataSection;
 }
 
-// Puts the information in the data section. A resource that only holds fields gets the fields of an object instead
+async function pushEntry(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
+    const entryId = new Types.ObjectId();
+    await Resource.updateOne(
+        { _id: resourceId, environmentId: user.environmentId },
+        { $push: { [`information.${dataSection}`]: { entryId, kind, informationId: new Types.ObjectId(informationId) } } }
+    );
+    return entryId.toString();
+}
+
+async function hasArrivingFlow(user: User, entry: IEntry) {
+    return !!(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId, informationId: entry.informationId }));
+}
+
+// The entry a new flow arrives at. Information that is there without a flow gets the flow, and a data section that
+// stores information once keeps its one entry (oneEntryPerInformation); otherwise the flow brings an entry of its own
+export async function getArrivalEntry(user: User, resource: IResource, dataSection: DataSection, kind: Kind, informationId: string) {
+    const storedOnce = getDataSectionRule(resource.type, dataSection).oneEntryPerInformation;
+    for(const entry of getEntries(resource, dataSection).filter((candidate) => isEntryOf(candidate, kind, informationId))) {
+        if(storedOnce || !(await hasArrivingFlow(user, entry))) return entry.entryId.toString();
+    }
+    return pushEntry(user, resource._id.toString(), dataSection, kind, informationId);
+}
+
+// Puts the information in the data section, when it is not in there yet. A resource that only holds fields gets the
+// fields of an object instead
 export async function addToDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource || !hasDataSection(resource.type, dataSection)) return;
@@ -299,65 +337,62 @@ export async function addToDataSection(user: User, resourceId: string, dataSecti
     const ids = toField
         ? ((await InformationObject.findOne({ _id: informationId, environmentId: user.environmentId }))?.informationFieldIds ?? []).map((id) => id.toString())
         : [informationId];
-    if(!ids.length) return;
+    const entryKind = toField ? 'field' : kind;
+    const present = getDataSectionsIds(resource, [dataSection], entryKind);
+    for(const id of ids) {
+        if(!present.includes(id)) await pushEntry(user, resourceId, dataSection, entryKind, id);
+    }
+}
 
+async function pullEntries(user: User, resourceId: string, dataSection: DataSection, entryIds: Types.ObjectId[]) {
     await Resource.updateOne(
         { _id: resourceId, environmentId: user.environmentId },
-        { $addToSet: { [`information.${dataSection}.${getIdsKey(toField ? 'field' : kind)}`]: { $each: ids } } }
+        { $pull: { [`information.${dataSection}`]: { entryId: { $in: entryIds } } } }
     );
 }
 
-// The flows of the information that start or end in the data section. The information that a flow from there brought
-// further stays where it went, and warns there that nothing brings it any more
-function getDataSectionFlowFilter(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
-    return {
+// What a resource no longer holds in a data section, no longer flows into or out of it. The connections stay, and so
+// does the information that a flow from there brought further: it warns there that nothing brings it any more
+export async function removeEntry(user: User, resourceId: string, dataSection: DataSection, entryId: string) {
+    await pullEntries(user, resourceId, dataSection, [new Types.ObjectId(entryId)]);
+    await InformationFlow.deleteMany({
         environmentId: user.environmentId,
-        kind,
-        informationId,
-        $or: [
-            { 'source.resourceId': resourceId, 'source.dataSection': dataSection },
-            { 'target.resourceId': resourceId, 'target.dataSection': dataSection }
-        ]
-    };
+        $or: [{ 'source.entryId': entryId }, { 'target.entryId': entryId }]
+    });
 }
 
-// What a resource no longer holds in a data section, no longer flows into or out of it. The connections stay
-export async function removeFromDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
-    await Resource.updateOne(
-        { _id: resourceId, environmentId: user.environmentId },
-        { $pull: { [`information.${dataSection}.${getIdsKey(kind)}`]: informationId } }
-    );
+// A flow stopped arriving at the entry. Without any other flow the entry goes as well, in a data section that does not
+// keep information nothing brings (removedWithLastFlow, followsFlows)
+export async function removeEntryWithoutFlow(user: User, resourceId: string, dataSection: DataSection, entryId: string, informationId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource) return;
-    await InformationFlow.deleteMany(getDataSectionFlowFilter(user, resourceId, dataSection, kind, informationId));
-    if(getDataSectionRule(resource.type, dataSection).sends) await cleanupResourceApis(user, resourceId);
+    const rule = getDataSectionRule(resource.type, dataSection);
+    if(!rule.removedWithLastFlow && !rule.followsFlows) return;
+    // The flow of a field can end at the object the field is in: the object stays
+    const entry = getEntries(resource, dataSection).find((candidate) => candidate.entryId.toString() === entryId);
+    if(!entry || entry.informationId.toString() !== informationId || await hasArrivingFlow(user, entry)) return;
+    await removeEntry(user, resourceId, dataSection, entryId);
 }
 
 // A data section that follows the flows (what an external element receives) holds exactly what they bring
 export async function syncDataSectionsWithFlows(user: User, resourceId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource) return;
-    const dataSections = getDataSectionNames(resource.type).filter((dataSection) => getDataSectionRule(resource.type, dataSection).followsFlows);
-    if(!dataSections.length) return;
-
-    const information: Record<string, { fieldIds: unknown[], objectIds: unknown[] }> = {};
-    for(const dataSection of dataSections) {
-        const into = { environmentId: user.environmentId, 'target.resourceId': resourceId, 'target.dataSection': dataSection };
-        information[`information.${dataSection}`] = {
-            fieldIds: await InformationFlow.distinct('informationId', { ...into, kind: 'field' }),
-            objectIds: await InformationFlow.distinct('informationId', { ...into, kind: 'object' })
-        };
+    for(const dataSection of getDataSectionNames(resource.type).filter((name) => getDataSectionRule(resource.type, name).followsFlows)) {
+        for(const entry of getEntries(resource, dataSection)) {
+            await removeEntryWithoutFlow(user, resourceId, dataSection, entry.entryId.toString(), entry.informationId.toString());
+        }
     }
-    await Resource.updateOne({ _id: resourceId, environmentId: user.environmentId }, { $set: information });
 }
 
 // What is added by hand: a new field or object, or an existing one. An existing one that comes from another resource
-// (or from another data section of the same resource, e.g. from its input to its output) also gets the flow from there
+// (or from another data section of the same resource, e.g. from its input to its output) also gets the flow from there.
+// entryId: the entry that gets the flow, to link information again that is already there
 export type InformationToAdd =
     | { fieldName: string }
     | { objectName: string }
-    | { informationFieldId: string, source?: FlowEndToCreate, connectionId?: string | null }
-    | { informationObjectId: string, source?: FlowEndToCreate, connectionId?: string | null };
+    | { informationFieldId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string }
+    | { informationObjectId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string };
 
 export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
@@ -381,9 +416,10 @@ export async function addInformation(user: User, resourceId: string, dataSection
                 kind,
                 informationId,
                 source: information.source,
-                target: { resourceId, dataSection: usedDataSection },
+                target: { resourceId, dataSection: usedDataSection, entryId: information.entryId },
                 connectionId: information.connectionId ?? null
             });
+            return withInformation(user, await findResource(user, resourceId));
         }
     }
 
@@ -391,49 +427,56 @@ export async function addInformation(user: User, resourceId: string, dataSection
     return withInformation(user, await findResource(user, resourceId));
 }
 
-export async function removeInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, informationId: string) {
+export async function removeInformation(user: User, resourceId: string, dataSection: unknown, entryId: string) {
     const resource = await getExistingResource(user, resourceId);
-    const usedDataSection = checkDataSection(resource, dataSection, kind);
+    const usedDataSection = checkDataSection(resource, dataSection, 'field');
+    if(!getEntries(resource, usedDataSection).some((entry) => entry.entryId.toString() === entryId)) throw new Error("This information is no longer there");
     if(getDataSectionRule(resource.type, usedDataSection).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
-    await removeFromDataSection(user, resourceId, usedDataSection, kind, informationId);
+    await removeEntry(user, resourceId, usedDataSection, entryId);
     return withInformation(user, await findResource(user, resourceId));
 }
 
 // <-- A field moves between the data section and an object in it -->
 
-// The field now goes in an object in the data section: it leaves the data section itself. Its flows stay, since the field still
-// lives on in the object
-export async function takeFieldOutOfDataSection(user: User, resourceId: string, dataSection: DataSection, informationFieldId: string) {
+// The flows of the field that start or end at one of these entries now do so at another entry
+async function moveFlows(user: User, informationFieldId: string, fromEntries: IEntry[], toEntryId: Types.ObjectId) {
+    const entryIds = fromEntries.map((entry) => entry.entryId);
+    for(const end of ['source.entryId', 'target.entryId']) {
+        await InformationFlow.updateMany(
+            { environmentId: user.environmentId, kind: 'field', informationId: informationFieldId, [end]: { $in: entryIds } },
+            { $set: { [end]: toEntryId } }
+        );
+    }
+}
+
+// The field now goes in an object in the data section: it leaves the data section itself. Its flows go to the entry of
+// the object, since the field still lives on in there
+export async function takeFieldOutOfDataSection(user: User, resourceId: string, dataSection: DataSection, informationFieldId: string, informationObjectId: string) {
     const resource = await getExistingResource(user, resourceId);
     checkDataSection(resource, dataSection, 'field');
-    await Resource.updateOne(
-        { _id: resourceId, environmentId: user.environmentId },
-        { $pull: { [`information.${dataSection}.fieldIds`]: informationFieldId } }
-    );
-    await cleanupResourceApis(user, resourceId);
+    const entries = getEntries(resource, dataSection);
+    const fieldEntries = entries.filter((entry) => isEntryOf(entry, 'field', informationFieldId));
+    const objectEntry = entries.find((entry) => isEntryOf(entry, 'object', informationObjectId));
+    if(objectEntry) {
+        await moveFlows(user, informationFieldId, fieldEntries, objectEntry.entryId);
+        await pullEntries(user, resourceId, dataSection, fieldEntries.map((entry) => entry.entryId));
+    }
+    // The object is somewhere else: the field is no longer in this data section
+    else for(const entry of fieldEntries) await removeEntry(user, resourceId, dataSection, entry.entryId.toString());
     return findResource(user, resourceId);
 }
 
-// The field was taken out of an object: it goes back in the data section itself
-export async function putFieldBackInDataSection(user: User, resourceId: string, dataSection: DataSection, informationFieldId: string) {
+// The field was taken out of an object: it goes back in the data section itself, with its flows
+export async function putFieldBackInDataSection(user: User, resourceId: string, dataSection: DataSection, informationFieldId: string, informationObjectId: string) {
     const resource = await getExistingResource(user, resourceId);
     checkDataSection(resource, dataSection, 'field');
     await addToDataSection(user, resourceId, dataSection, 'field', informationFieldId);
-    return findResource(user, resourceId);
-}
 
-// The resources that send this object on (it is in one of their sending data sections)
-// Whether the resource has the information in one of these data sections. A field also counts when it is inside an object there
-export async function holdsInformation(user: User, resource: IResource, dataSections: DataSection[], kind: Kind, informationId: string) {
-    if(getDataSectionsIds(resource, dataSections, kind).includes(informationId)) return true;
-    if(kind === 'object') return false;
-    const objectIds = getDataSectionsIds(resource, dataSections, 'object');
-    if(!objectIds.length) return false;
-    return !!(await InformationObject.exists({ environmentId: user.environmentId, _id: { $in: objectIds }, informationFieldIds: informationId }));
-}
-
-export async function findSendersOf(user: User, kind: Kind, informationId: string) {
-    const resources = await findResources(user);
-    return resources.filter((resource) => getDataSectionsIds(resource, getSendingDataSections(resource.type), kind).includes(informationId));
+    const updated = await getExistingResource(user, resourceId);
+    const entries = getEntries(updated, dataSection);
+    const fieldEntry = entries.find((entry) => isEntryOf(entry, 'field', informationFieldId));
+    const objectEntries = entries.filter((entry) => isEntryOf(entry, 'object', informationObjectId));
+    if(fieldEntry) await moveFlows(user, informationFieldId, objectEntries, fieldEntry.entryId);
+    return updated;
 }

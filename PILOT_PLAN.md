@@ -65,7 +65,12 @@ An api stays what an application or external element publishes, not a resource: 
 The design (agreed 2026-12-20), built in these steps. There is no migration: the environment is cleared before a step that changes how something is stored (1, 2 and 4).
 
 - [x] 1. One flow table: `FieldFlow` and `ObjectFlow` are one `InformationFlow` with a `kind` and an `informationId`. Everything works as before
-- [ ] 2. Entries: a data section holds entries instead of `fieldIds` and `objectIds`, and a flow end points to an entry. The chain, linking again and the canvas follow the entries. The same information can be in a data section more than once
+- [x] 2. Entries: a data section holds entries instead of `fieldIds` and `objectIds`, and a flow end points to an entry. The chain and linking again follow the entries. The same information can be in a data section more than once:
+  - Two resources that send the same field to one input each give it an entry; the details say where each came from. A table or file keeps one (`oneEntryPerInformation` in `DATA_ROLES`)
+  - A new flow first uses an entry that nothing brings yet
+  - The canvas still shows information once per data section, and the connection card groups its flows per field or object
+  - Until step 3, a single field sent out of an object leaves from the entry of that object
+  - What an api carries is only changed on the api itself. When the output of its application no longer has something, it stays on the api with a warning that nothing brings it there
 - [ ] 3. Objects in objects: `children` of an object, entries in an object entry, the rules for sending, removing and adding, and the check that an object never contains itself
 - [ ] 4. Apis: how an api refers to what it carries (to be decided; proposed: the entries of the output of its application)
 - [ ] 5. The tree: one collapsible tree to show information and one to pick it, instead of the separate pickers listed below

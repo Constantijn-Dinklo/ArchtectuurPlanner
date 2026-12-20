@@ -91,27 +91,27 @@
                 :model-value="undefined"
                 :options="objectOptions"
                 option-label="label"
-                :option-disabled="(option: InformationOption) => informationObjectIds.includes(option.id)"
+                :option-disabled="(option: InformationOption) => option.disabled ?? informationObjectIds.includes(option.id)"
                 placeholder="+ Object"
                 filter
                 filter-placeholder="Search object"
                 :empty-message="objectOptionsEmpty"
                 size="small"
                 class="detail-prime-select"
-                @change="event => event.value && emit('addObject', { informationObjectId: event.value.id })"
+                @change="event => event.value && emit('addObject', { informationObjectId: event.value.id, sourceEntryId: event.value.entryId })"
             />
             <Select
                 :model-value="undefined"
                 :options="fieldOptions"
                 option-label="label"
-                :option-disabled="(option: InformationOption) => informationFieldIds.includes(option.id)"
+                :option-disabled="(option: InformationOption) => option.disabled ?? informationFieldIds.includes(option.id)"
                 placeholder="+ Field"
                 filter
                 filter-placeholder="Search field"
                 :empty-message="fieldOptionsEmpty"
                 size="small"
                 class="detail-prime-select"
-                @change="event => event.value && emit('addField', { informationFieldId: event.value.id })"
+                @change="event => event.value && emit('addField', { informationFieldId: event.value.id, sourceEntryId: event.value.entryId })"
             />
         </div>
 

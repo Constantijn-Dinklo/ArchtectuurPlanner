@@ -3,14 +3,20 @@ import { computed, ref } from "vue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
-import type { DataSection, Kind } from "../../types/resource.type";
+import type { DataSection, Entry, Kind } from "../../types/resource.type";
 import { refreshAfterChange } from "../../services/refresh";
 
-// One end of a flow: a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output' }
+// One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
+// entryId }. It is the entry of the information itself, or of the object a field is in
 export interface FlowEnd {
     resourceId: string;
     dataSection: DataSection;
+    entryId: string;
 }
+
+// An end of a flow to make. Without an entry it leaves from the first one that has the information, and arrives at one
+// that nothing brings yet, or a new one
+export type FlowEndToAdd = Omit<FlowEnd, 'entryId'> & { entryId?: string };
 
 // One piece of information moving from one data section to another, through one connection. A flow inside one
 // resource (from its input to its output) has the same resource on both ends, and no connection
@@ -29,8 +35,8 @@ export interface FlowToAdd {
     kind: Kind;
     informationId: string;
     // Both ends name their data section: it is never worked out afterwards
-    source: FlowEnd;
-    target: FlowEnd;
+    source: FlowEndToAdd;
+    target: FlowEndToAdd;
     connectionId?: string | null;
 }
 
@@ -60,6 +66,8 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
     const bySource = indexBy(flow => flow.source.resourceId);
     const byConnection = indexBy(flow => flow.connectionId);
     const byInformation = indexBy(flow => flow.informationId);
+    const byTargetEntry = indexBy(flow => flow.target.entryId);
+    const bySourceEntry = indexBy(flow => flow.source.entryId);
 
     function getFlowsInto(resourceId: string) {
         return byTarget.value.get(resourceId) ?? [];
@@ -71,6 +79,16 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
 
     function getConnectionFlows(connectionId: string) {
         return byConnection.value.get(connectionId) ?? [];
+    }
+
+    // The flows that bring the information of this entry itself: the flow of a field can also end at the object it is in
+    function getFlowsIntoEntry(entry: Entry) {
+        return (byTargetEntry.value.get(entry.entryId) ?? []).filter(flow => flow.informationId === entry.informationId);
+    }
+
+    // Also the flows of single fields out of an object
+    function getFlowsOutOfEntry(entryId: string) {
+        return bySourceEntry.value.get(entryId) ?? [];
     }
 
     // The route of one piece of information: every flow of the field or object itself
@@ -104,5 +122,5 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         }
     }
 
-    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, removeFlows };
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, removeFlows };
 });

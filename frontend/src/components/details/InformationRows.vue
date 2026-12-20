@@ -2,7 +2,8 @@
     import { computed, ref } from 'vue';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import type { InformationKind, RowNote } from '../../services/dataSectionInformation.service';
+    import type { RowNote } from '../../services/dataSectionInformation.service';
+    import type { Entry } from '../../types/resource.type';
     import type { InformationFlow } from '../../stores/information/informationFlow.store';
     import ViaConnection from './ViaConnection.vue';
     import { Select } from 'primevue';
@@ -11,53 +12,59 @@
     // A list of fields and objects as rows, used by the input, output and contains sections. An object can be opened
     // to see its fields; they are changed in data management, not here
     const props = withDefaults(defineProps<{
-        fieldIds: string[];
-        objectIds: string[];
+        entries: Entry[];
         empty?: string;
         // The flow it came through: a flow through a connection shows that connection
-        flowOf?: (kind: InformationKind, id: string) => InformationFlow | undefined;
-        noteOf?: (kind: InformationKind, id: string) => RowNote | undefined;
+        flowOf?: (entry: Entry) => InformationFlow | undefined;
+        noteOf?: (entry: Entry) => RowNote | undefined;
         // Where information without a flow can be linked from again
-        repairsOf?: (kind: InformationKind, id: string) => FlowRepair[];
+        repairsOf?: (entry: Entry) => FlowRepair[];
+        // Tells information apart that is there more than once
+        hintOf?: (entry: Entry) => string | undefined;
         removable?: boolean;
     }>(), {
         empty: '',
         flowOf: undefined,
         noteOf: undefined,
         repairsOf: undefined,
+        hintOf: undefined,
         removable: false
     });
 
     const emit = defineEmits<{
-        remove: [kind: InformationKind, id: string];
-        repair: [kind: InformationKind, id: string, repair: FlowRepair];
+        remove: [entry: Entry];
+        repair: [entry: Entry, repair: FlowRepair];
     }>();
 
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
 
+    function getFieldName(id: string) {
+        return informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field';
+    }
+
+    function describe(entry: Entry): { name: string, fieldNames: string[] } {
+        if (entry.kind === 'field') return { name: getFieldName(entry.informationId), fieldNames: [] };
+        const informationObject = informationObjectStore.getInformationObject(entry.informationId);
+        return {
+            name: informationObject?.objectName ?? 'Unknown object',
+            fieldNames: (informationObject?.informationFieldIds ?? []).map(getFieldName)
+        };
+    }
+
+    // A row per entry, objects first
     const rows = computed(() => [
-        ...props.objectIds.map(id => {
-            const informationObject = informationObjectStore.getInformationObject(id);
-            return {
-                kind: 'object' as const,
-                id,
-                name: informationObject?.objectName ?? 'Unknown object',
-                fieldNames: (informationObject?.informationFieldIds ?? [])
-                    .map(fieldId => informationFieldStore.getInformationField(fieldId)?.fieldName ?? 'Unknown field')
-            };
-        }),
-        ...props.fieldIds.map(id => ({
-            kind: 'field' as const,
-            id,
-            name: informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field',
-            fieldNames: []
-        }))
-    ].map(row => ({
-        ...row,
-        flow: props.flowOf?.(row.kind, row.id),
-        note: props.noteOf?.(row.kind, row.id),
-        repairs: props.repairsOf?.(row.kind, row.id) ?? []
+        ...props.entries.filter(entry => entry.kind === 'object'),
+        ...props.entries.filter(entry => entry.kind === 'field')
+    ].map(entry => ({
+        ...describe(entry),
+        entry,
+        kind: entry.kind,
+        id: entry.entryId,
+        flow: props.flowOf?.(entry),
+        note: props.noteOf?.(entry),
+        hint: props.hintOf?.(entry),
+        repairs: props.repairsOf?.(entry) ?? []
     })));
 
     const expanded = ref(new Set<string>());
@@ -73,7 +80,7 @@
 <template>
     <div v-if="!rows.length && empty" class="detail-empty">{{ empty }}</div>
 
-    <template v-for="row in rows" :key="`${row.kind}:${row.id}`">
+    <template v-for="row in rows" :key="row.id">
         <div
             class="detail-row information-row"
             :class="[row.note?.tone, { expandable: row.kind === 'object' }]"
@@ -88,7 +95,10 @@
             <span v-if="row.kind === 'object'" class="object-icon">▱</span>
             <span v-else-if="row.flow" class="arrived-icon">↳</span>
 
-            <span class="detail-row-name">{{ row.name }}</span>
+            <span class="detail-row-name">
+                {{ row.name }}
+                <span v-if="row.hint" class="entry-hint">{{ row.hint }}</span>
+            </span>
 
             <ViaConnection v-if="row.flow?.connectionId" :flow="row.flow" @click.stop />
 
@@ -97,7 +107,7 @@
                 type="button"
                 class="repair-button"
                 :title="`Link it again from ${row.repairs[0]!.label}`"
-                @click.stop="emit('repair', row.kind, row.id, row.repairs[0]!)"
+                @click.stop="emit('repair', row.entry, row.repairs[0]!)"
             >
                 <i class="pi pi-link" />
                 {{ row.repairs[0]!.label }}
@@ -111,7 +121,7 @@
                 size="small"
                 class="repair-select"
                 @click.stop
-                @change="event => event.value && emit('repair', row.kind, row.id, event.value)"
+                @change="event => event.value && emit('repair', row.entry, event.value)"
             />
 
             <span v-if="row.kind === 'object'" class="detail-count">{{ row.fieldNames.length }}</span>
@@ -121,7 +131,7 @@
                 type="button"
                 class="detail-delete-button"
                 title="Remove"
-                @click.stop="emit('remove', row.kind, row.id)"
+                @click.stop="emit('remove', row.entry)"
             >
                 ×
             </button>
@@ -135,6 +145,13 @@
 </template>
 
 <style scoped>
+.entry-hint {
+    margin-left: 4px;
+
+    color: #94a3b8;
+    font-size: 11px;
+}
+
 .information-row.expandable {
     cursor: pointer;
 }

@@ -1,13 +1,13 @@
 import { usePartService } from "./part.service";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type FlowEnd, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useOutputUsageService } from "./outputUsage.service";
 import type { InformationSource } from "../types/informationField.type";
-import { getDataSectionRule, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
+import { getDataSectionRule, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type Entry, type ResourceType } from "../types/resource.type";
 
 // The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
 const HOLDER_ROLES: Record<DataRole, HolderRole> = {
@@ -25,6 +25,8 @@ export type InformationKind = 'field' | 'object';
 export interface ChainStep {
     resourceId: string;
     side?: 'input' | 'output';
+    // Which entry of that side, when the information is there more than once
+    entryId?: string;
     // The step is a resource drawn as a row inside the resource: a script that moves the information on, a file, or an
     // endpoint (dashboard, map, ...) where it is used
     componentId?: string;
@@ -88,6 +90,8 @@ export interface ChainHolder {
     role: HolderRole;
     // The data section of the resource it is in
     dataSection: DataSection;
+    // The entry, when the information is there more than once: each is a place of its own
+    entryId?: string;
     // Whether the place has the information itself; for a field it can also (or only) be inside objects
     direct: boolean;
     // The objects the field is part of at this place
@@ -131,7 +135,7 @@ export interface InformationChain {
 
 export function stepKey(step: ChainStep) {
     if (step.componentId) return `component:${step.componentId}`;
-    return `${step.resourceId}:${step.side ?? ''}`;
+    return `${step.resourceId}:${step.side ?? ''}${step.entryId ? `:${step.entryId}` : ''}`;
 }
 
 // The chain of a piece of information through the architecture: the flows it travels through (a script is a step
@@ -173,7 +177,7 @@ export function useInformationChainService() {
         });
 
         const holderSteps = holders.map(holderToStep);
-        const sourceStep = source && resourceStore.getResource(source.resourceId) ? getSourceStep(source) : undefined;
+        const sourceStep = source && resourceStore.getResource(source.resourceId) ? getSourceStep(source, id) : undefined;
         const flowEdges = sourceStep ? toSourceFlow(edges, sourceStep) : edges;
         const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.source), stepKey(edge.target)]));
         const ownInputKey = sourceStep?.side === 'output' ? stepKey({ resourceId: sourceStep.resourceId, side: 'input' }) : undefined;
@@ -222,9 +226,27 @@ export function useInformationChainService() {
     // ---- The source ----
 
     // An application has the information to send on at its output, and a file is a step of its own
-    function getSourceStep(source: InformationSource): ChainStep {
+    function getSourceStep(source: InformationSource, informationId: string): ChainStep {
         if (source.componentId) return { resourceId: source.resourceId, componentId: source.componentId };
-        return source.resourceType === 'application' ? { resourceId: source.resourceId, side: 'output' } : { resourceId: source.resourceId };
+        if (source.resourceType !== 'application') return { resourceId: source.resourceId };
+        // When it is there more than once, it starts at the one that nothing brings
+        const entries = resourceStore.getEntries(source.resourceId, 'output').filter(entry => entry.informationId === informationId);
+        const entry = entries.find(candidate => !informationFlowStore.getFlowsIntoEntry(candidate).length) ?? entries[0];
+        return toSideStep(source.resourceId, 'output', entry?.entryId);
+    }
+
+    // The entry, when the same information is in the data section more than once; otherwise the data section says enough
+    function getRepeatedEntryId(resourceId: string, dataSection: DataSection, entryId: string | undefined) {
+        const entries = resourceStore.getEntries(resourceId, dataSection);
+        const entry = entries.find(candidate => candidate.entryId === entryId);
+        if (!entry) return undefined;
+        return entries.filter(candidate => candidate.informationId === entry.informationId).length > 1 ? entryId : undefined;
+    }
+
+    // The input or output of an application as a step
+    function toSideStep(resourceId: string, side: 'input' | 'output', entryId: string | undefined): ChainStep {
+        const repeated = getRepeatedEntryId(resourceId, side, entryId);
+        return repeated ? { resourceId, side, entryId: repeated } : { resourceId, side };
     }
 
     // An application that is the source can also have the information as an input: without anything feeding that
@@ -315,15 +337,11 @@ export function useInformationChainService() {
     // A flow between two resources goes from the output of the source to the input of the target. A script or
     // file is a step of its own, inside its resource. Through an api connection the link shows the api
     function flowToEdge(flow: InformationFlow, carriedByObjectId?: string): ChainEdge {
-        const source = getPartStep(flow.source.resourceId);
-        if (resourceStore.getResource(flow.source.resourceId)?.type === 'application') {
-            source.side = flow.source.dataSection as ChainStep['side'];
-        }
-
-        const target = getPartStep(flow.target.resourceId);
-        if (resourceStore.getResource(flow.target.resourceId)?.type === 'application') {
-            target.side = flow.target.dataSection as ChainStep['side'];
-        }
+        const toStep = (end: FlowEnd) => resourceStore.getResource(end.resourceId)?.type === 'application'
+            ? toSideStep(end.resourceId, end.dataSection as 'input' | 'output', end.entryId)
+            : getPartStep(end.resourceId);
+        const source = toStep(flow.source);
+        const target = toStep(flow.target);
 
         const connection = connectionStore.getConnection(flow.connectionId);
         return {
@@ -339,7 +357,10 @@ export function useInformationChainService() {
         const resource = resourceStore.getResource(step.resourceId);
         if (resource?.type !== 'application' || !step.side || step.componentId) return [];
 
-        return resourceStore.getDataSection(resource, step.side).objectIds.filter(objectId => objectIds.includes(objectId));
+        const side = step.side;
+        return resourceStore.getEntries(resource, side)
+            .filter(entry => objectIds.includes(entry.informationId) && getRepeatedEntryId(resource.id, side, entry.entryId) === step.entryId)
+            .map(entry => entry.informationId);
     }
 
     function getObjectNames(objectIds: string[]) {
@@ -462,34 +483,35 @@ export function useInformationChainService() {
     // The step of the chain a place is: an application has an input and an output side
     function holderToStep(holder: ChainHolder): ChainStep {
         if (holder.componentId) return { resourceId: holder.resourceId, componentId: holder.componentId };
-        if (holder.role === 'input' || holder.role === 'output') return { resourceId: holder.resourceId, side: holder.role };
+        if (holder.role === 'input' || holder.role === 'output') return toSideStep(holder.resourceId, holder.role, holder.entryId);
         return { resourceId: holder.resourceId };
     }
 
-    // Whether a place with these fields and objects holds the information; for a field also inside one of its objects
-    function toHolder(
+    // The places in a data section that hold the information; for a field also inside one of its objects. Everything that
+    // holds it there is one place, except information that is there more than once: each of those is a place of its own
+    function toHolders(
         place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role' | 'dataSection'>,
-        kind: InformationKind,
+        partId: string,
         id: string,
-        containingObjectIds: string[],
-        fieldIds: string[],
-        objectIds: string[]
+        containingObjectIds: string[]
     ): ChainHolder[] {
-        const direct = kind === 'field' ? fieldIds.includes(id) : objectIds.includes(id);
-        const viaObjectIds = kind === 'field' ? objectIds.filter(objectId => containingObjectIds.includes(objectId)) : [];
-        if (!direct && !viaObjectIds.length) return [];
-        return [{ ...place, direct, objectIds: viaObjectIds }];
+        const groups = new Map<string | undefined, Entry[]>();
+        for (const entry of resourceStore.getEntries(partId, place.dataSection)) {
+            if (entry.informationId !== id && !containingObjectIds.includes(entry.informationId)) continue;
+            const entryId = getRepeatedEntryId(partId, place.dataSection, entry.entryId);
+            groups.set(entryId, [...(groups.get(entryId) ?? []), entry]);
+        }
+        return [...groups].map(([entryId, entries]) => ({
+            ...place,
+            ...(entryId ? { entryId } : {}),
+            direct: entries.some(entry => entry.informationId === id),
+            objectIds: entries.filter(entry => entry.informationId !== id).map(entry => entry.informationId)
+        }));
     }
 
     // Every place that holds the information: applications, tables, external elements, scripts, files and endpoints
     function getHolders(kind: InformationKind, id: string, containingObjectIds: string[]): ChainHolder[] {
         const holders: ChainHolder[] = [];
-        const add = (
-            place: Pick<ChainHolder, 'resourceId' | 'componentId' | 'role' | 'dataSection'>,
-            fieldIds: string[],
-            objectIds: string[]
-        ) => holders.push(...toHolder(place, kind, id, containingObjectIds, fieldIds, objectIds));
-
         // Every data section of every resource. A resource drawn as a row (a script, a file) is a place inside its parent
         const objectFieldIds = kind === 'object' ? informationObjectStore.getInformationObject(id)?.informationFieldIds ?? [] : [];
         for (const resource of resourceStore.resources) {
@@ -498,14 +520,13 @@ export function useInformationChainService() {
                 ? { resourceId: resource.parentId, componentId: resource.id }
                 : { resourceId: resource.id };
             for (const dataSection of rule.dataSections) {
-                const { fieldIds, objectIds } = resourceStore.getDataSection(resource, dataSection.name);
-                if (dataSection.onlyFields) {
-                    // A table only has fields: it holds an object when it has a column for each of the fields of the object
-                    const holdsObject = objectFieldIds.length > 0 && objectFieldIds.every(fieldId => fieldIds.includes(fieldId));
-                    add({ ...place, role: 'column', dataSection: dataSection.name }, fieldIds, holdsObject ? [id] : []);
-                }
-                else {
-                    add({ ...place, role: HOLDER_ROLES[dataSection.role], dataSection: dataSection.name }, fieldIds, objectIds);
+                const role = dataSection.onlyFields ? 'column' : HOLDER_ROLES[dataSection.role];
+                holders.push(...toHolders({ ...place, role, dataSection: dataSection.name }, resource.id, id, containingObjectIds));
+                if (!dataSection.onlyFields || !objectFieldIds.length) continue;
+                // A table only has fields: it holds an object when it has a column for each of the fields of the object
+                const { fieldIds } = resourceStore.getDataSection(resource, dataSection.name);
+                if (objectFieldIds.every(fieldId => fieldIds.includes(fieldId))) {
+                    holders.push({ ...place, role, dataSection: dataSection.name, direct: true, objectIds: [] });
                 }
             }
         }
@@ -558,7 +579,8 @@ export function useInformationChainService() {
             if (!type) continue;
             const rule = getDataSectionRule(type, holder.dataSection);
             if (!rule.receives && !rule.receivesInsideFrom?.length && !rule.receivesFromParent?.length) continue;
-            const arrives = flows.some(flow => flow.target.resourceId === partId && flow.target.dataSection === holder.dataSection);
+            const arrives = flows.some(flow => flow.target.resourceId === partId && flow.target.dataSection === holder.dataSection &&
+                (!holder.entryId || flow.target.entryId === holder.entryId));
             if (arrives) continue;
             const step = holderToStep(holder);
             breaks.push({
@@ -595,13 +617,14 @@ export function useInformationChainService() {
         // A field that is also (or only) inside output objects goes somewhere when it does on its own or in one of them
         for (const holder of holders) {
             if (holder.role !== 'output' || holder.componentId) continue;
-            const isDeadEnd = kind === 'field'
-                ? (!holder.direct || outputUsageService.isUnusedOutput(holder.resourceId, id)) &&
-                    holder.objectIds.every(objectId => outputUsageService.isUnusedOutput(holder.resourceId, objectId))
-                : outputUsageService.isUnusedOutput(holder.resourceId, id);
+            const isDeadEnd = resourceStore.getEntries(holder.resourceId, 'output')
+                .filter(entry => holder.entryId
+                    ? entry.entryId === holder.entryId
+                    : (holder.direct && entry.informationId === id) || holder.objectIds.includes(entry.informationId))
+                .every(entry => outputUsageService.isUnusedEntry(holder.resourceId, entry));
             if (!isDeadEnd) continue;
 
-            const step: ChainStep = { resourceId: holder.resourceId, side: 'output' };
+            const step = holderToStep(holder);
             breaks.push({
                 kind: 'deadEnd',
                 severity: 'error',

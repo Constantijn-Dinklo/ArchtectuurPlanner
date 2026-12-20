@@ -1,6 +1,7 @@
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useApiStore } from "../stores/api.store";
+import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { usePartService } from "./part.service";
 import { useInformationSourceService } from "./informationSource.service";
@@ -13,15 +14,21 @@ import {
     getParentDataSections,
     getSendingDataSections,
     isHolder,
-    type DataSection
+    type DataSection,
+    type Entry
 } from "../types/resource.type";
-import type { InformationKind } from "./dataSectionInformation.service";
+import { useDataSectionInformationService, type InformationKind } from "./dataSectionInformation.service";
+
+interface DataSectionRef {
+    resourceId: string;
+    dataSection: DataSection;
+}
 
 // One place information without a flow can be linked from again: a data section that holds it and may send it here
 export interface FlowRepair {
     key: string;
     label: string;
-    source: { resourceId: string; dataSection: DataSection };
+    source: { resourceId: string; dataSection: DataSection; entryId: string };
     connectionId: string | null;
 }
 
@@ -31,23 +38,16 @@ export interface FlowRepair {
 // - from its parent, from the data sections it receives from there (an endpoint from its application's output)
 // - through a connection into it, from what the other end sends, when the connection lets it through (an api only
 //   what it carries)
-// Only places that hold the information now are offered. Nothing is linked by itself: people choose
+// Only places that hold the information now, and do not send it here that way already, are offered. Nothing is linked by itself: people choose
 export function useFlowRepairService() {
     const resourceStore = useResourceStore();
     const connectionStore = useConnectionStore();
     const apiStore = useApiStore();
+    const informationFlowStore = useInformationFlowStore();
     const informationObjectStore = useInformationObjectStore();
     const { getHolderIds } = usePartService();
     const { describeConnection } = useInformationSourceService();
-
-    // A field also when it is inside an object there, since a single field can be sent out of an object
-    function holds(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string) {
-        const information = resourceStore.getDataSection(resourceId, dataSection);
-        if (kind === 'object') return information.objectIds.includes(informationId);
-        return information.fieldIds.includes(informationId) || information.objectIds.some(objectId =>
-            informationObjectStore.getInformationObject(objectId)?.informationFieldIds.includes(informationId)
-        );
-    }
+    const { getHoldingEntries, getEntryHint } = useDataSectionInformationService();
 
     // The same rule as the backend (getConnectionAllows): nothing through a connection that carries nothing, through an
     // api only what the api carries, otherwise anything
@@ -70,14 +70,28 @@ export function useFlowRepairService() {
         return `${resource?.name ?? 'Unknown'} ${label.toLowerCase()}`;
     }
 
-    function toRepair(source: FlowRepair['source'], connection?: Connection): FlowRepair {
+    // Whether the entry already sends the information to this data section this way: then it brings another entry there
+    function alreadySends(entryId: string, target: DataSectionRef, informationId: string, connection?: Connection) {
+        return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
+            flow.informationId === informationId && flow.connectionId === (connection?.id ?? null) &&
+            flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection
+        );
+    }
+
+    // A repair per entry that has the information there: with several, the label says which one it is
+    function toRepairs(resourceId: string, dataSection: DataSection, entry: Entry, target: DataSectionRef, connection?: Connection): FlowRepair[] {
         const route = connection ? ` (${describeConnection(connection)})` : '';
-        return {
-            key: `${source.resourceId}:${source.dataSection}:${connection?.id ?? ''}`,
-            label: `${describeSection(source.resourceId, source.dataSection)}${route}`,
-            source,
-            connectionId: connection?.id ?? null
-        };
+        const entries = getHoldingEntries(resourceId, dataSection, entry.kind, entry.informationId)
+            .filter(({ entryId }) => !alreadySends(entryId, target, entry.informationId, connection));
+        return entries.map(({ entryId }) => {
+            const hint = getEntryHint(resourceId, dataSection, entry.kind, entry.informationId, entryId);
+            return {
+                key: `${entryId}:${connection?.id ?? ''}`,
+                label: `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${route}`,
+                source: { resourceId, dataSection, entryId },
+                connectionId: connection?.id ?? null
+            };
+        });
     }
 
     // The resources a connection from this part reaches information from: the part itself when it holds information,
@@ -89,32 +103,31 @@ export function useFlowRepairService() {
         return [...(isHolder(part.type) ? [part] : []), ...inside];
     }
 
-    function getRepairs(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string): FlowRepair[] {
+    function getRepairs(resourceId: string, dataSection: DataSection, entry: Entry): FlowRepair[] {
         const resource = resourceStore.getResource(resourceId);
         if (!resource) return [];
         const repairs: FlowRepair[] = [];
+        const target = { resourceId, dataSection };
 
         for (const internalFlow of getInternalFlows(resource.type).filter(internalFlow => internalFlow.to === dataSection)) {
-            if (holds(resourceId, internalFlow.from, kind, informationId)) repairs.push(toRepair({ resourceId, dataSection: internalFlow.from }));
+            repairs.push(...toRepairs(resourceId, internalFlow.from, entry, target));
         }
 
         const parent = resourceStore.getResource(resource.parentId);
         if (parent) {
             for (const parentSection of getParentDataSections(parent.type, resource.type, dataSection)) {
-                if (holds(parent.id, parentSection, kind, informationId)) repairs.push(toRepair({ resourceId: parent.id, dataSection: parentSection }));
+                repairs.push(...toRepairs(parent.id, parentSection, entry, target));
             }
         }
 
         if (getDataSectionRule(resource.type, dataSection).receives) {
             const connections = getHolderIds(resourceId).flatMap(holderId => connectionStore.getConnectionsInto(holderId));
             for (const connection of connections) {
-                if (!connectionAllows(connection, kind, informationId)) continue;
+                if (!connectionAllows(connection, entry.kind, entry.informationId)) continue;
                 for (const sender of getSendersThrough(connection.source.id)) {
                     if (sender.id === resourceId) continue;
                     for (const senderSection of getSendingDataSections(sender.type)) {
-                        if (holds(sender.id, senderSection, kind, informationId)) {
-                            repairs.push(toRepair({ resourceId: sender.id, dataSection: senderSection }, connection));
-                        }
+                        repairs.push(...toRepairs(sender.id, senderSection, entry, target, connection));
                     }
                 }
             }
@@ -124,10 +137,11 @@ export function useFlowRepairService() {
     }
 
     // Links it again: the flow from there, through the connection when it comes from another resource
-    function repair(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string, chosen: FlowRepair) {
-        const idKey = kind === 'field' ? 'informationFieldId' : 'informationObjectId';
-        return resourceStore.addInformation(resourceId, dataSection, kind, {
-            [idKey]: informationId,
+    function repair(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowRepair) {
+        const idKey = entry.kind === 'field' ? 'informationFieldId' : 'informationObjectId';
+        return resourceStore.addInformation(resourceId, dataSection, entry.kind, {
+            [idKey]: entry.informationId,
+            entryId: entry.entryId,
             source: chosen.source,
             connectionId: chosen.connectionId
         });

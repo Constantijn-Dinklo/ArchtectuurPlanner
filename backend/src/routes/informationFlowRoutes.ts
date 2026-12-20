@@ -13,11 +13,11 @@ function getKind(value: unknown) {
     return value as Kind;
 }
 
-// One end of a flow in a request: { resourceId, dataSection }, both always given
+// One end of a flow in a request: { resourceId, dataSection }, both always given, and the entry when it is chosen
 function getEnd(value: any) {
     if(!value || typeof value.resourceId !== 'string') throw new Error("Choose both ends of the flow");
     if(!DATA_SECTION_NAMES.includes(value.dataSection)) throw new Error("Choose the data section of both ends of the flow");
-    return { resourceId: value.resourceId, dataSection: value.dataSection as DataSection };
+    return { resourceId: value.resourceId, dataSection: value.dataSection as DataSection, entryId: typeof value.entryId === 'string' ? value.entryId : undefined };
 }
 
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {

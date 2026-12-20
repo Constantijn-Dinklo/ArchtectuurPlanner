@@ -2,8 +2,8 @@
     import { computed } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
-    import { findDataSection } from '../../types/resource.type';
+    import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
+    import { findDataSection, type Entry } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
     import { useFlowRepairService } from '../../services/flowRepair.service';
     import NewInformationRow from './NewInformationRow.vue';
@@ -23,21 +23,10 @@
     // The contains of the resource, as its type table describes it: its label, and whether it only holds fields
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'contains') : undefined);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'contains'));
-    const count = computed(() => {
-        const held = resourceStore.getDataSection(props.resourceId, 'contains');
-        return held.fieldIds.length + held.objectIds.length;
-    });
+    const count = computed(() => resourceStore.getEntries(props.resourceId, 'contains').length);
 
-    function flowOf(kind: InformationKind, id: string) {
-        return dataSectionInformationService.getArrivingFlow(props.resourceId, 'contains', kind, id);
-    }
-
-    function noteOf(kind: InformationKind, id: string): RowNote | undefined {
-        return dataSectionInformationService.getMissingFlowNote(props.resourceId, 'contains', kind, id);
-    }
-
-    function remove(kind: InformationKind, id: string) {
-        resourceStore.removeInformation(props.resourceId, 'contains', kind, id);
+    function remove(entry: Entry) {
+        resourceStore.removeInformation(props.resourceId, 'contains', entry.entryId);
     }
 </script>
 
@@ -50,9 +39,8 @@
 
         <div class="detail-subtitle">Written to it</div>
         <InformationRows
-            :field-ids="information.arrived.fieldIds"
-            :object-ids="information.arrived.objectIds"
-            :flow-of="flowOf"
+            :entries="information.arrived"
+            :flow-of="dataSectionInformationService.getArrivingFlow"
             empty="Nothing is written to it yet"
             removable
             @remove="remove"
@@ -60,11 +48,10 @@
 
         <div class="detail-subtitle">Without a flow</div>
         <InformationRows
-            :field-ids="information.withoutFlow.fieldIds"
-            :object-ids="information.withoutFlow.objectIds"
-            :repairs-of="(kind, id) => flowRepairService.getRepairs(resourceId, 'contains', kind, id)"
-            @repair="(kind, id, chosen) => flowRepairService.repair(resourceId, 'contains', kind, id, chosen)"
-            :note-of="noteOf"
+            :entries="information.withoutFlow"
+            :repairs-of="entry => flowRepairService.getRepairs(resourceId, 'contains', entry)"
+            @repair="(entry, chosen) => flowRepairService.repair(resourceId, 'contains', entry, chosen)"
+            :note-of="entry => dataSectionInformationService.getMissingFlowNote(resourceId, entry)"
             removable
             @remove="remove"
         />

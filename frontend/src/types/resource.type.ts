@@ -23,12 +23,15 @@ interface DataRoleRule {
     removedWithLastFlow?: boolean;
     // What an external element receives is exactly what the flows to it bring, so it is never changed by hand
     followsFlows?: boolean;
+    // Information that arrives from several places is stored once (one column of a table, written by two scripts).
+    // Elsewhere every flow that arrives has an entry of its own
+    oneEntryPerInformation?: boolean;
 }
 
 export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
     input: { sends: false, receives: true, removedWithLastFlow: true },
     output: { sends: true, receives: false, receivesInsideFrom: ['input'] },
-    contains: { sends: true, receives: true },
+    contains: { sends: true, receives: true, oneEntryPerInformation: true },
     provides: { sends: true, receives: false },
     receives: { sends: false, receives: true, followsFlows: true },
     uses: { sends: false, receives: false, receivesFromParent: ['output'], removedWithLastFlow: true }
@@ -190,6 +193,16 @@ export const RESOURCE_TYPES: Record<ResourceType, ResourceTypeRule> = {
 
 // <-- A resource -->
 
+// One field or object in a data section. The same information can be in a data section more than once, each time as an
+// entry of its own: flows go from entry to entry
+export interface Entry {
+    entryId: string;
+    kind: Kind;
+    // The field or the object, depending on the kind
+    informationId: string;
+}
+
+// What is in a data section, however often it is there
 export interface DataSectionInformation {
     fieldIds: string[];
     objectIds: string[];
@@ -208,7 +221,7 @@ export interface Resource {
     // The resource it is inside of; null when it is on its own
     parentId: string | null;
     // Only the data sections of its type are there
-    information: Partial<Record<DataSection, DataSectionInformation>>;
+    information: Partial<Record<DataSection, Entry[]>>;
 
     // The fields only some types have
     // Application

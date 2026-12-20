@@ -2,6 +2,7 @@ import { computed } from "vue";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
+import type { Entry } from "../types/resource.type";
 
 // An output of a resource is a dead end when no flow carries it from that resource to another resource: another
 // application, a table, or one of its own endpoints (dashboard, map, download, ...).
@@ -22,6 +23,13 @@ export function useOutputUsageService() {
 
     function isUnusedOutput(resourceId: string, informationId: string) {
         return !usedOutputs.value.has(`${resourceId}:${informationId}`);
+    }
+
+    // The same for one entry of an output, when the information is there more than once
+    function isUnusedEntry(resourceId: string, entry: Entry) {
+        return !informationFlowStore.getFlowsOutOfEntry(entry.entryId).some(flow =>
+            flow.informationId === entry.informationId && flow.target.resourceId !== resourceId
+        );
     }
 
     // Per api: the ids of the fields and objects that go through one of its connections
@@ -46,5 +54,5 @@ export function useOutputUsageService() {
         return !fieldIds.some(fieldId => used.has(fieldId));
     }
 
-    return { isUnusedOutput, isUnusedInApi };
+    return { isUnusedOutput, isUnusedEntry, isUnusedInApi };
 }

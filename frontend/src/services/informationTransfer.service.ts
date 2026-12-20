@@ -123,5 +123,5 @@ export function useInformationTransferService() {
         return warnings;
     }
 
-    return { getUnsentInputSource, getConnectionWarnings };
+    return { isSentByApi, getUnsentInputSource, getConnectionWarnings };
 }

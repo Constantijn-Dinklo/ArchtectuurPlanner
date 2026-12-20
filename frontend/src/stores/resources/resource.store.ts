@@ -5,7 +5,7 @@ import api from "../../helpers/axios";
 import { mergeById, shareRequest, updateInPlace } from "../../helpers/mergeById";
 import type { InformationField } from "../../types/informationField.type";
 import type { InformationObject, ResolvedInformationObject } from "../../types/informationObject.type";
-import type { Kind, Resource, ResourceType, DataSection, DataSectionInformation } from "../../types/resource.type";
+import type { Entry, Kind, Resource, ResourceType, DataSection, DataSectionInformation } from "../../types/resource.type";
 import { useInformationFieldStore } from "../information/informationField.store";
 import { useInformationObjectStore } from "../information/informationObject.store";
 import { useViewStore } from "../canvas/view.store";
@@ -26,7 +26,7 @@ interface DeleteResponse {
     viewNodeIds: string[];
 }
 
-const NO_INFORMATION: DataSectionInformation = Object.freeze({ fieldIds: [], objectIds: [] }) as DataSectionInformation;
+const NO_ENTRIES: Entry[] = [];
 
 export const useResourceStore = defineStore('resource', () => {
     const resources = ref<Resource[]>([]);
@@ -79,9 +79,17 @@ export const useResourceStore = defineStore('resource', () => {
         return types.flatMap(type => byType.value.get(type) ?? []);
     }
 
-    function getDataSection(resource: Resource | string | undefined, dataSection: DataSection): DataSectionInformation {
+    // Every entry in the data section: information that is there twice has two
+    function getEntries(resource: Resource | string | undefined, dataSection: DataSection): Entry[] {
         const found = typeof resource === 'string' ? getResource(resource) : resource;
-        return found?.information?.[dataSection] ?? NO_INFORMATION;
+        return found?.information?.[dataSection] ?? NO_ENTRIES;
+    }
+
+    // Which fields and objects are in the data section, each once
+    function getDataSection(resource: Resource | string | undefined, dataSection: DataSection): DataSectionInformation {
+        const entries = getEntries(resource, dataSection);
+        const getIds = (kind: Kind) => [...new Set(entries.filter(entry => entry.kind === kind).map(entry => entry.informationId))];
+        return { fieldIds: getIds('field'), objectIds: getIds('object') };
     }
 
     function getDataSectionFields(resource: Resource | string | undefined, dataSection: DataSection): InformationField[] {
@@ -212,15 +220,11 @@ export const useResourceStore = defineStore('resource', () => {
         }
     }
 
-    function getInformationPath(id: string, dataSection: DataSection, kind: Kind) {
-        return `/resources/${id}/information/${dataSection}/${kind === 'field' ? 'fields' : 'objects'}`;
-    }
-
     // A new field or object, or an existing one. One that comes from another resource also gets the flow from
     // there, and a connection when there was none
     async function addInformation(id: string, dataSection: DataSection, kind: Kind, information: object) {
         try {
-            const res = await api.post<ResourceWithInformation>(getInformationPath(id, dataSection, kind), kind === 'field'
+            const res = await api.post<ResourceWithInformation>(`/resources/${id}/information/${dataSection}/${kind === 'field' ? 'fields' : 'objects'}`, kind === 'field'
                 ? { informationField: information }
                 : { informationObject: information });
             apply(res.data);
@@ -232,9 +236,9 @@ export const useResourceStore = defineStore('resource', () => {
     }
 
     // What a resource no longer holds, it no longer receives or sends on from there
-    async function removeInformation(id: string, dataSection: DataSection, kind: Kind, informationId: string) {
+    async function removeInformation(id: string, dataSection: DataSection, entryId: string) {
         try {
-            const res = await api.delete<ResourceWithInformation>(`${getInformationPath(id, dataSection, kind)}/${informationId}`);
+            const res = await api.delete<ResourceWithInformation>(`/resources/${id}/information/${dataSection}/${entryId}`);
             apply(res.data);
             await refreshAfterChange();
         }
@@ -249,6 +253,7 @@ export const useResourceStore = defineStore('resource', () => {
         getParent,
         getChildren,
         getByType,
+        getEntries,
         getDataSection,
         getDataSectionFields,
         getDataSectionObjects,

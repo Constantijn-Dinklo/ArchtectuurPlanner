@@ -31,7 +31,9 @@
     }
 
     function removeProvided(kind: Kind, informationId: string) {
-        if (external.value) resourceStore.removeInformation(external.value.id, 'provides', kind, informationId);
+        const entry = resourceStore.getEntries(external.value, 'provides')
+            .find(candidate => candidate.kind === kind && candidate.informationId === informationId);
+        if (external.value && entry) resourceStore.removeInformation(external.value.id, 'provides', entry.entryId);
     }
 
     const newProvidedFieldName = ref('');

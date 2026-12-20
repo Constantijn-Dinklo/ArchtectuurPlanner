@@ -1,15 +1,16 @@
 <script setup lang="ts">
     import { computed, ref, watch } from 'vue';
     import { useConnectionStore } from '../../stores/connection.store';
+    import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { byLabel, useConnectionEndOptions } from '../../services/connectionEndOptions.service';
     import { Select } from 'primevue';
     import { useConnectionParts, type PartOption } from '../../services/connectionParts.service';
-    import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
+    import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd, InformationOption } from '../../types/connectionEnd.types';
     import { getConnectionKindRule, type Connection, type ConnectionInput, type ConnectionKind, type PartType } from '../../types/connection.types';
-    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields } from '../../types/resource.type';
+    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields, type Kind } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
     // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
@@ -37,6 +38,7 @@
     const informationSourceService = useInformationSourceService();
     const { getEndFieldOptions, getEndObjectOptions } = useConnectionEndOptions();
     const connectionParts = useConnectionParts();
+    const { getEntryOptions } = useDataSectionInformationService();
 
     const isIncoming = computed(() => props.direction === 'incoming');
 
@@ -125,14 +127,26 @@
         return isIncoming.value ? end : { ...end, resourceId: props.resourceId };
     }
 
+    // Information the sender has more than once can be picked from each of its entries
+    function perEntry(end: ConnectionEnd, kind: Kind, options: InformationOption[]): InformationOption[] {
+        const source = getFlowEnds(end.resourceId)?.source;
+        if (!source) return options;
+        return options.flatMap(option => {
+            const entryOptions = getEntryOptions(source.resourceId, source.dataSection, kind, option.id, entryId =>
+                informationFlowStore.getFlowsOutOfEntry(entryId).some(flow => (end as FlowEnd).flowIds.get(option.id)?.includes(flow.id))
+            );
+            return entryOptions.length > 1 ? entryOptions : [option];
+        });
+    }
+
     function getFieldOptions(end: ConnectionEnd) {
-        return byLabel(getEndFieldOptions(getSenderEnd(end)));
+        return perEntry(end, 'field', byLabel(getEndFieldOptions(getSenderEnd(end))));
     }
 
     function getObjectOptions(end: ConnectionEnd) {
         const receiverType = partService.getPart(end.resourceId)?.type;
         if (!isIncoming.value && receiverType && receivesOnlyFields(receiverType)) return [];
-        return byLabel(getEndObjectOptions(getSenderEnd(end)));
+        return perEntry(end, 'object', byLabel(getEndObjectOptions(getSenderEnd(end))));
     }
 
     // A script reads and writes, an application receives and sends
@@ -235,24 +249,25 @@
     }
 
     // Only existing information is received or sent: new information is made in the inputs or outputs
-    async function addInformation(index: number, kind: 'field' | 'object', informationId: string) {
+    async function addInformation(index: number, kind: Kind, informationId: string, entryId: string | undefined) {
         const end = ends.value[index];
         const flowEnds = end && getFlowEnds(end.resourceId);
         if (!end || !flowEnds) return;
         await informationFlowStore.addFlow({
             kind,
             informationId,
-            ...flowEnds,
+            source: { ...flowEnds.source, entryId },
+            target: flowEnds.target,
             connectionId: end.connectionId ?? null
         });
     }
 
     function addField(index: number, information: InformationFieldToAdd) {
-        if ('informationFieldId' in information) addInformation(index, 'field', information.informationFieldId);
+        if ('informationFieldId' in information) addInformation(index, 'field', information.informationFieldId, information.sourceEntryId);
     }
 
     function addObject(index: number, information: InformationObjectToAdd) {
-        if ('informationObjectId' in information) addInformation(index, 'object', information.informationObjectId);
+        if ('informationObjectId' in information) addInformation(index, 'object', information.informationObjectId, information.sourceEntryId);
     }
 
     function removeInformation(index: number, informationId: string) {
