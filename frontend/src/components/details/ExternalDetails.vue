@@ -10,6 +10,7 @@
     import type { InformationField } from '../../types/informationField.type';
     import type { InformationObject } from '../../types/informationObject.type';
     import ApisSection from './ApisSection.vue';
+    import InformationRows from './InformationRows.vue';
     import InformationFlowsSection from './InformationFlowsSection.vue';
 
     const props = defineProps<{
@@ -23,17 +24,14 @@
     const external = computed(() => resourceStore.getResource(props.externalId));
 
     // What it provides is set by hand; what it receives follows the flows to it (Receives from)
-    const providedFields = computed(() => resourceStore.getDataSectionFields(external.value, 'provides'));
-    const providedObjects = computed(() => resourceStore.getDataSectionObjects(external.value, 'provides'));
+    const provided = computed(() => resourceStore.getLooseEntries(external.value, 'provides'));
 
     function addProvided(kind: Kind, information: object) {
         if (external.value) resourceStore.addInformation(external.value.id, 'provides', kind, information);
     }
 
-    function removeProvided(kind: Kind, informationId: string) {
-        const entry = resourceStore.getEntries(external.value, 'provides')
-            .find(candidate => candidate.kind === kind && candidate.informationId === informationId);
-        if (external.value && entry) resourceStore.removeInformation(external.value.id, 'provides', entry.entryId);
+    function isProvided(informationId: string) {
+        return provided.value.some(entry => entry.informationId === informationId);
     }
 
     const newProvidedFieldName = ref('');
@@ -159,60 +157,27 @@
             <div class="detail-section-title">
                 <span>Provides</span>
                 <span class="detail-count">
-                    {{ providedObjects.length + providedFields.length }}
+                    {{ provided.length }}
                 </span>
             </div>
 
-            <div
-                v-if="!providedObjects.length && !providedFields.length"
-                class="detail-empty"
-            >
-                Nothing provided yet. Add the information that can be read from this element.
-            </div>
-
-            <div class="detail-subtitle" v-if="providedObjects.length">Information objects</div>
-            <div
-                v-for="informationObject in providedObjects"
-                :key="informationObject.id"
-                class="detail-row"
-                :title="informationObject.informationFields.map(field => field.fieldName).join(', ') || 'No fields'"
-            >
-                <span class="detail-row-icon object-icon">▱</span>
-                <span class="detail-row-name">{{ informationObject.objectName }}</span>
-                <span class="detail-count">{{ informationObject.informationFields.length }}</span>
-                <button
-                    type="button"
-                    class="detail-delete-button"
-                    title="No longer provided"
-                    @click="removeProvided('object', informationObject.id)"
-                >
-                    ×
-                </button>
-            </div>
-
-            <div class="detail-subtitle" v-if="providedFields.length">Information fields</div>
-            <div
-                v-for="field in providedFields"
-                :key="field.id"
-                class="detail-row"
-            >
-                <span class="detail-row-name">{{ field.fieldName }}</span>
-                <button
-                    type="button"
-                    class="detail-delete-button"
-                    title="No longer provided"
-                    @click="removeProvided('field', field.id)"
-                >
-                    ×
-                </button>
-            </div>
+            <!-- It starts here, so nothing has to bring it -->
+            <InformationRows
+                :resource-id="external.id"
+                data-section="provides"
+                :entries="provided"
+                :note-of="() => undefined"
+                empty="Nothing provided yet. Add the information that can be read from this element."
+                removable
+                editable
+            />
 
             <Select
                 :model-value="undefined"
                 :options="allInformationObjects"
                 option-label="objectName"
                 :option-disabled="(informationObject: InformationObject) =>
-                    providedObjects.some(provided => provided.id === informationObject.id)"
+                    isProvided(informationObject.id)"
                 placeholder="+ Add existing object"
                 filter
                 filter-placeholder="Search object"
@@ -246,7 +211,7 @@
                 :options="allInformationFields"
                 option-label="fieldName"
                 :option-disabled="(field: InformationField) =>
-                    providedFields.some(provided => provided.id === field.id)"
+                    isProvided(field.id)"
                 placeholder="+ Add existing field"
                 filter
                 filter-placeholder="Search field"

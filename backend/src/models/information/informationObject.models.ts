@@ -1,10 +1,27 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
+import { Kind, KINDS } from '../../types/information.type';
 import { IInformationSource, InformationSourceSchema, SOURCE_METHODS, SourceMethod } from './informationSource.model';
+
+// A field or another object in an object
+export interface IObjectChild {
+    kind: Kind;
+    id: Types.ObjectId;
+}
+
+// id: false, because mongoose otherwise adds an id of its own that hides this one
+const ObjectChildSchema = new Schema<IObjectChild>(
+    {
+        kind: { type: Schema.Types.String, enum: KINDS, required: true },
+        id: { type: Schema.Types.ObjectId, required: true }
+    },
+    { _id: false, id: false }
+);
 
 export interface IInformationObject extends Document {
     environmentId: Types.ObjectId;
     objectName: string;
-    informationFieldIds: Types.ObjectId[];
+    // Everything it has been given anywhere. An object never contains itself, also not further down
+    children: IObjectChild[];
     source: IInformationSource | null;
     sourceMethod: SourceMethod | null;
 }
@@ -20,10 +37,9 @@ const InformationObjectSchema = new Schema<IInformationObject>({
         type: Schema.Types.String,
         required: true,
     },
-    informationFieldIds: {
-        type: [Schema.Types.ObjectId],
-        ref: 'InformationField',
-        required: true
+    children: {
+        type: [ObjectChildSchema],
+        default: []
     },
     source: {
         type: InformationSourceSchema,

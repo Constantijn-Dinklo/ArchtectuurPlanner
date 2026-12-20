@@ -17,6 +17,8 @@ export interface ConnectionEndTarget {
 export interface ConnectionEnd extends ConnectionEndTarget {
     informationFieldIds: string[];
     informationObjectIds: string[];
+    // Per object: the names of what goes along in it
+    contents?: Map<string, string[]>;
 }
 
 // Information that can be picked in an InformationEditor

@@ -3,6 +3,7 @@
     import { useConnectionStore } from '../../stores/connection.store';
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
+    import { useFlowItemsService } from '../../services/flowItems.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { byLabel, useConnectionEndOptions } from '../../services/connectionEndOptions.service';
@@ -28,7 +29,9 @@
     }>();
 
     interface FlowEnd extends ConnectionEnd {
-        // The flows per piece of information on this end
+        // Every flow on this end
+        flows: InformationFlow[];
+        // The flows per piece of information that goes on its own. What is in an object goes along with the object
         flowIds: Map<string, string[]>;
     }
 
@@ -38,6 +41,7 @@
     const informationSourceService = useInformationSourceService();
     const { getEndFieldOptions, getEndObjectOptions } = useConnectionEndOptions();
     const connectionParts = useConnectionParts();
+    const { getFlowItems } = useFlowItemsService();
     const { getEntryOptions } = useDataSectionInformationService();
 
     const isIncoming = computed(() => props.direction === 'incoming');
@@ -71,10 +75,12 @@
 
         function getEnd(target: ConnectionEndTarget) {
             const key = `${target.resourceId}:${target.connectionId ?? ''}`;
-            const end = byKey.get(key) ?? {
+            const end: FlowEnd = byKey.get(key) ?? {
                 ...target,
                 informationFieldIds: [],
                 informationObjectIds: [],
+                contents: new Map(),
+                flows: [],
                 flowIds: new Map()
             };
             byKey.set(key, end);
@@ -96,10 +102,7 @@
         function addFlow(flow: InformationFlow) {
             const otherId = getOtherId(flow.source.resourceId, flow.target.resourceId);
             if (!otherId) return;
-            const end = getConnectionEnd(otherId, connectionStore.getConnection(flow.connectionId));
-            const ids = flow.kind === 'field' ? end.informationFieldIds : end.informationObjectIds;
-            if (!ids.includes(flow.informationId)) ids.push(flow.informationId);
-            end.flowIds.set(flow.informationId, [...(end.flowIds.get(flow.informationId) ?? []), flow.id]);
+            getConnectionEnd(otherId, connectionStore.getConnection(flow.connectionId)).flows.push(flow);
         }
 
         // The connections first, so they keep their order when information is added
@@ -110,6 +113,14 @@
         informationFlowStore.flows.forEach(addFlow);
 
         pending.value.forEach(getEnd);
+
+        for (const end of byKey.values()) {
+            for (const item of getFlowItems(end.flows)) {
+                (item.kind === 'field' ? end.informationFieldIds : end.informationObjectIds).push(item.informationId);
+                end.flowIds.set(item.informationId, item.flowIds);
+                end.contents?.set(item.informationId, item.children.map(child => child.label));
+            }
+        }
         return [...byKey.values()];
     });
 
@@ -127,15 +138,16 @@
         return isIncoming.value ? end : { ...end, resourceId: props.resourceId };
     }
 
-    // Information the sender has more than once can be picked from each of its entries
+    // Information the sender has more than once can be picked from each of its entries, and an object again when not
+    // everything in it goes yet
     function perEntry(end: ConnectionEnd, kind: Kind, options: InformationOption[]): InformationOption[] {
         const source = getFlowEnds(end.resourceId)?.source;
         if (!source) return options;
         return options.flatMap(option => {
             const entryOptions = getEntryOptions(source.resourceId, source.dataSection, kind, option.id, entryId =>
-                informationFlowStore.getFlowsOutOfEntry(entryId).some(flow => (end as FlowEnd).flowIds.get(option.id)?.includes(flow.id))
+                (end as FlowEnd).flows.some(flow => flow.source.entryId === entryId)
             );
-            return entryOptions.length > 1 ? entryOptions : [option];
+            return entryOptions.length ? entryOptions : [option];
         });
     }
 

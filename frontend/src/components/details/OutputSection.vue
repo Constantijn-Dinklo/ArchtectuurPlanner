@@ -8,7 +8,6 @@
     import { findDataSection, type Entry } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRows from './InformationRows.vue';
-    import { useFlowRepairService } from '../../services/flowRepair.service';
     import NewInformationRow from './NewInformationRow.vue';
 
     // What a resource puts out: what it forwards from its input (a flow inside the resource), and new information
@@ -20,13 +19,12 @@
     const resourceStore = useResourceStore();
     const outputUsageService = useOutputUsageService();
     const dataSectionInformationService = useDataSectionInformationService();
-    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
     // The output of the resource, as its type table describes it: its label, and whether it only holds fields
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'output') : undefined);
-    const count = computed(() => resourceStore.getEntries(props.resourceId, 'output').length);
+    const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'output').length);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'output'));
 
     // What can be forwarded: what comes into the input, also a single field out of an object
@@ -38,10 +36,6 @@
         );
         return { fields: getOptions('field'), objects: getOptions('object') };
     });
-
-    function hintOf(entry: Entry) {
-        return dataSectionInformationService.getEntryHint(props.resourceId, 'output', entry.kind, entry.informationId, entry.entryId);
-    }
 
     function noteOf(entry: Entry): RowNote | undefined {
         const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, entry);
@@ -68,12 +62,12 @@
 
         <div class="detail-subtitle">Forwarded</div>
         <InformationRows
+            :resource-id="resourceId"
+            data-section="output"
             :entries="information.arrived"
-            :flow-of="dataSectionInformationService.getArrivingFlow"
             :note-of="noteOf"
-            :hint-of="hintOf"
             removable
-            @remove="entry => resourceStore.removeInformation(resourceId, 'output', entry.entryId)"
+            editable
         />
         <div class="information-pickers">
             <Select
@@ -107,13 +101,12 @@
 
         <div class="detail-subtitle">Without a flow</div>
         <InformationRows
+            :resource-id="resourceId"
+            data-section="output"
             :entries="information.withoutFlow"
-            :repairs-of="entry => flowRepairService.getRepairs(resourceId, 'output', entry)"
-            @repair="(entry, chosen) => flowRepairService.repair(resourceId, 'output', entry, chosen)"
             :note-of="noteOf"
-            :hint-of="hintOf"
             removable
-            @remove="entry => resourceStore.removeInformation(resourceId, 'output', entry.entryId)"
+            editable
         />
         <NewInformationRow
             :fields-only="section?.onlyFields"

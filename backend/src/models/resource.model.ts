@@ -24,13 +24,16 @@ export interface IEntry {
     kind: Kind;
     // The field or the object, depending on the kind
     informationId: Types.ObjectId;
+    // The entry of the object it is in, in the same data section; null when it is loose
+    parentEntryId: Types.ObjectId | null;
 }
 
 const EntrySchema = new Schema<IEntry>(
     {
         entryId: { type: Schema.Types.ObjectId, required: true },
         kind: { type: Schema.Types.String, enum: KINDS, required: true },
-        informationId: { type: Schema.Types.ObjectId, required: true }
+        informationId: { type: Schema.Types.ObjectId, required: true },
+        parentEntryId: { type: Schema.Types.ObjectId, default: null }
     },
     { _id: false }
 );

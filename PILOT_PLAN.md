@@ -62,16 +62,21 @@ An api stays what an application or external element publishes, not a resource: 
 
 ## Step 8: Updating how information is handled
 
-The design (agreed 2026-12-20), built in these steps. There is no migration: the environment is cleared before a step that changes how something is stored (1, 2 and 4).
+The design (agreed 2026-12-20), built in these steps. There is no migration: the environment is cleared before a step that changes how something is stored (1 to 4).
 
 - [x] 1. One flow table: `FieldFlow` and `ObjectFlow` are one `InformationFlow` with a `kind` and an `informationId`. Everything works as before
 - [x] 2. Entries: a data section holds entries instead of `fieldIds` and `objectIds`, and a flow end points to an entry. The chain and linking again follow the entries. The same information can be in a data section more than once:
   - Two resources that send the same field to one input each give it an entry; the details say where each came from. A table or file keeps one (`oneEntryPerInformation` in `DATA_ROLES`)
   - A new flow first uses an entry that nothing brings yet
   - The canvas still shows information once per data section, and the connection card groups its flows per field or object
-  - Until step 3, a single field sent out of an object leaves from the entry of that object
   - What an api carries is only changed on the api itself. When the output of its application no longer has something, it stays on the api with a warning that nothing brings it there
-- [ ] 3. Objects in objects: `children` of an object, entries in an object entry, the rules for sending, removing and adding, and the check that an object never contains itself
+- [x] 3. Objects in objects: `children` of an object, entries in an object entry, the rules for sending, removing and adding, and the check that an object never contains itself. Decided while building:
+  - Sending an object again sends only what is new in it; the picker then says "(send what is new in it)"
+  - An entry can be put in an object of the same data section, or taken out of it, in the details and by dragging on the canvas. Its flows stay with it, and places further on stay as they are
+  - On the canvas, information can only be dragged within one resource: into or out of an object, or from the input to the output. Dragging it out of the node removes it from the object at that place
+  - Putting an existing object somewhere without a flow (what an external element provides, or choosing a source) puts everything in its definition there
+  - Linking an object again brings everything the object holds at the source
+  - An object whose flow is removed stays while something in it still arrives another way
 - [ ] 4. Apis: how an api refers to what it carries (to be decided; proposed: the entries of the output of its application)
 - [ ] 5. The tree: one collapsible tree to show information and one to pick it, instead of the separate pickers listed below
 
@@ -80,7 +85,7 @@ The design (agreed 2026-12-20), built in these steps. There is no migration: the
 - **A field is the identity of a piece of information**, as it is now: `{ id, fieldName, source, sourceMethod }`. The `email` column in a table and `email` in a message built from it are the same field, so its lineage goes on whatever it is packed in. Later: a type (integer, string, boolean, ...) and a repeated marker (a list).
 - **An object groups fields and other objects**: `{ id, objectName, children: { kind: 'field' | 'object', id }[] }`. Its definition is everything it has been given anywhere, and can be empty while its contents are not known yet. An object never contains itself, also not further down. There are no versions: a form that grows is the same object. It has no source for now; that will likely come back.
 - **A data section holds entries, of fields and of objects**: `{ entryId, kind: 'field' | 'object', informationId, parentEntryId }`. `parentEntryId` is the object entry it sits in, in the same data section, or null when it is loose (a table column). An object entry without children is an empty object. The same field or object can be in a section more than once, each time as its own entry; that is not forbidden, but later gets a warning about duplicate information.
-- **Putting something in an object entry adds it to the definition** of the object when it is not in there yet. Nothing is added to the other places the object is. How a definition is shown is worked out later, with the data catalogue.
+- **Putting something in an object entry adds it to the definition** of the object when it is not in there yet. Nothing is added to the other places the object is. Something can only be removed from the definition when no place has it in that object any more; otherwise the message names those places. How a definition is shown is worked out later, with the data catalogue.
 
 ### Flows
 
@@ -152,8 +157,7 @@ The flows from App A output to App B output are those of example 2. Then:
 
 ### Open points
 
-- What happens to entries when something is removed from the definition of an object: they become loose, or are removed with their flows
-- Choosing where a field lands: when Form is already in App C input and `approval` is sent there later, it arrives loose, next to Form. The user needs a way to put it in Form instead, such as dropping it on Form. Proposed: loose by default, with that choice in the picker
+- Choosing where a field lands: when Form is already in App C input and `approval` is sent there on its own later, it arrives loose, next to Form. It can then be put in Form by hand. Still to decide: whether the picker should offer that choice when sending
 - The tree in the panel: a collapsible tree per data section with what is there, and a checkbox tree for picking (PrimeVue `Tree`)
 
 ### Questions to the user (later)
@@ -169,16 +173,20 @@ Until these are built, the default is used without asking.
   - Shared editors:
     - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
     - `NewInformationRow.vue`: new information in a data section (in `InputSection.vue`, `OutputSection.vue`, `ContainsSection.vue`)
-    - `InformationEditor.vue`: what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`), and the fields of an object (in `DataCatalogueCard.vue`)
-    - `InformationRows.vue`: the rows of a data section, with removing and linking again (in the input, output, contains and uses sections)
+    - `InformationEditor.vue`: what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`), and what an object contains (in `DataCatalogueCard.vue`)
+    - `InformationRows.vue`: the rows of a data section, with what is in each object: removing, linking again, adding to an object, and putting in or taking out (in the input, output, contains and uses sections)
   - Pickers of their own:
     - `OutputSection.vue`: forwarding from the input
     - `UsesSection.vue`: what an endpoint uses from its application's output
     - `ExternalDetails.vue`: what an external element provides (inline, not a shared editor)
     - `EdgeConnectionsDetail.vue`: the rows of what goes through a connection, and on an api connection everything the api carries
   - Elsewhere:
-    - `DataCatalogueCard.vue`: the fields of an object, deleting information, its source
-    - `ApplicationNode.vue`: dragging a field out of an object on the canvas
+    - `DataCatalogueCard.vue`: what an object contains, deleting information, its source
+    - `ApplicationNode.vue`, with `NodeInformationItem.vue`: dragging fields and objects on the canvas
+
+## Later: passing information backwards
+
+- [ ] Allow information to be passed backwards, from the resource that receives it to the one that sends it. Now: the input of App B is filled in first, and only later it turns out that App A sends it. The field or object has to be made again in the output of App A, which gives it another id. When it is then sent on to App B, it arrives next to the one that was already there, and linking again does not offer to connect the two, as it only looks for the same id. Wanted: choose from App B that App A sends it, so App A gets the same field or object in its output (an object with what is in it), with a flow to the entry App B already has
 
 ## Later: tests
 

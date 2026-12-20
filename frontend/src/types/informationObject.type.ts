@@ -1,6 +1,5 @@
-import type { InformationField, InformationSource, SourceMethod } from "./informationField.type";
-import type { PartType } from "./connection.types";
-import type { DataSection } from "./resource.type";
+import type { InformationSource, SourceMethod } from "./informationField.type";
+import type { DataSection, Kind } from "./resource.type";
 
 export type AddInformationObjectRequest =
     | {
@@ -14,20 +13,12 @@ export type AddInformationObjectRequest =
           connectionId?: string | null;
       };
 
+// The definition of an object. What is in it at one place are the entries in its entry there
 export interface InformationObject {
     id: string;
     objectName: string;
-    informationFieldIds: string[];
+    // Everything it has been given anywhere. An object never contains itself, also not further down
+    children: { kind: Kind, id: string }[];
     source: InformationSource | null;
     sourceMethod: SourceMethod | null;
-}
-
-export interface ResolvedInformationObject
-    extends Omit<InformationObject, 'informationFieldIds'> {
-    informationFields: InformationField[];
-}
-
-export interface AccessibleInformationObject extends ResolvedInformationObject {
-    accessibleFromId: string;
-    accessibleFromType: PartType;
 }

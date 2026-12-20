@@ -3,11 +3,11 @@ import { computed, ref } from "vue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
-import type { DataSection, Entry, Kind } from "../../types/resource.type";
+import type { DataSection, Kind } from "../../types/resource.type";
 import { refreshAfterChange } from "../../services/refresh";
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
-// entryId }. It is the entry of the information itself, or of the object a field is in
+// entryId }. It is the entry of the information itself, also when that is in an object
 export interface FlowEnd {
     resourceId: string;
     dataSection: DataSection;
@@ -81,12 +81,10 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return byConnection.value.get(connectionId) ?? [];
     }
 
-    // The flows that bring the information of this entry itself: the flow of a field can also end at the object it is in
-    function getFlowsIntoEntry(entry: Entry) {
-        return (byTargetEntry.value.get(entry.entryId) ?? []).filter(flow => flow.informationId === entry.informationId);
+    function getFlowsIntoEntry(entryId: string) {
+        return byTargetEntry.value.get(entryId) ?? [];
     }
 
-    // Also the flows of single fields out of an object
     function getFlowsOutOfEntry(entryId: string) {
         return bySourceEntry.value.get(entryId) ?? [];
     }

@@ -1,15 +1,15 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
 import { IResource } from "../models/resource.model";
-import InformationObject from "../models/information/informationObject.models";
 import { describeType, getSendingDataSections } from "../types/resource.type";
 import { findResource, getDataSectionsIds } from "./resource.service";
 import { removeFlowsNotAllowed } from "./informationFlow.service";
 import { getApiConnections } from "./connection.service";
+import { getContainingObjectIds, getObjectContents } from "./resourceObject.service";
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
-// What an api says goes through it: its objects, its fields and the fields inside its objects. A flow through one of
+// What an api says goes through it: its fields, its objects and everything in those objects. A flow through one of
 // its connections is only for this information (checked in informationFlow.service)
 export interface CarriedInformation {
     fieldIds: Set<string>;
@@ -19,14 +19,10 @@ export interface CarriedInformation {
 export async function getCarriedInformation(user: User, apiId: string): Promise<CarriedInformation | undefined> {
     const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
     if(!api) return undefined;
-    const objectIds = api.informationObjectIds.map((id) => id.toString());
-    const objects = await InformationObject.find({ _id: { $in: objectIds }, environmentId: user.environmentId });
+    const contents = await getObjectContents(user, api.informationObjectIds.map((id) => id.toString()));
     return {
-        fieldIds: new Set([
-            ...api.informationFieldIds.map((id) => id.toString()),
-            ...objects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
-        ]),
-        objectIds: new Set(objectIds)
+        fieldIds: new Set([...api.informationFieldIds.map((id) => id.toString()), ...contents.fieldIds]),
+        objectIds: contents.objectIds
     };
 }
 
@@ -41,17 +37,12 @@ async function removeApiFlowsNotCarried(user: User, apiId: string) {
 
 // An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what
 // the owner sends on can be sent through the api: what is in its sending data sections (the output of an application, what an
-// external element provides), and the fields inside those objects
-async function getSendableInformation(user: User, owner: IResource) {
+// external element provides), loose or in an object there
+function getSendableInformation(owner: IResource) {
     const dataSections = getSendingDataSections(owner.type);
-    const objectIds = getDataSectionsIds(owner, dataSections, 'object');
-    const objects = await InformationObject.find({ _id: { $in: objectIds }, environmentId: user.environmentId });
     return {
-        fieldIds: new Set([
-            ...getDataSectionsIds(owner, dataSections, 'field'),
-            ...objects.flatMap((object) => object.informationFieldIds.map((fieldId) => fieldId.toString()))
-        ]),
-        objectIds: new Set(objectIds)
+        fieldIds: new Set(getDataSectionsIds(owner, dataSections, 'field')),
+        objectIds: new Set(getDataSectionsIds(owner, dataSections, 'object'))
     };
 }
 
@@ -61,15 +52,16 @@ async function getApiSendableInformation(user: User, apiId: string) {
     const owner = api.applicationId ? await findResource(user, api.applicationId.toString()) : null;
     if(!owner) throw new Error("Owner of the api not found");
     return {
-        ...await getSendableInformation(user, owner),
+        ...getSendableInformation(owner),
         ownerDescription: `what ${describeType(owner.type)} sends on`
     };
 }
 
 // What an api carries is only changed by hand: it stays on the api when its owner no longer sends it on, with a warning
-// in the frontend. A field that left an object is different: the apis that carry the object no longer carry the field
+// in the frontend. What left the definition of an object is different: the apis that carry the object, or an object it is
+// in, no longer carry it
 export async function removeApiFlowsOfInformationObject(user: User, informationObjectId: string) {
-    const apis = await Api.find({ environmentId: user.environmentId, informationObjectIds: informationObjectId });
+    const apis = await Api.find({ environmentId: user.environmentId, informationObjectIds: { $in: await getContainingObjectIds(user, informationObjectId) } });
     for(const api of apis) await removeApiFlowsNotCarried(user, api._id.toString());
 }
 

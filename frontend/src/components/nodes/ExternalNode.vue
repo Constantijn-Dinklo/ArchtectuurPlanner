@@ -2,9 +2,8 @@
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import { getExternalKindInfo } from '../../types/external.types';
-    import type { InformationField } from '../../types/informationField.type';
-    import type { ResolvedInformationObject } from '../../types/informationObject.type';
-    import type { ExternalKind } from '../../types/resource.type';
+    import type { ExternalKind, InformationItem } from '../../types/resource.type';
+    import NodeInformationItem from './NodeInformationItem.vue';
 
     interface ExternalNodeData {
         label: string;
@@ -12,10 +11,8 @@
         kind: ExternalKind;
         externalOrganisation: string;
         expanded: boolean;
-        providedInformationFields: InformationField[];
-        providedInformationObjects: ResolvedInformationObject[];
-        receivedInformationFields: InformationField[];
-        receivedInformationObjects: ResolvedInformationObject[];
+        provided: InformationItem[];
+        received: InformationItem[];
     }
 
     const props = defineProps<NodeProps<ExternalNodeData>>();
@@ -25,16 +22,8 @@
     // A black box: only the information going in and out is known.
     // Like the inputs and outputs of an application: what goes in on the left, what comes out on the right
     const columns = computed(() => [
-        {
-            title: 'Receives',
-            objects: props.data.receivedInformationObjects,
-            fields: props.data.receivedInformationFields
-        },
-        {
-            title: 'Provides',
-            objects: props.data.providedInformationObjects,
-            fields: props.data.providedInformationFields
-        }
+        { title: 'Receives', items: props.data.received },
+        { title: 'Provides', items: props.data.provided }
     ]);
 </script>
 
@@ -83,24 +72,10 @@
             >
                 <div class="external-column-title">{{ column.title }}</div>
 
-                <div
-                    v-for="informationObject in column.objects"
-                    :key="informationObject.id"
-                    class="external-object"
-                >
-                    ▱ {{ informationObject.objectName }}
-                </div>
+                <NodeInformationItem v-for="item in column.items" :key="item.key" :item="item" />
 
                 <div
-                    v-for="informationField in column.fields"
-                    :key="informationField.id"
-                    class="external-field"
-                >
-                    {{ informationField.fieldName }}
-                </div>
-
-                <div
-                    v-if="!column.objects.length && !column.fields.length"
+                    v-if="!column.items.length"
                     class="external-empty"
                 >
                     —
@@ -296,20 +271,6 @@
     letter-spacing: 0.08em;
     text-align: center;
     text-transform: uppercase;
-}
-
-.external-object,
-.external-field {
-    overflow: hidden;
-    padding: 1.5px 2px;
-
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.external-object {
-    color: #475569;
-    font-weight: 700;
 }
 
 .external-empty {

@@ -1,9 +1,9 @@
 <script setup lang="ts">
-    import { ref } from 'vue';
     import { Handle, Position } from '@vue-flow/core';
     import { useUIStore } from '../../stores/canvas/ui.store';
     import { getComponentHandleId, type CanvasComponentRow } from '../../types/component.types';
     import { getTypeLabel } from '../../types/resource.type';
+    import NodeInformationItem from './NodeInformationItem.vue';
 
     // The components of a resource (its scripts, files and endpoints) as thin rows inside the node of the resource.
     // Every row has its own handles, so edges go to and from the component itself. A row with an input and output (a
@@ -25,19 +25,6 @@
     // Opens the details of the component in the details panel
     function selectComponent(component: CanvasComponentRow) {
         if (component.viewNodeId) UIStore.setSelectedEntity(component.viewNodeId, 'node');
-    }
-
-    // The opened information objects in the inputs and outputs of scripts, keyed by component, side and object
-    const expandedObjects = ref<Set<string>>(new Set());
-
-    function toggleObject(key: string) {
-        const expanded = new Set(expandedObjects.value);
-        if (expanded.has(key)) {
-            expanded.delete(key);
-        } else {
-            expanded.add(key);
-        }
-        expandedObjects.value = expanded;
     }
 </script>
 
@@ -91,7 +78,7 @@
                     class="component-flow"
                     title="Information in it"
                 >
-                    {{ component.objectNames.length + component.fieldNames.length }}
+                    {{ component.held.length }}
                 </span>
                 <button
                     type="button"
@@ -127,73 +114,20 @@
                         {{ side === 'inputs' ? 'Inputs' : 'Outputs' }}
                     </div>
 
-                    <div
-                        v-for="informationObject in component[side]?.objects ?? []"
-                        :key="informationObject.id"
-                        class="information-object"
-                    >
-                        <div
-                            class="information-object-row nodrag"
-                            @click.stop="toggleObject(`${component.id}:${side}:${informationObject.id}`)"
-                        >
-                            <span
-                                class="expand-icon"
-                                :class="{ expanded: expandedObjects.has(`${component.id}:${side}:${informationObject.id}`) }"
-                            >
-                                <svg viewBox="0 0 8 8" aria-hidden="true">
-                                    <path d="M3 1.5 5.5 4 3 6.5" />
-                                </svg>
-                            </span>
-                            <span class="information-object-name">{{ informationObject.name }}</span>
-                            <span class="object-field-count">{{ informationObject.fieldNames.length }}</span>
-                        </div>
-                        <ul
-                            v-if="expandedObjects.has(`${component.id}:${side}:${informationObject.id}`)"
-                            class="object-information-fields"
-                        >
-                            <li v-for="fieldName in informationObject.fieldNames" :key="fieldName">{{ fieldName }}</li>
-                        </ul>
-                    </div>
+                    <NodeInformationItem v-for="item in component[side] ?? []" :key="item.key" :item="item" />
 
-                    <ul class="information-fields-list">
-                        <li v-for="fieldName in component[side]?.fieldNames ?? []" :key="fieldName">{{ fieldName }}</li>
-                    </ul>
-
-                    <div
-                        v-if="!component[side]?.objects.length && !component[side]?.fieldNames.length"
-                        class="component-empty"
-                    >
-                        Nothing
-                    </div>
+                    <div v-if="!component[side]?.length" class="component-empty">Nothing</div>
                 </div>
             </div>
 
             <!-- File or endpoint: what it contains or uses -->
-            <ul
+            <div
                 v-else-if="UIStore.expandedComponentIds.has(component.id)"
-                class="object-information-fields file-information"
+                class="held-information"
             >
-                <li
-                    v-for="objectName in component.objectNames"
-                    :key="`object:${objectName}`"
-                    class="file-object"
-                >
-                    ▱ {{ objectName }}
-                </li>
-                <li
-                    v-for="fieldName in component.fieldNames"
-                    :key="`field:${fieldName}`"
-                    class="file-field"
-                >
-                    {{ fieldName }}
-                </li>
-                <li
-                    v-if="!component.objectNames.length && !component.fieldNames.length"
-                    class="component-empty"
-                >
-                    No information
-                </li>
-            </ul>
+                <NodeInformationItem v-for="item in component.held" :key="item.key" :item="item" nested />
+                <div v-if="!component.held.length" class="component-empty">No information</div>
+            </div>
         </div>
     </div>
 </template>
@@ -429,16 +363,8 @@
 }
 
 /* File or endpoint: what it contains or uses */
-.object-information-fields.file-information li {
-    border-left-color: #fed7aa;
-}
-
-.component.endpoint .object-information-fields.file-information li {
-    border-left-color: #ddd6fe;
-}
-
-.file-object {
-    font-weight: 700;
+.held-information {
+    padding: 0 2px 2px 6px;
 }
 
 .component-empty {
@@ -486,82 +412,5 @@
 
 .information-column.outputs .title-dot {
     background: #f59e0b;
-}
-
-.information-object {
-    min-width: 0;
-    margin-bottom: 2px;
-
-    border: 1px solid #e0e7ff;
-    border-radius: 3px;
-    background: #f8faff;
-}
-
-.information-object-row {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    padding: 1px 2px;
-    cursor: pointer;
-}
-
-.information-object-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-
-    color: #3730a3;
-    font-weight: 700;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.object-field-count {
-    flex: 0 0 auto;
-    padding: 0 2px;
-    border-radius: 999px;
-
-    background: #e0e7ff;
-    color: #4f46e5;
-    font-size: var(--canvas-type-detail-meta);
-    font-weight: 600;
-}
-
-.information-fields-list,
-.object-information-fields {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.information-fields-list li,
-.object-information-fields li {
-    overflow: hidden;
-    padding: 1px 2px;
-    line-height: 1.2;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.information-fields-list li::before,
-.file-field::before {
-    content: '';
-    display: inline-block;
-    width: 2px;
-    height: 2px;
-    margin-right: 2px;
-    border-radius: 50%;
-    background: #94a3b8;
-    vertical-align: middle;
-}
-
-.object-information-fields {
-    padding: 0 2px 2px 6px;
-}
-
-.object-information-fields li {
-    padding-left: 3px;
-    border-left: 1px solid #c7d2fe;
 }
 </style>

@@ -6,8 +6,11 @@
     withDefaults(defineProps<{
         // Only fields can be made, for a data section that cannot hold objects (the columns of a table)
         fieldsOnly?: boolean;
+        // The name of the object it goes in, when it is not made loose
+        inObject?: string;
     }>(), {
-        fieldsOnly: false
+        fieldsOnly: false,
+        inObject: undefined
     });
 
     const emit = defineEmits<{
@@ -35,13 +38,13 @@
 
 <template>
     <div class="detail-add-row">
-        <input v-model="fieldName" type="text" class="detail-input" placeholder="+ New field" @keyup.enter="addField" />
+        <input v-model="fieldName" type="text" class="detail-input" :placeholder="inObject ? `+ New field in ${inObject}` : '+ New field'" @keyup.enter="addField" />
         <button type="button" class="detail-add-button" title="Add field" :disabled="!fieldName.trim()" @click="addField">
             <i class="pi pi-plus" />
         </button>
     </div>
     <div v-if="!fieldsOnly" class="detail-add-row">
-        <input v-model="objectName" type="text" class="detail-input" placeholder="+ New object" @keyup.enter="addObject" />
+        <input v-model="objectName" type="text" class="detail-input" :placeholder="inObject ? `+ New object in ${inObject}` : '+ New object'" @keyup.enter="addObject" />
         <button type="button" class="detail-add-button" title="Add object" :disabled="!objectName.trim()" @click="addObject">
             <i class="pi pi-plus" />
         </button>

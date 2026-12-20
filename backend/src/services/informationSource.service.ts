@@ -3,7 +3,7 @@ import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
 import { IInformationSource, SOURCE_METHODS, SOURCE_RESOURCE_TYPES, SourceMethod, SourceResourceType } from "../models/information/informationSource.model";
 import { getSendingDataSections } from "../types/resource.type";
-import { addToDataSection, findResource } from "./resource.service";
+import { addToDataSection, findResource, getDataSectionsIds } from "./resource.service";
 
 // What the client picks as a source: a resource, or a file in a file location. null removes the source
 export type SourceTarget = { resourceId: string, componentId?: string | null } | null;
@@ -26,12 +26,13 @@ async function resolveSource(user: UserJwtPayload, target: SourceTarget): Promis
 
 // The source is a place the information lives, so it gets the information, in the first data section of its type that sends it
 // on: an application outputs it, an external element provides it, a table has a column for it and a file contains it.
-// What is already there stays as it is, and a place keeps the information when the source changes later
+// What is already there, also in an object, stays as it is, and a place keeps the information when the source changes later
 async function addSourceLocation(user: UserJwtPayload, source: IInformationSource, kind: 'field' | 'object', informationId: string) {
     const resourceId = (source.componentId ?? source.resourceId).toString();
     const resource = await findResource(user, resourceId);
     const dataSection = resource && getSendingDataSections(resource.type)[0];
-    if(dataSection) await addToDataSection(user, resourceId, dataSection, kind, informationId);
+    if(!resource || !dataSection || getDataSectionsIds(resource, [dataSection], kind).includes(informationId)) return;
+    await addToDataSection(user, resourceId, dataSection, kind, informationId);
 }
 
 export async function setInformationFieldSource(user: UserJwtPayload, informationFieldId: string, target: SourceTarget) {

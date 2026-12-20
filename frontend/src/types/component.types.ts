@@ -1,4 +1,4 @@
-import type { ResourceType } from "./resource.type";
+import type { InformationItem, ResourceType } from "./resource.type";
 
 // A resource drawn as a row inside the node of its parent on the canvas (a script, a file: see `display` in
 // RESOURCE_TYPES). Edges attach to the row through its handles
@@ -20,20 +20,14 @@ export interface CanvasComponentRow {
     // Whether the component uses the searched information; undefined when nothing is searched
     searchMatch?: boolean;
     // Script: the information it takes in and produces, shown like the inputs and outputs of an application
-    inputs?: CanvasComponentInformation;
-    outputs?: CanvasComponentInformation;
+    inputs?: InformationItem[];
+    outputs?: InformationItem[];
 
     // Script: what it reads from and writes to. File: what writes to it and what reads from it
     incoming: CanvasComponentLink[];
     outgoing: CanvasComponentLink[];
     // What it holds besides an input and output: what a file contains, what an endpoint uses
-    objectNames: string[];
-    fieldNames: string[];
-}
-
-export interface CanvasComponentInformation {
-    objects: { id: string, name: string, fieldNames: string[] }[];
-    fieldNames: string[];
+    held: InformationItem[];
 }
 
 export interface CanvasComponentLink {

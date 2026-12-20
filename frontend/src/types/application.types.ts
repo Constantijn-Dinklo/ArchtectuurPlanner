@@ -1,9 +1,7 @@
 import type { CanvasComponentSection } from './component.types';
 import type { Node } from '@vue-flow/core';
 
-import type { InformationField } from "./informationField.type";
-import type { ResolvedInformationObject } from "./informationObject.type";
-import type { ApplicationHosting } from "./resource.type";
+import type { ApplicationHosting, InformationItem } from "./resource.type";
 
 export const APPLICATION_HOSTINGS: { hosting: ApplicationHosting, label: string }[] = [
     { hosting: 'unknown', label: 'Unknown' },
@@ -25,11 +23,9 @@ export interface ApplicationNodeData {
     // Only for a SaaS application with a website: where to open it
     websiteHref?: string;
 
-    inputInformationFields?: InformationField[];
-    outputInformationFields?: InformationField[];
-
-    inputInformationObjects?: ResolvedInformationObject[];
-    outputInformationObjects?: ResolvedInformationObject[];
+    // Only where the node shows its information
+    inputs?: InformationItem[];
+    outputs?: InformationItem[];
 
     // From the database level on: the scripts that run in the application and its endpoints, per resource section
     components?: CanvasComponentSection[];

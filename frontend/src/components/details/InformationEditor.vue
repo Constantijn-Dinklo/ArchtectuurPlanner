@@ -10,6 +10,8 @@
     const props = withDefaults(defineProps<{
         informationFieldIds: string[];
         informationObjectIds: string[];
+        // Per object: the names of what is in it, shown when pointing at it
+        contents?: Map<string, string[]>;
         fieldOptions?: InformationOption[];
         objectOptions?: InformationOption[];
         emptyText: string;
@@ -18,16 +20,14 @@
         allowNew?: boolean;
         // Only the chips, without a way to add more
         chipsOnly?: boolean;
-        // Only fields can be added, for a list that cannot hold objects
-        fieldsOnly?: boolean;
     }>(), {
+        contents: undefined,
         fieldOptions: () => [],
         objectOptions: () => [],
         fieldOptionsEmpty: 'No fields available',
         objectOptionsEmpty: 'No objects available',
         allowNew: false,
-        chipsOnly: false,
-        fieldsOnly: false
+        chipsOnly: false
     });
 
     const emit = defineEmits<{
@@ -74,7 +74,7 @@
     </div>
 
     <div class="information-chips">
-        <span v-for="informationObject in objects" :key="informationObject.id" class="information-chip object">
+        <span v-for="informationObject in objects" :key="informationObject.id" class="information-chip object" :title="contents?.get(informationObject.id)?.join(', ')">
             ▱ {{ informationObject.objectName }}
             <button type="button" title="Remove" @click="emit('removeObject', informationObject.id)">×</button>
         </span>
@@ -87,7 +87,6 @@
     <template v-if="!chipsOnly">
         <div class="information-pickers">
             <Select
-                v-if="!fieldsOnly"
                 :model-value="undefined"
                 :options="objectOptions"
                 option-label="label"
@@ -116,7 +115,7 @@
         </div>
 
         <template v-if="allowNew">
-            <div v-if="!fieldsOnly" class="detail-add-row">
+            <div class="detail-add-row">
                 <input
                     v-model="newObjectName"
                     type="text"

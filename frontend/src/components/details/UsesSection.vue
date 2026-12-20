@@ -4,10 +4,9 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useDataSectionInformationService, type InformationKind } from '../../services/dataSectionInformation.service';
-    import { findDataSection, getParentDataSections, type Entry } from '../../types/resource.type';
+    import { findDataSection, getParentDataSections } from '../../types/resource.type';
     import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRows from './InformationRows.vue';
-    import { useFlowRepairService } from '../../services/flowRepair.service';
 
     // What an endpoint uses: information of its parent (what an application outputs), each with a flow from there.
     // The endpoint is part of its parent, so that flow needs no connection. What no flow brings anymore stays, with
@@ -18,13 +17,12 @@
 
     const resourceStore = useResourceStore();
     const dataSectionInformationService = useDataSectionInformationService();
-    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
     const parent = computed(() => resourceStore.getParent(props.resourceId));
 
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'uses') : undefined);
-    const count = computed(() => resourceStore.getEntries(props.resourceId, 'uses').length);
+    const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'uses').length);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'uses'));
 
     // The data section of the parent it uses from, from the type table: the output of an application
@@ -43,10 +41,6 @@
 
     const emptyText = computed(() => `${parent.value?.name ?? 'Its application'} has no ${parentDataSection.value ?? 'information'} to use yet`);
 
-    function hintOf(entry: Entry) {
-        return dataSectionInformationService.getEntryHint(props.resourceId, 'uses', entry.kind, entry.informationId, entry.entryId);
-    }
-
     // Using it gets a flow from the data section of the parent
     function use(kind: InformationKind, option: InformationOption | undefined) {
         if (!option || !parent.value || !parentDataSection.value) return;
@@ -54,10 +48,6 @@
         resourceStore.addInformation(props.resourceId, 'uses', kind, kind === 'field'
             ? { informationFieldId: option.id, ...source }
             : { informationObjectId: option.id, ...source });
-    }
-
-    function remove(entry: Entry) {
-        resourceStore.removeInformation(props.resourceId, 'uses', entry.entryId);
     }
 </script>
 
@@ -70,12 +60,11 @@
 
         <div class="detail-subtitle">From {{ parent?.name ?? 'its application' }}</div>
         <InformationRows
+            :resource-id="resourceId"
+            data-section="uses"
             :entries="information.arrived"
-            :flow-of="dataSectionInformationService.getArrivingFlow"
-            :hint-of="hintOf"
             empty="Nothing used yet"
             removable
-            @remove="remove"
         />
         <div class="information-pickers">
             <Select
@@ -110,13 +99,10 @@
         <template v-if="information.withoutFlow.length">
             <div class="detail-subtitle">Without a flow</div>
             <InformationRows
+                :resource-id="resourceId"
+                data-section="uses"
                 :entries="information.withoutFlow"
-                :repairs-of="entry => flowRepairService.getRepairs(resourceId, 'uses', entry)"
-                @repair="(entry, chosen) => flowRepairService.repair(resourceId, 'uses', entry, chosen)"
-                :note-of="entry => dataSectionInformationService.getMissingFlowNote(resourceId, entry)"
-                :hint-of="hintOf"
                 removable
-                @remove="remove"
             />
         </template>
     </section>

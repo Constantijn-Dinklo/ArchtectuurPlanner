@@ -7,8 +7,8 @@
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
     import { useSendableInformationService } from '../../services/sendableInformation.service';
-    import { useInformationFieldStore } from '../../stores/information/informationField.store';
-    import { useInformationObjectStore } from '../../stores/information/informationObject.store';
+    import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
     import type { Kind } from '../../types/resource.type';
     import { ToggleSwitch } from 'primevue';
@@ -38,8 +38,8 @@
     const { getConnectionPieces } = useCanvasEndService();
     const { getMissing } = useSendableInformationService();
     const partService = usePartService();
-    const informationFieldStore = useInformationFieldStore();
-    const informationObjectStore = useInformationObjectStore();
+    const { getFlowItems } = useFlowItemsService();
+    const resourceStore = useResourceStore();
 
     // The name of the part of a piece, e.g. the file it writes to
     function getPartName(piece: ConnectionPiece) {
@@ -65,31 +65,25 @@
     }));
 
     // <-- What goes through a piece: its flows -->
-    // One piece of information, with its flows
-    interface PassedAlong {
-        key: string;
-        kind: Kind;
-        label: string;
-        flowIds: string[];
+    // A row per piece of information. What goes along in an object comes below it, further in
+    interface InformationRow extends FlowItem {
+        depth: number;
     }
 
-    function toItem(kind: Kind, informationId: string): PassedAlong {
-        const label = kind === 'object'
-            ? informationObjectStore.getInformationObject(informationId)?.objectName ?? 'Unknown object'
-            : informationFieldStore.getInformationField(informationId)?.fieldName ?? 'Unknown field';
-        return { key: `${kind}:${informationId}`, kind, label, flowIds: [] };
+    function toRows(items: FlowItem[], depth = 0): InformationRow[] {
+        return items.flatMap(item => [{ ...item, depth }, ...toRows(item.children, depth + 1)]);
     }
 
-    // Objects first
-    function getPassedAlong(card: EdgeCard): PassedAlong[] {
-        const items = new Map<string, PassedAlong>();
-        for (const flow of card.piece.flows) {
-            const key = `${flow.kind}:${flow.informationId}`;
-            const item = items.get(key) ?? toItem(flow.kind, flow.informationId);
-            item.flowIds.push(flow.id);
-            items.set(key, item);
-        }
-        return [...items.values()].sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
+    // What the api carries, but does not go through this connection
+    function toCarriedItem(kind: Kind, informationId: string): FlowItem {
+        return {
+            key: `${kind}:${informationId}`,
+            kind,
+            informationId,
+            label: resourceStore.getInformationName(kind, informationId),
+            flowIds: [],
+            children: []
+        };
     }
 
     // The api an api connection goes through
@@ -108,22 +102,21 @@
         shownApiContents.value = shown;
     }
 
-    function getRows(card: EdgeCard): PassedAlong[] {
-        const passed = getPassedAlong(card);
+    function getRows(card: EdgeCard): InformationRow[] {
+        const passed = getFlowItems(card.piece.flows);
         const api = getApiOf(card);
-        if (!api || !shownApiContents.value.has(card.key)) return passed;
+        if (!api || !shownApiContents.value.has(card.key)) return toRows(passed);
 
-        const byKey = new Map(passed.map(item => [item.key, item]));
-        const carried: PassedAlong[] = [
-            ...(api.informationObjectIds ?? []).map(id => byKey.get(`object:${id}`) ?? toItem('object', id)),
-            ...(api.informationFieldIds ?? []).map(id => byKey.get(`field:${id}`) ?? toItem('field', id))
-        ];
-        // A field that goes through on its own out of a carried object is not in the api's own list
-        const carriedKeys = new Set(carried.map(item => item.key));
-        return [...carried, ...passed.filter(item => !carriedKeys.has(item.key))];
+        // What goes through as part of an object is already shown in that object
+        const passedIds = new Set(card.piece.flows.map(flow => flow.informationId));
+        const notPassed = [
+            ...(api.informationObjectIds ?? []).map(id => toCarriedItem('object', id)),
+            ...(api.informationFieldIds ?? []).map(id => toCarriedItem('field', id))
+        ].filter(item => !passedIds.has(item.informationId));
+        return toRows([...passed, ...notPassed]);
     }
 
-    function getRowTitle(card: EdgeCard, item: PassedAlong) {
+    function getRowTitle(card: EdgeCard, item: FlowItem) {
         if (item.flowIds.length) return undefined;
         const api = getApiOf(card);
         const missing = api && getMissing(api.applicationId, api.informationFieldIds ?? [], api.informationObjectIds ?? [])
@@ -131,8 +124,8 @@
         return missing?.warning ?? 'The API carries this, but it does not go through this connection';
     }
 
-    // Removing one piece of information: its flows. The connection stays
-    function removePassedAlong(item: PassedAlong) {
+    // Removing one piece of information: its flows, and for an object those of what goes along in it. The connection stays
+    function removePassedAlong(item: FlowItem) {
         informationFlowStore.removeFlows(item.flowIds);
     }
 
@@ -196,7 +189,7 @@
             await connectionStore.deleteConnection(card.connection.id);
             return;
         }
-        await informationFlowStore.removeFlows(getPassedAlong(card).flatMap(item => item.flowIds));
+        await informationFlowStore.removeFlows(getFlowItems(card.piece.flows).flatMap(item => item.flowIds));
     }
 
     // Whether any information is known to go through it
@@ -352,6 +345,7 @@
                         :key="item.key"
                         class="detail-row information-row"
                         :class="{ 'not-here': !item.flowIds.length }"
+                        :style="{ paddingLeft: item.depth ? `${8 + item.depth * 14}px` : undefined }"
                         :title="getRowTitle(card, item)"
                     >
                         <span v-if="item.kind === 'object'" class="object-icon">▱</span>

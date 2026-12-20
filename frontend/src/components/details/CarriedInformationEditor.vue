@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed } from 'vue';
     import { Select } from 'primevue';
-    import { useSendableInformationService, type SendableField, type SendableObject } from '../../services/sendableInformation.service';
+    import { useSendableInformationService, type SendableInformation } from '../../services/sendableInformation.service';
 
     // Edits which information a connection carries: chips for what is carried, pickers for what the source can pass on
     const props = defineProps<{
@@ -14,10 +14,10 @@
 
     const UNUSED_TITLE = 'Nothing goes through this API for it';
 
-    function getFieldTitle(field: SendableField) {
+    function getChipTitle(kind: 'field' | 'object', item: SendableInformation) {
         const lines = [
-            ...(field.objectNames.length ? [`Part of ${field.objectNames.join(', ')}`] : []),
-            ...(props.isUnused?.('field', field.id) ? [UNUSED_TITLE] : [])
+            ...(item.objectNames.length ? [`Part of ${item.objectNames.join(', ')}`] : []),
+            ...(props.isUnused?.(kind, item.id) ? [UNUSED_TITLE] : [])
         ];
         return lines.join(' · ') || undefined;
     }
@@ -52,9 +52,9 @@
                 :key="informationObject.id"
                 class="carried-chip object"
                 :class="{ unused: isUnused?.('object', informationObject.id) }"
-                :title="isUnused?.('object', informationObject.id) ? UNUSED_TITLE : undefined"
+                :title="getChipTitle('object', informationObject)"
             >
-                ▱ {{ informationObject.objectName }}
+                ▱ {{ informationObject.name }}
                 <button
                     type="button"
                     title="No longer sent"
@@ -69,9 +69,9 @@
                 :key="field.id"
                 class="carried-chip"
                 :class="{ unused: isUnused?.('field', field.id) }"
-                :title="getFieldTitle(field)"
+                :title="getChipTitle('field', field)"
             >
-                {{ field.fieldName }}
+                {{ field.name }}
                 <button
                     type="button"
                     title="No longer sent"
@@ -110,8 +110,8 @@
                 v-if="sendableObjects.length"
                 :model-value="undefined"
                 :options="sendableObjects"
-                option-label="objectName"
-                :option-disabled="(informationObject: SendableObject) => informationObjectIds.includes(informationObject.id)"
+                option-label="label"
+                :option-disabled="(informationObject: SendableInformation) => informationObjectIds.includes(informationObject.id)"
                 placeholder="+ Object"
                 filter
                 filter-placeholder="Search object"
@@ -123,7 +123,7 @@
                 :model-value="undefined"
                 :options="sendableFields"
                 option-label="label"
-                :option-disabled="(field: SendableField) => informationFieldIds.includes(field.id)"
+                :option-disabled="(field: SendableInformation) => informationFieldIds.includes(field.id)"
                 placeholder="+ Field"
                 filter
                 filter-placeholder="Search field"

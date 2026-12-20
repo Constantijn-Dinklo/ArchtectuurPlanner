@@ -2,7 +2,7 @@ import { Schema, Types } from 'mongoose';
 import { DATA_SECTION_NAMES, DataSection } from '../../types/resource.type';
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>,
-// dataSection: 'output', entryId }. It is the entry of the information itself, or of the object a field is in.
+// dataSection: 'output', entryId }. It is the entry of the information itself, also when that is in an object.
 // A flow inside one resource has the same resource on both ends, with two different data sections
 export interface IFlowEnd {
     resourceId: Types.ObjectId;

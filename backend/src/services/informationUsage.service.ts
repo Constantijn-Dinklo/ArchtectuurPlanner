@@ -26,10 +26,8 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
     const apis = await Api.find(has(idsKey));
     usage.push(...apis.map((api) => `API ${api.url}`));
 
-    if(kind === 'field') {
-        const objects = await InformationObject.find(has('informationFieldIds'));
-        usage.push(...objects.map((object) => `Object ${object.objectName}`));
-    }
+    const objects = await InformationObject.find(has('children.id'));
+    usage.push(...objects.map((object) => `Object ${object.objectName}`));
 
     return usage;
 }

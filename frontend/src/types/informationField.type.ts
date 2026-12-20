@@ -1,5 +1,4 @@
 import type { DataSection, ResourceType } from "./resource.type";
-import type { PartType } from "./connection.types";
 
 
 export type AddInformationFieldRequest =
@@ -44,11 +43,4 @@ export interface InformationField {
     fieldName: string;
     source: InformationSource | null;
     sourceMethod: SourceMethod | null;
-}
-
-export interface AccessibleInformationField extends InformationField {
-    accessibleFromId: string;
-    accessibleFromType: PartType;
-    // The output objects of the source the field is part of, when it is received as part of an object
-    objectNames?: string[];
 }

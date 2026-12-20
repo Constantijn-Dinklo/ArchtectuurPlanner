@@ -192,6 +192,7 @@
                 <InformationEditor
                     :information-field-ids="part.end.informationFieldIds"
                     :information-object-ids="part.end.informationObjectIds"
+                    :contents="part.end.contents"
                     :field-options="getFieldOptions(part.end)"
                     :object-options="getObjectOptions(part.end)"
                     :empty-text="informationEmptyText"

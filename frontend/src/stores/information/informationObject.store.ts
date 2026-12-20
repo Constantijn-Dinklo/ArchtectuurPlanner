@@ -3,8 +3,7 @@ import { ref } from "vue";
 
 import api from "../../helpers/axios";
 import type { SourceMethod, SourceTarget } from "../../types/informationField.type";
-import type { InformationObject, ResolvedInformationObject } from "../../types/informationObject.type";
-import { useInformationFieldStore } from "./informationField.store";
+import type { InformationObject } from "../../types/informationObject.type";
 
 
 export const useInformationObjectStore = defineStore('informationObject', () => {
@@ -22,18 +21,25 @@ export const useInformationObjectStore = defineStore('informationObject', () => 
         return informationObjects.value.get(id);
     }
 
-    // The object with its fields
-    function getResolvedInformationObject(id: string): ResolvedInformationObject | undefined {
-        const informationObject = informationObjects.value.get(id);
-        if (!informationObject) return undefined;
-        const informationFieldStore = useInformationFieldStore();
-        const { informationFieldIds, ...rest } = informationObject;
-        return {
-            ...rest,
-            informationFields: informationFieldIds
-                .map(fieldId => informationFieldStore.getInformationField(fieldId))
-                .filter(field => field !== undefined)
+    // These objects with everything in their definitions, also further down: the objects themselves are part of it
+    function getContents(ids: string[]) {
+        const fieldIds = new Set<string>();
+        const objectIds = new Set<string>();
+        const visit = (id: string) => {
+            if (objectIds.has(id)) return;
+            objectIds.add(id);
+            informationObjects.value.get(id)?.children.forEach(child => {
+                if (child.kind === 'field') fieldIds.add(child.id);
+                else visit(child.id);
+            });
         };
+        ids.forEach(visit);
+        return { fieldIds, objectIds };
+    }
+
+    // The objects that have this field or object directly in their definition
+    function getContainingObjects(informationId: string) {
+        return [...informationObjects.value.values()].filter(object => object.children.some(child => child.id === informationId));
     }
 
     // All objects of the environment; the resources only bring in the objects they use
@@ -66,6 +72,6 @@ export const useInformationObjectStore = defineStore('informationObject', () => 
         informationObjects.value.delete(id);
     }
 
-    return { informationObjects, setInformationObjects, getInformationObject, getResolvedInformationObject, fetchInformationObjects, setSource, setSourceMethod, fetchUsage, deleteInformationObject };
+    return { informationObjects, setInformationObjects, getInformationObject, getContents, getContainingObjects, fetchInformationObjects, setSource, setSourceMethod, fetchUsage, deleteInformationObject };
 
 });

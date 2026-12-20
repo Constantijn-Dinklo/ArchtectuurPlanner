@@ -1,12 +1,11 @@
 import { computed } from "vue";
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
-import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { usePartService } from "./part.service";
 import { useCanvasEndService } from "./canvasEnd.service";
-import type { Kind } from "../types/resource.type";
+import { useCarriedInformationService } from "./carriedInformation.service";
+import { useFlowItemsService } from "./flowItems.service";
 
 // A problem with the information transfer between two resources, with what to do about it
 export interface ConnectionWarning {
@@ -22,8 +21,8 @@ export interface ConnectionWarning {
 // - it goes through a connection of which nobody knows yet how it works
 export function useInformationTransferService() {
     const informationFlowStore = useInformationFlowStore();
-    const informationObjectStore = useInformationObjectStore();
-    const informationFieldStore = useInformationFieldStore();
+    const { carries } = useCarriedInformationService();
+    const { getFlowItems } = useFlowItemsService();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const partService = usePartService();
@@ -33,13 +32,7 @@ export function useInformationTransferService() {
     function isSentByApi(flow: InformationFlow) {
         const connection = connectionStore.getConnection(flow.connectionId);
         if (connection?.kind !== 'api') return true;
-        const api = apiStore.getApi(connection.apiId);
-        if (!api) return false;
-        if (flow.kind === 'object') return api.informationObjectIds.includes(flow.informationId);
-        if (api.informationFieldIds.includes(flow.informationId)) return true;
-        return api.informationObjectIds.some(objectId =>
-            informationObjectStore.getInformationObject(objectId)?.informationFieldIds.includes(flow.informationId)
-        );
+        return carries(apiStore.getApi(connection.apiId), flow.kind, flow.informationId);
     }
 
     const unsentFlows = computed(() => informationFlowStore.flows.filter(flow => !isSentByApi(flow)));
@@ -54,14 +47,9 @@ export function useInformationTransferService() {
         return unsentInputs.value.get(`${applicationId}:${informationId}`);
     }
 
-    // The names of the information of these flows, objects first
+    // The names of the information of these flows, objects first. What goes along in an object is not named
     function getNames(flows: InformationFlow[]) {
-        const names = (kind: Kind, getName: (id: string) => string) =>
-            flows.filter(flow => flow.kind === kind).map(flow => getName(flow.informationId));
-        return [...new Set([
-            ...names('object', id => `▱ ${informationObjectStore.getInformationObject(id)?.objectName ?? 'Unknown object'}`),
-            ...names('field', id => informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field')
-        ])];
+        return getFlowItems(flows).map(item => item.kind === 'object' ? `▱ ${item.label}` : item.label);
     }
 
     // What goes along each arrow that needs a warning, worked out once per change instead of once per arrow. The

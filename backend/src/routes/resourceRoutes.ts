@@ -5,6 +5,7 @@ import {
     createResource,
     deleteResource,
     getResources,
+    moveInformation,
     removeInformation,
     setResourceParent,
     updateResource
@@ -75,6 +76,16 @@ router.post('/:id/information/:dataSection/fields', async (req: AuthenticatedReq
 router.post('/:id/information/:dataSection/objects', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await addInformation(getUser(req), req.params.id as string, req.params.dataSection, 'object', req.body.informationObject ?? {}));
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Puts an entry in an object in the same data section: { parentEntryId }, or takes it out: { parentEntryId: null }
+router.patch('/:id/information/:dataSection/:entryId', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        res.json(await moveInformation(getUser(req), req.params.id as string, req.params.dataSection, req.params.entryId as string, req.body.parentEntryId ?? null));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

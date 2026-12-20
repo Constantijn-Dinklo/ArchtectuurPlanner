@@ -1,184 +1,52 @@
-<script lang="ts">
-    import { ref } from 'vue';
-    import type { FieldApplicationOrigin } from '../../services/informationObject.service';
-
-    interface DraggedInformationField {
-        informationFieldId: string;
-        fromInformationObjectId?: string;
-        fromNodeResourceId: string;
-        fromApplication?: FieldApplicationOrigin;
-    }
-
-    // Shared between all ApplicationNodes, so a field can be dragged from one node to another
-    const draggedInformationField = ref<DraggedInformationField>();
-</script>
-
 <script setup lang="ts">
+    import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import type { ApplicationNodeData } from '../../types/application.types';
-    import { useInformationObjectService } from '../../services/informationObject.service';
-import { useOutputUsageService } from '../../services/outputUsage.service';
-import { useInformationTransferService } from '../../services/informationTransfer.service';
-import { useResourceStore } from '../../stores/resources/resource.store';
-import ComponentRows from './ComponentRows.vue';
+    import type { InformationItem } from '../../types/resource.type';
+    import { useInformationDragService } from '../../services/informationDrag.service';
+    import { useOutputUsageService } from '../../services/outputUsage.service';
+    import { useInformationTransferService } from '../../services/informationTransfer.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
+    import ComponentRows from './ComponentRows.vue';
+    import NodeInformationItem from './NodeInformationItem.vue';
 
     const props = defineProps<NodeProps<ApplicationNodeData>>();
 
-    const informationObjectService = useInformationObjectService();
+    const informationDragService = useInformationDragService();
     const outputUsageService = useOutputUsageService();
     const informationTransferService = useInformationTransferService();
     const resourceStore = useResourceStore();
 
-    // Returns a warning when the input comes from another application without an api url that sends it
-    function getUnsentFieldWarning(informationFieldId: string) {
-        const sourceId = informationTransferService.getUnsentInputSource(props.data.resourceId, informationFieldId);
+    // A warning when the input comes from another application without an api url that sends it
+    function getInputMark(item: InformationItem) {
+        const sourceId = informationTransferService.getUnsentInputSource(props.data.resourceId, item.informationId);
         if (!sourceId) return undefined;
-        return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
-    }
-
-    function getUnsentObjectWarning(informationObjectId: string) {
-        const sourceId = informationTransferService.getUnsentInputSource(props.data.resourceId, informationObjectId);
-        if (!sourceId) return undefined;
-        return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
-    }
-
-    const nodeElement = ref<HTMLElement>();
-
-    const dragOverInformationObjectId = ref<string>();
-
-    function onFieldDragStart(event: DragEvent, informationFieldId: string, fromInformationObjectId?: string) {
-        draggedInformationField.value = {
-            informationFieldId,
-            fromInformationObjectId,
-            fromNodeResourceId: props.data.resourceId
-        };
-
-        if (event.dataTransfer) {
-            event.dataTransfer.effectAllowed = 'move';
-            event.dataTransfer.setData('text/plain', informationFieldId);
-        }
-    }
-
-    function onStandaloneFieldDragStart(event: DragEvent, informationFieldId: string, direction: 'input' | 'output') {
-        onFieldDragStart(event, informationFieldId);
-
-        draggedInformationField.value = {
-            informationFieldId,
-            fromNodeResourceId: props.data.resourceId,
-            fromApplication: {
-                applicationId: props.data.resourceId,
-                direction
-            }
+        return {
+            tone: 'not-sent' as const,
+            title: `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`
         };
     }
 
-    function onFieldDragEnd() {
-        draggedInformationField.value = undefined;
-        dragOverInformationObjectId.value = undefined;
+    function getOutputMark(item: InformationItem) {
+        const isUnused = item.entries.every(entry => outputUsageService.isUnusedEntry(props.data.resourceId, entry));
+        return isUnused ? { tone: 'unused' as const, title: 'Not used by any other resource' } : undefined;
     }
 
-    function onInformationObjectDragOver(event: DragEvent, informationObjectId: string) {
-        const dragged = draggedInformationField.value;
-        if (!dragged || dragged.fromInformationObjectId === informationObjectId) return;
+    const hasInformation = computed(() => !!props.data.inputs || !!props.data.outputs);
 
-        event.preventDefault();
-        dragOverInformationObjectId.value = informationObjectId;
+    const columns = computed(() => [
+        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], markOf: getInputMark },
+        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], markOf: getOutputMark }
+    ]);
+
+    // Dropped next to the objects: out of its object, or from the input to the output
+    function onColumnDragOver(event: DragEvent, dataSection: 'input' | 'output') {
+        if (informationDragService.canDrop(props.data.resourceId, dataSection)) event.preventDefault();
     }
-
-    function onInformationObjectDragLeave(event: DragEvent) {
-        const currentTarget = event.currentTarget as HTMLElement;
-        if (currentTarget.contains(event.relatedTarget as Node | null)) return;
-
-        dragOverInformationObjectId.value = undefined;
-    }
-
-    function onInformationObjectDrop(informationObjectId: string) {
-        const dragged = draggedInformationField.value;
-        onFieldDragEnd();
-        if (!dragged) return;
-
-        informationObjectService.moveInformationFieldToInformationObject(
-            dragged.informationFieldId,
-            dragged.fromInformationObjectId,
-            informationObjectId,
-            dragged.fromApplication
-        );
-    }
-
-    function isDraggedFromObjectInThisNode() {
-        const dragged = draggedInformationField.value;
-        return !!dragged?.fromInformationObjectId && dragged.fromNodeResourceId === props.data.resourceId;
-    }
-
-    // Dropping a field inside the node, but outside of any InformationObject,
-    // moves it from the object it came from to the standalone list of that column
-    function onColumnDragOver(event: DragEvent) {
-        if (!isDraggedFromObjectInThisNode()) return;
-
-        event.preventDefault();
-    }
-
-    function onColumnDrop(direction: 'input' | 'output') {
-        const dragged = draggedInformationField.value;
-        const fromThisNode = isDraggedFromObjectInThisNode();
-        onFieldDragEnd();
-        if (!dragged || !fromThisNode) return;
-
-        informationObjectService.moveInformationFieldToInformationObject(
-            dragged.informationFieldId,
-            dragged.fromInformationObjectId,
-            undefined,
-            undefined,
-            {
-                applicationId: props.data.resourceId,
-                direction
-            }
-        );
-    }
-
-    // When no drop handler picked the field up and it was released outside of the node,
-    // the field is removed from the object without putting it back in the standalone list
-    function onObjectFieldDragEnd(event: DragEvent) {
-        const dragged = draggedInformationField.value;
-        onFieldDragEnd();
-        if (!dragged?.fromInformationObjectId || !nodeElement.value) return;
-
-        const rect = nodeElement.value.getBoundingClientRect();
-        const isInsideNode =
-            event.clientX >= rect.left &&
-            event.clientX <= rect.right &&
-            event.clientY >= rect.top &&
-            event.clientY <= rect.bottom;
-        if (isInsideNode) return;
-
-        informationObjectService.deleteInformationFieldFromInformationObject(
-            dragged.fromInformationObjectId,
-            dragged.informationFieldId
-        );
-    }
-
-    const expandedInformationObjects = ref<Set<string>>(new Set());
-
-    function toggleInformationObject(informationObjectId: string) {
-        const expanded = new Set(expandedInformationObjects.value);
-
-        if (expanded.has(informationObjectId)) {
-            expanded.delete(informationObjectId);
-        } else {
-            expanded.add(informationObjectId);
-        }
-
-        expandedInformationObjects.value = expanded;
-    }
-
-    function isInformationObjectExpanded(informationObjectId: string) {
-        return expandedInformationObjects.value.has(informationObjectId);
-    }
-
 </script>
 
 <template>
-    <div ref="nodeElement" class="application-node">
+    <div class="application-node">
         <!-- Top and bottom connection points. They come before the handles of the component rows: an edge without
              a handle id attaches to the first handle of the node -->
         <Handle
@@ -193,11 +61,7 @@ import ComponentRows from './ComponentRows.vue';
         <header
             class="application-header"
             :class="{
-                'has-information':
-                    props.data.inputInformationFields ||
-                    props.data.outputInformationFields ||
-                    props.data.inputInformationObjects ||
-                    props.data.outputInformationObjects,
+                'has-information': hasInformation,
                 'has-website': props.data.websiteHref
             }"
         >
@@ -229,179 +93,27 @@ import ComponentRows from './ComponentRows.vue';
             </a>
         </header>
 
-        <div
-            v-if="
-                props.data.inputInformationFields ||
-                props.data.outputInformationFields ||
-                props.data.inputInformationObjects ||
-                props.data.outputInformationObjects
-            "
-            class="information-container"
-        >
-            <!-- INPUT -->
+        <div v-if="hasInformation" class="information-container">
             <div
+                v-for="column in columns"
+                :key="column.dataSection"
                 class="information-column"
-                @dragover="onColumnDragOver"
-                @drop.prevent="onColumnDrop('input')"
+                :class="{ 'output-column': column.dataSection === 'output' }"
+                @dragover="onColumnDragOver($event, column.dataSection)"
+                @drop.prevent="informationDragService.drop(props.data.resourceId, column.dataSection)"
             >
                 <div class="information-title">
                     <span class="title-dot" />
-                    Inputs
+                    {{ column.title }}
                 </div>
 
-                <!-- Input information objects -->
-                <div
-                    v-for="informationObject in props.data.inputInformationObjects"
-                    :key="informationObject.id"
-                    class="information-object"
-                    :class="{
-                        'drop-target': dragOverInformationObjectId === informationObject.id,
-                        'not-sent': getUnsentObjectWarning(informationObject.id)
-                    }"
-                    :title="getUnsentObjectWarning(informationObject.id)"
-                    @dragover="onInformationObjectDragOver($event, informationObject.id)"
-                    @dragleave="onInformationObjectDragLeave"
-                    @drop.prevent.stop="onInformationObjectDrop(informationObject.id)"
-                >
-                    <div
-                        class="information-object-row"
-                        @click.stop="toggleInformationObject(informationObject.id)"
-                    >
-                        <span
-                            class="expand-icon"
-                            :class="{ expanded: isInformationObjectExpanded(informationObject.id) }"
-                        >
-                            <svg viewBox="0 0 8 8" aria-hidden="true">
-                                <path d="M3 1.5 5.5 4 3 6.5" />
-                            </svg>
-                        </span>
-
-                        <span class="information-object-name">
-                            {{ informationObject.objectName }}
-                        </span>
-
-                        <span class="object-field-count">
-                            {{ informationObject.informationFields.length }}
-                        </span>
-                    </div>
-
-                    <ul
-                        v-if="isInformationObjectExpanded(informationObject.id)"
-                        class="object-information-fields"
-                    >
-                        <li
-                            v-for="informationField in informationObject.informationFields"
-                            :key="informationField.id"
-                            class="nodrag"
-                            draggable="true"
-                            @dragstart.stop="onFieldDragStart($event, informationField.id, informationObject.id)"
-                            @dragend="onObjectFieldDragEnd"
-                        >
-                            {{ informationField.fieldName }}
-                        </li>
-                    </ul>
-                </div>
-
-                <!-- Individual input fields -->
-                <ul class="information-fields-list">
-                    <li
-                        v-for="informationField in props.data.inputInformationFields"
-                        :key="informationField.id"
-                        class="nodrag"
-                        :class="{ 'not-sent': getUnsentFieldWarning(informationField.id) }"
-                        :title="getUnsentFieldWarning(informationField.id)"
-                        draggable="true"
-                        @dragstart.stop="onStandaloneFieldDragStart($event, informationField.id, 'input')"
-                        @dragend="onFieldDragEnd"
-                    >
-                        {{ informationField.fieldName }}
-                    </li>
-                </ul>
-            </div>
-
-            <!-- OUTPUT -->
-            <div
-                class="information-column output-column"
-                @dragover="onColumnDragOver"
-                @drop.prevent="onColumnDrop('output')"
-            >
-                <div class="information-title">
-                    <span class="title-dot" />
-                    Outputs
-                </div>
-
-                <!-- Output information objects -->
-                <div
-                    v-for="informationObject in props.data.outputInformationObjects"
-                    :key="informationObject.id"
-                    class="information-object"
-                    :class="{
-                        'drop-target': dragOverInformationObjectId === informationObject.id,
-                        unused: outputUsageService.isUnusedOutput(props.data.resourceId, informationObject.id)
-                    }"
-                    :title="outputUsageService.isUnusedOutput(props.data.resourceId, informationObject.id)
-                        ? 'Not used by any other resource'
-                        : undefined"
-                    @dragover="onInformationObjectDragOver($event, informationObject.id)"
-                    @dragleave="onInformationObjectDragLeave"
-                    @drop.prevent.stop="onInformationObjectDrop(informationObject.id)"
-                >
-                    <div
-                        class="information-object-row"
-                        @click.stop="toggleInformationObject(informationObject.id)"
-                    >
-                        <span
-                            class="expand-icon"
-                            :class="{ expanded: isInformationObjectExpanded(informationObject.id) }"
-                        >
-                            <svg viewBox="0 0 8 8" aria-hidden="true">
-                                <path d="M3 1.5 5.5 4 3 6.5" />
-                            </svg>
-                        </span>
-
-                        <span class="information-object-name">
-                            {{ informationObject.objectName }}
-                        </span>
-
-                        <span class="object-field-count">
-                            {{ informationObject.informationFields.length }}
-                        </span>
-                    </div>
-
-                    <ul
-                        v-if="isInformationObjectExpanded(informationObject.id)"
-                        class="object-information-fields"
-                    >
-                        <li
-                            v-for="informationField in informationObject.informationFields"
-                            :key="informationField.id"
-                            class="nodrag"
-                            draggable="true"
-                            @dragstart.stop="onFieldDragStart($event, informationField.id, informationObject.id)"
-                            @dragend="onObjectFieldDragEnd"
-                        >
-                            {{ informationField.fieldName }}
-                        </li>
-                    </ul>
-                </div>
-
-                <!-- Individual output fields -->
-                <ul class="information-fields-list">
-                    <li
-                        v-for="informationField in props.data.outputInformationFields"
-                        :key="informationField.id"
-                        class="nodrag"
-                        :class="{ unused: outputUsageService.isUnusedOutput(props.data.resourceId, informationField.id) }"
-                        :title="outputUsageService.isUnusedOutput(props.data.resourceId, informationField.id)
-                            ? 'Not used by any other resource'
-                            : undefined"
-                        draggable="true"
-                        @dragstart.stop="onStandaloneFieldDragStart($event, informationField.id, 'output')"
-                        @dragend="onFieldDragEnd"
-                    >
-                        {{ informationField.fieldName }}
-                    </li>
-                </ul>
+                <NodeInformationItem
+                    v-for="item in column.items"
+                    :key="item.key"
+                    :item="item"
+                    :mark-of="column.markOf"
+                    :drag-in="{ resourceId: props.data.resourceId, dataSection: column.dataSection }"
+                />
             </div>
         </div>
 
@@ -585,185 +297,4 @@ import ComponentRows from './ComponentRows.vue';
     background: #f59e0b;
 }
 
-
-/* Information objects */
-
-.information-object {
-    min-width: 0;
-    margin-bottom: 2px;
-
-    border: 1px solid #e0e7ff;
-    border-radius: 3px;
-    background: #f5f7ff;
-}
-
-.information-object.drop-target {
-    border-style: dashed;
-    border-color: #6366f1;
-    background: #eef2ff;
-}
-
-.information-object-row {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    padding: 1.5px 2px;
-
-    border-radius: 3px;
-    cursor: pointer;
-}
-
-.information-object-row:hover {
-    background: #e0e7ff;
-}
-
-.expand-icon {
-    display: inline-flex;
-    flex: 0 0 5px;
-    width: 5px;
-    height: 5px;
-
-    transition: transform 0.15s ease;
-}
-
-.expand-icon.expanded {
-    transform: rotate(90deg);
-}
-
-.expand-icon svg {
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: #6366f1;
-    stroke-width: 1.4;
-}
-
-.information-object-name {
-    flex: 1;
-    min-width: 0;
-
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-
-    color: #3730a3;
-    font-weight: 700;
-}
-
-.object-field-count {
-    flex: 0 0 auto;
-    padding: 0 2px;
-    border-radius: 999px;
-
-    background: #e0e7ff;
-    color: #4f46e5;
-    font-size: var(--canvas-type-detail-meta);
-    font-weight: 600;
-}
-
-
-/* Individual information fields */
-
-.information-fields-list,
-.object-information-fields {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.information-fields-list li,
-.object-information-fields li {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-
-    padding: 1.5px 2px;
-    border-radius: 2px;
-    line-height: 1.2;
-
-    cursor: grab;
-    transition: background 0.1s ease;
-}
-
-.information-fields-list li:hover,
-.object-information-fields li:hover {
-    background: #f1f5f9;
-}
-
-.information-fields-list li::before {
-    content: '';
-    display: inline-block;
-    width: 2px;
-    height: 2px;
-    margin-right: 2px;
-    border-radius: 50%;
-    background: #94a3b8;
-    vertical-align: middle;
-}
-
-
-/* Outputs that are not used by any other resource */
-
-.information-fields-list li.unused {
-    background: #fef2f2;
-    color: #b91c1c;
-}
-
-.information-fields-list li.unused::before {
-    background: #ef4444;
-}
-
-.information-object.unused {
-    border-color: #fecaca;
-    background: #fef2f2;
-}
-
-.information-object.unused .information-object-name {
-    color: #b91c1c;
-}
-
-.information-object.unused .object-field-count {
-    background: #fee2e2;
-    color: #dc2626;
-}
-
-
-/* Inputs that come from another application without an api url that sends them */
-
-.information-fields-list li.not-sent {
-    background: #fffbeb;
-    color: #b45309;
-}
-
-.information-fields-list li.not-sent::before {
-    background: #f59e0b;
-}
-
-.information-object.not-sent {
-    border-color: #fcd34d;
-    background: #fffbeb;
-}
-
-.information-object.not-sent .information-object-name {
-    color: #b45309;
-}
-
-.information-object.not-sent .object-field-count {
-    background: #fef3c7;
-    color: #d97706;
-}
-
-
-/* Fields belonging to an InformationObject */
-
-.object-information-fields {
-    padding: 0 2px 2px 6px;
-}
-
-.object-information-fields li {
-    padding-left: 3px;
-    border-left: 1px solid #c7d2fe;
-    border-radius: 0 2px 2px 0;
-}
 </style>

@@ -200,9 +200,22 @@ export interface Entry {
     kind: Kind;
     // The field or the object, depending on the kind
     informationId: string;
+    // The entry of the object it is in, in the same data section; null when it is loose
+    parentEntryId: string | null;
 }
 
-// What is in a data section, however often it is there
+// Information in a data section as the canvas shows it: what is there more than once in the same place is one item
+export interface InformationItem {
+    key: string;
+    kind: Kind;
+    informationId: string;
+    name: string;
+    entries: Entry[];
+    // What is in the object here
+    children: InformationItem[];
+}
+
+// What is in a data section, loose or in an object, however often it is there
 export interface DataSectionInformation {
     fieldIds: string[];
     objectIds: string[];

@@ -6,7 +6,6 @@
     import { useDataSectionInformationService, type RowNote } from '../../services/dataSectionInformation.service';
     import { findDataSection, type Entry } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
-    import { useFlowRepairService } from '../../services/flowRepair.service';
     import NewInformationRow from './NewInformationRow.vue';
 
     // What a resource takes in: what it receives from other parts, chosen and removed under Receives from (Reads from
@@ -18,18 +17,13 @@
     const resourceStore = useResourceStore();
     const informationTransferService = useInformationTransferService();
     const dataSectionInformationService = useDataSectionInformationService();
-    const flowRepairService = useFlowRepairService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
     // The input of the resource, as its type table describes it: its label, and whether it only holds fields
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'input') : undefined);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'input'));
-    const count = computed(() => resourceStore.getEntries(props.resourceId, 'input').length);
-
-    function hintOf(entry: Entry) {
-        return dataSectionInformationService.getEntryHint(props.resourceId, 'input', entry.kind, entry.informationId, entry.entryId);
-    }
+    const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'input').length);
 
     function noteOf(entry: Entry): RowNote | undefined {
         const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, entry);
@@ -49,22 +43,24 @@
 
         <div class="detail-subtitle">Received</div>
         <InformationRows
+            :resource-id="resourceId"
+            data-section="input"
             :entries="information.arrived"
-            :flow-of="dataSectionInformationService.getArrivingFlow"
             :note-of="noteOf"
-            :hint-of="hintOf"
             empty="Nothing comes in from other parts yet"
+            removable
+            keep-arrived
+            editable
         />
 
         <div class="detail-subtitle">Without a flow</div>
         <InformationRows
+            :resource-id="resourceId"
+            data-section="input"
             :entries="information.withoutFlow"
-            :repairs-of="entry => flowRepairService.getRepairs(resourceId, 'input', entry)"
-            @repair="(entry, chosen) => flowRepairService.repair(resourceId, 'input', entry, chosen)"
             :note-of="noteOf"
-            :hint-of="hintOf"
             removable
-            @remove="entry => resourceStore.removeInformation(resourceId, 'input', entry.entryId)"
+            editable
         />
         <NewInformationRow
             :fields-only="section?.onlyFields"

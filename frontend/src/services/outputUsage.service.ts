@@ -1,4 +1,5 @@
 import { computed } from "vue";
+import { useResourceStore } from "../stores/resources/resource.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
@@ -9,26 +10,17 @@ import type { Entry } from "../types/resource.type";
 // The flow application (input) -> application (output) does not count, since its target is the resource itself.
 // A script that reads it from the resource has a flow for it like any other part.
 // What an api carries is unused when no flow goes through any of its connections for it. An object counts as used as
-// well when one of its fields goes through on its own
+// well when something in it goes somewhere on its own
 export function useOutputUsageService() {
     const informationFlowStore = useInformationFlowStore();
     const connectionStore = useConnectionStore();
     const informationObjectStore = useInformationObjectStore();
 
-    const usedOutputs = computed(() => new Set(
-        informationFlowStore.flows
-            .filter(flow => flow.source.resourceId !== flow.target.resourceId)
-            .map(flow => `${flow.source.resourceId}:${flow.informationId}`)
-    ));
+    const resourceStore = useResourceStore();
 
-    function isUnusedOutput(resourceId: string, informationId: string) {
-        return !usedOutputs.value.has(`${resourceId}:${informationId}`);
-    }
-
-    // The same for one entry of an output, when the information is there more than once
     function isUnusedEntry(resourceId: string, entry: Entry) {
-        return !informationFlowStore.getFlowsOutOfEntry(entry.entryId).some(flow =>
-            flow.informationId === entry.informationId && flow.target.resourceId !== resourceId
+        return ![entry, ...resourceStore.getEntriesWithin(entry.entryId)].some(({ entryId }) =>
+            informationFlowStore.getFlowsOutOfEntry(entryId).some(flow => flow.target.resourceId !== resourceId)
         );
     }
 
@@ -50,9 +42,9 @@ export function useOutputUsageService() {
         if (!used) return true;
         if (used.has(informationId)) return false;
         if (kind === 'field') return true;
-        const fieldIds = informationObjectStore.getInformationObject(informationId)?.informationFieldIds ?? [];
-        return !fieldIds.some(fieldId => used.has(fieldId));
+        const contents = informationObjectStore.getContents([informationId]);
+        return ![...contents.fieldIds, ...contents.objectIds].some(id => used.has(id));
     }
 
-    return { isUnusedOutput, isUnusedEntry, isUnusedInApi };
+    return { isUnusedEntry, isUnusedInApi };
 }

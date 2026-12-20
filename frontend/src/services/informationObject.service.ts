@@ -1,100 +1,40 @@
 import api from "../helpers/axios";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useResourceStore } from "../stores/resources/resource.store";
 import { refreshAfterChange } from "./refresh";
-import type { Resource } from "../types/resource.type";
 import type { InformationField } from "../types/informationField.type";
 import type { InformationObject } from "../types/informationObject.type";
+import type { Kind } from "../types/resource.type";
 
-type AddInformationObjectFieldRequest =
-    | {
-          fieldName: string;
-      }
-    | {
-          informationFieldId: string;
-      };
+// What goes in the definition of an object: an existing field or object, or a new one with this name
+export type ObjectChildToAdd = { kind: Kind } & ({ id: string } | { name: string });
 
-interface AddInformationObjectFieldResponse {
-    informationObject: InformationObject;
+interface AddChildResponse {
     informationFields: InformationField[];
-    resource?: Resource;
+    // The object with every object in it
+    informationObjects: InformationObject[];
 }
 
-// The application whose standalone field list the field is moved out of or into
-export interface FieldApplicationOrigin {
-    applicationId: string;
-    direction: 'input' | 'output';
-}
-
-interface DeleteInformationObjectFieldResponse {
-    informationObject: InformationObject;
-    resource?: Resource;
-}
-
+// Changes the definition of an object. What is in the object at one place is changed there (moveInformation and
+// addInformation in the resource store), which adds it to the definition as well
 export function useInformationObjectService() {
     const informationObjectStore = useInformationObjectStore();
     const informationFieldStore = useInformationFieldStore();
-    const resourceStore = useResourceStore();
 
-    async function addInformationFieldToInformationObject(
-        informationObjectId: string,
-        informationField: AddInformationObjectFieldRequest,
-        fromApplication?: FieldApplicationOrigin
-    ) {
-        const res = await api.post<AddInformationObjectFieldResponse>(
-            `/informationObjects/${informationObjectId}/informationFields`,
-            {
-                informationField,
-                fromResource: fromApplication && { resourceId: fromApplication.applicationId, dataSection: fromApplication.direction }
-            }
-        );
-        if (res.data.resource) {
-            resourceStore.setResource(res.data.resource);
-        }
+    async function addChild(informationObjectId: string, child: ObjectChildToAdd) {
+        const res = await api.post<AddChildResponse>(`/informationObjects/${informationObjectId}/children`, child);
         // Fields first, so the object never references a field that is not in the store yet
         informationFieldStore.setInformationFields(res.data.informationFields);
+        informationObjectStore.setInformationObjects(res.data.informationObjects);
+    }
+
+    // Only possible when no place has it in the object
+    async function removeChild(informationObjectId: string, childId: string) {
+        const res = await api.delete<{ informationObject: InformationObject }>(`/informationObjects/${informationObjectId}/children/${childId}`);
         informationObjectStore.setInformationObjects([res.data.informationObject]);
-        // What an object holds decides what goes along the flows of the places that hold it
+        // The apis that carry the object no longer let it through
         await refreshAfterChange();
     }
 
-    async function deleteInformationFieldFromInformationObject(
-        informationObjectId: string,
-        informationFieldId: string,
-        toApplication?: FieldApplicationOrigin
-    ) {
-        const res = await api.delete<DeleteInformationObjectFieldResponse>(
-            `/informationObjects/${informationObjectId}/informationFields/${informationFieldId}`,
-            {
-                params: toApplication && { resourceId: toApplication.applicationId, dataSection: toApplication.direction }
-            }
-        );
-        informationObjectStore.setInformationObjects([res.data.informationObject]);
-        if (res.data.resource) {
-            resourceStore.setResource(res.data.resource);
-        }
-        await refreshAfterChange();
-    }
-
-    // fromApplication: the field is removed from the standalone list of this application
-    // toApplication: the field is put back into the standalone list of this application
-    async function moveInformationFieldToInformationObject(
-        informationFieldId: string,
-        fromInformationObjectId: string | undefined,
-        toInformationObjectId: string | undefined,
-        fromApplication?: FieldApplicationOrigin,
-        toApplication?: FieldApplicationOrigin
-    ) {
-        if (fromInformationObjectId === toInformationObjectId) return;
-
-        if (toInformationObjectId) {
-            await addInformationFieldToInformationObject(toInformationObjectId, { informationFieldId }, fromApplication);
-        }
-        if (fromInformationObjectId) {
-            await deleteInformationFieldFromInformationObject(fromInformationObjectId, informationFieldId, toApplication);
-        }
-    }
-
-    return { addInformationFieldToInformationObject, deleteInformationFieldFromInformationObject, moveInformationFieldToInformationObject }
+    return { addChild, removeChild };
 }

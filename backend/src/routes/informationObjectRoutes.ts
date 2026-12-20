@@ -2,11 +2,12 @@ import express, { Router, Response } from "express";
 
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationObject from "../models/information/informationObject.models";
-import { addInformationFieldToInformationObject, deleteInformationFieldFromInformationObject } from "../services/resourceObject.service";
-import { putFieldBackInDataSection, takeFieldOutOfDataSection } from "../services/resource.service";
+import { addObjectChild } from "../services/resourceObject.service";
+import { removeObjectChild } from "../services/resource.service";
 import { removeApiFlowsOfInformationObject } from "../services/api.service";
 import { setInformationObjectSource, setInformationObjectSourceMethod } from "../services/informationSource.service";
 import { deleteInformation, getInformationUsage } from "../services/informationUsage.service";
+import { KINDS } from "../types/information.type";
 
 const router: Router = express.Router();
 
@@ -21,43 +22,27 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-router.post('/:id/informationFields', async (req: AuthenticatedRequest, res: Response) => {
-    const user = getUser(req);
-
+// Puts something in the definition of the object: { kind, id } for an existing field or object, { kind, name } for a new
+// one. It is not added to the places the object is
+router.post('/:id/children', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const { informationField, fromResource } = req.body;
-        const result = await addInformationFieldToInformationObject(user, req.params.id as string, informationField);
-
-        // The field was moved out of a data section of a resource, into an object in that data section. An api of the resource keeps
-        // sending the field when it moved into an object it sends on
-        if(fromResource && "informationFieldId" in informationField){
-            const resource = await takeFieldOutOfDataSection(user, fromResource.resourceId, fromResource.dataSection, informationField.informationFieldId, req.params.id as string);
-            return res.status(201).json({ ...result, resource });
-        }
-        res.status(201).json(result);
+        const { kind, id, name } = req.body;
+        if(!KINDS.includes(kind)) throw new Error("Unknown kind of information");
+        res.status(201).json(await addObjectChild(getUser(req), req.params.id as string, typeof id === 'string' ? { kind, id } : { kind, name }));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
     }
 });
 
-router.delete('/:id/informationFields/:informationFieldId', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id/children/:childId', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
     try {
-        const informationFieldId = req.params.informationFieldId as string;
-        const { resourceId, dataSection } = req.query;
-        const result = await deleteInformationFieldFromInformationObject(user, req.params.id as string, informationFieldId);
-
-        // The field is moved back into the data section of the resource itself
-        if(resourceId){
-            const resource = await putFieldBackInDataSection(user, resourceId as string, dataSection as any, informationFieldId, req.params.id as string);
-            await removeApiFlowsOfInformationObject(user, req.params.id as string);
-            return res.status(200).json({ ...result, resource });
-        }
-        // An api that carries the object no longer carries the field, unless it also carries the field itself
+        const result = await removeObjectChild(user, req.params.id as string, req.params.childId as string);
+        // An api that carries the object no longer carries it, unless it also carries it on its own
         await removeApiFlowsOfInformationObject(user, req.params.id as string);
-        res.status(200).json(result);
+        res.json(result);
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

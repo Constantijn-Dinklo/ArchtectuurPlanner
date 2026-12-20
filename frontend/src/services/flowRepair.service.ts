@@ -2,8 +2,8 @@ import { useResourceStore } from "../stores/resources/resource.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useApiStore } from "../stores/api.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
-import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { usePartService } from "./part.service";
+import { useCarriedInformationService } from "./carriedInformation.service";
 import { useInformationSourceService } from "./informationSource.service";
 import { getConnectionKindRule, type Connection } from "../types/connection.types";
 import {
@@ -44,7 +44,7 @@ export function useFlowRepairService() {
     const connectionStore = useConnectionStore();
     const apiStore = useApiStore();
     const informationFlowStore = useInformationFlowStore();
-    const informationObjectStore = useInformationObjectStore();
+    const { carries } = useCarriedInformationService();
     const { getHolderIds } = usePartService();
     const { describeConnection } = useInformationSourceService();
     const { getHoldingEntries, getEntryHint } = useDataSectionInformationService();
@@ -55,13 +55,7 @@ export function useFlowRepairService() {
         const rule = getConnectionKindRule(connection.kind);
         if (!rule.carriesInformation) return false;
         if (!rule.throughApiOfSource) return true;
-        const api = 'apiId' in connection ? apiStore.getApi(connection.apiId) : undefined;
-        if (!api) return false;
-        const objectIds = api.informationObjectIds ?? [];
-        if (kind === 'object') return objectIds.includes(informationId);
-        return (api.informationFieldIds ?? []).includes(informationId) || objectIds.some(objectId =>
-            informationObjectStore.getInformationObject(objectId)?.informationFieldIds.includes(informationId)
-        );
+        return 'apiId' in connection && carries(apiStore.getApi(connection.apiId), kind, informationId);
     }
 
     function describeSection(resourceId: string, dataSection: DataSection) {
@@ -71,9 +65,9 @@ export function useFlowRepairService() {
     }
 
     // Whether the entry already sends the information to this data section this way: then it brings another entry there
-    function alreadySends(entryId: string, target: DataSectionRef, informationId: string, connection?: Connection) {
+    function alreadySends(entryId: string, target: DataSectionRef, connection?: Connection) {
         return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
-            flow.informationId === informationId && flow.connectionId === (connection?.id ?? null) &&
+            flow.connectionId === (connection?.id ?? null) &&
             flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection
         );
     }
@@ -81,10 +75,11 @@ export function useFlowRepairService() {
     // A repair per entry that has the information there: with several, the label says which one it is
     function toRepairs(resourceId: string, dataSection: DataSection, entry: Entry, target: DataSectionRef, connection?: Connection): FlowRepair[] {
         const route = connection ? ` (${describeConnection(connection)})` : '';
-        const entries = getHoldingEntries(resourceId, dataSection, entry.kind, entry.informationId)
-            .filter(({ entryId }) => !alreadySends(entryId, target, entry.informationId, connection));
-        return entries.map(({ entryId }) => {
-            const hint = getEntryHint(resourceId, dataSection, entry.kind, entry.informationId, entryId);
+        const entries = getHoldingEntries(resourceId, dataSection, entry.informationId)
+            .filter(({ entryId }) => !alreadySends(entryId, target, connection));
+        return entries.map((holding) => {
+            const { entryId } = holding;
+            const hint = getEntryHint(resourceId, dataSection, holding);
             return {
                 key: `${entryId}:${connection?.id ?? ''}`,
                 label: `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${route}`,

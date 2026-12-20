@@ -1,20 +1,12 @@
-import { useResourceInformationService } from "./resourceInformation.service";
 import { useResourceStore } from "../stores/resources/resource.store";
-import { useInformationFieldStore } from "../stores/information/informationField.store";
-import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { findDataSection, getSendingDataSection, type Kind } from "../types/resource.type";
+import { findDataSection, getChildRule, getSendingDataSection, getSendingDataSections, type Kind } from "../types/resource.type";
 
-export interface SendableField {
+export interface SendableInformation {
     id: string;
-    fieldName: string;
-    // The objects the field is part of; empty when it is only sent as a field of its own
+    name: string;
+    // The objects it is in; empty when it is only there on its own
     objectNames: string[];
     label: string;
-}
-
-export interface SendableObject {
-    id: string;
-    objectName: string;
 }
 
 export interface MissingInformation {
@@ -25,30 +17,37 @@ export interface MissingInformation {
 }
 
 // The information a resource can pass on to another resource: what is in its sending data sections (the output of an
-// application or script, what an external element provides, the columns of a table), including the fields inside
-// the objects it sends
+// application or script, what an external element provides, the columns of a table), loose or in an object. A database or
+// file location holds no information itself: it sends what the tables or files reached through it contain
 export function useSendableInformationService() {
-    const resourceInformationService = useResourceInformationService();
     const resourceStore = useResourceStore();
-    const informationFieldStore = useInformationFieldStore();
-    const informationObjectStore = useInformationObjectStore();
 
-    function getSendableFields(resourceId: string): SendableField[] {
-        return resourceInformationService.getSentFields(resourceId, true).map(field => {
-            const objectNames = field.objectNames ?? [];
-            return {
-                id: field.id,
-                fieldName: field.fieldName,
-                objectNames,
-                label: objectNames.length ? `${field.fieldName} (${objectNames.join(', ')})` : field.fieldName
-            };
+    // The resource and the children reached through it from outside it: the tables of a database, the files of a file location
+    function getSenders(resourceId: string) {
+        const resource = resourceStore.getResource(resourceId);
+        if (!resource) return [];
+        return [resource, ...resourceStore.getChildren(resourceId).filter(child => getChildRule(resource.type, child.type)?.connectedThroughParent)];
+    }
+
+    function getSendable(resourceId: string, kind: Kind): SendableInformation[] {
+        const objectNames = new Map<string, Set<string>>();
+        for (const sender of getSenders(resourceId)) {
+            for (const entry of getSendingDataSections(sender.type).flatMap(dataSection => resourceStore.getEntries(sender, dataSection))) {
+                if (entry.kind !== kind) continue;
+                const names = objectNames.get(entry.informationId) ?? new Set();
+                const parent = resourceStore.getEntry(entry.parentEntryId);
+                if (parent) names.add(resourceStore.getInformationName('object', parent.informationId));
+                objectNames.set(entry.informationId, names);
+            }
+        }
+        return [...objectNames].map(([id, names]) => {
+            const name = resourceStore.getInformationName(kind, id);
+            return { id, name, objectNames: [...names], label: names.size ? `${name} (${[...names].join(', ')})` : name };
         });
     }
 
-    function getSendableObjects(resourceId: string): SendableObject[] {
-        return resourceInformationService.getSentObjects(resourceId)
-            .map(informationObject => ({ id: informationObject.id, objectName: informationObject.objectName }));
-    }
+    const getSendableFields = (resourceId: string) => getSendable(resourceId, 'field');
+    const getSendableObjects = (resourceId: string) => getSendable(resourceId, 'object');
 
     // What an api of the resource carries, but the resource no longer has to send: nothing can bring it to the api
     function getMissing(resourceId: string, fieldIds: string[], objectIds: string[]): MissingInformation[] {
@@ -60,13 +59,9 @@ export function useSendableInformationService() {
         const sendableFieldIds = new Set(getSendableFields(resourceId).map(field => field.id));
         const sendableObjectIds = new Set(getSendableObjects(resourceId).map(informationObject => informationObject.id));
         return [
-            ...objectIds.filter(id => !sendableObjectIds.has(id)).map(id => ({
-                kind: 'object' as const, id, warning, name: informationObjectStore.getInformationObject(id)?.objectName ?? 'Unknown object'
-            })),
-            ...fieldIds.filter(id => !sendableFieldIds.has(id)).map(id => ({
-                kind: 'field' as const, id, warning, name: informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field'
-            }))
-        ];
+            ...objectIds.filter(id => !sendableObjectIds.has(id)).map(id => ({ kind: 'object' as const, id })),
+            ...fieldIds.filter(id => !sendableFieldIds.has(id)).map(id => ({ kind: 'field' as const, id }))
+        ].map(item => ({ ...item, warning, name: resourceStore.getInformationName(item.kind, item.id) }));
     }
 
     return { getSendableFields, getSendableObjects, getMissing };

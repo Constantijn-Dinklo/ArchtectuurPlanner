@@ -8,15 +8,12 @@ import type { CanvasNode } from "./types/canvasNode";
 import type { CanvasEdge } from "./types/canvasEdge";
 import { useUIStore } from "../stores/canvas/ui.store";
 import { getCanvasEntityType, getVisibleResourceTypes, isResourceTypeExpanded, isResourceTypeVisible, type LevelOfDetail } from "../types/levelOfDetail";
-import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationTransferService } from "../services/informationTransfer.service";
-import type { InformationField } from "../types/informationField.type";
-import type { ResolvedInformationObject } from "../types/informationObject.type";
 import { getWebsiteHref } from "../types/application.types";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
-import { getComponentHandleId, type CanvasComponentInformation, type CanvasComponentLink, type CanvasComponentRow, type CanvasComponentSection } from "../types/component.types";
-import { getDataSectionNames, getDisplay, getResourceIcon, isOnlyFields, RESOURCE_TYPES, type Resource, type ResourceType, type DataSection } from "../types/resource.type";
+import { getComponentHandleId, type CanvasComponentLink, type CanvasComponentRow, type CanvasComponentSection } from "../types/component.types";
+import { getDataSectionNames, getDisplay, getResourceIcon, isOnlyFields, RESOURCE_TYPES, type Resource, type ResourceType, type InformationItem } from "../types/resource.type";
 import { useCanvasEndService } from "../services/canvasEnd.service";
 import { usePartService } from "../services/part.service";
 import type { Connection } from "../types/connection.types";
@@ -66,7 +63,6 @@ export function useCanvasProjection() {
     
     const resourceStore = useResourceStore();
     const informationFlowStore = useInformationFlowStore();
-    const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationTransferService = useInformationTransferService();
 
@@ -225,26 +221,6 @@ export function useCanvasProjection() {
         };
     }
 
-    // The information in one data section of a resource (the inputs or outputs of a script), with the fields of each object
-    function getRowInformation(resource: Resource, dataSection: DataSection): CanvasComponentInformation {
-        const { fieldIds, objectIds } = resourceStore.getDataSection(resource, dataSection);
-        return {
-            objects: objectIds
-                .map((objectId) => informationObjectStore.getInformationObject(objectId))
-                .filter((informationObject) => informationObject !== undefined)
-                .map((informationObject) => ({
-                    id: informationObject.id,
-                    name: informationObject.objectName,
-                    fieldNames: informationObject.informationFieldIds
-                        .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
-                        .filter((name) => name !== undefined)
-                })),
-            fieldNames: fieldIds
-                .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
-                .filter((name) => name !== undefined)
-        };
-    }
-
     // The resources inside a resource that are drawn as rows inside its node, per resource section of its type (the
     // components and the endpoints of an application); only from the level of detail where they are shown. A section
     // without rows is left out
@@ -270,7 +246,7 @@ export function useCanvasProjection() {
                 // What it holds besides an input and output: what a file contains, what an endpoint uses
                 const held = dataSections
                     .filter((dataSection) => dataSection !== 'input' && dataSection !== 'output')
-                    .map((dataSection) => resourceStore.getDataSection(component, dataSection));
+                    .flatMap((dataSection) => resourceStore.getInformationItems(component, dataSection));
                 // What writes to it and what it is read by: for a file the parts that write it or read it
                 const incoming = getComponentConnections(component.id, 'target');
                 const outgoing = getComponentConnections(component.id, 'source');
@@ -282,16 +258,11 @@ export function useCanvasProjection() {
                     name: component.name,
                     icon: getResourceIcon(component),
                     searchMatch: componentMatchesSearch(component),
-                    inputs: dataSections.includes('input') ? getRowInformation(component, 'input') : undefined,
-                    outputs: dataSections.includes('output') ? getRowInformation(component, 'output') : undefined,
+                    inputs: dataSections.includes('input') ? resourceStore.getInformationItems(component, 'input') : undefined,
+                    outputs: dataSections.includes('output') ? resourceStore.getInformationItems(component, 'output') : undefined,
                     incoming: incoming.map((connection) => getConnectionLink(connection, connection.source.id)),
                     outgoing: outgoing.map((connection) => getConnectionLink(connection, connection.target.id)),
-                    objectNames: held.flatMap((information) => information.objectIds)
-                        .map((objectId) => informationObjectStore.getInformationObject(objectId)?.objectName)
-                        .filter((name) => name !== undefined),
-                    fieldNames: held.flatMap((information) => information.fieldIds)
-                        .map((fieldId) => informationFieldStore.getInformationField(fieldId)?.fieldName)
-                        .filter((name) => name !== undefined)
+                    held
                 };
             });
     }
@@ -399,7 +370,7 @@ export function useCanvasProjection() {
         return matchesField && matchesObject;
     }
 
-    // The names of the information, and of the objects it holds. A resource that only holds fields (a table) holds an
+    // The names of the fields and objects these resources hold, loose or in an object. A resource that only holds fields (a table) holds an
     // object when it has a field for each of the fields of the object
     function getInformationNames(resources: Resource[]) {
         const fieldIds = new Set<string>();
@@ -413,22 +384,16 @@ export function useCanvasProjection() {
             for(const dataSection of getDataSectionNames(resource.type).filter((name) => isOnlyFields(resource.type, name))) {
                 const columns = new Set(resourceStore.getDataSection(resource, dataSection).fieldIds);
                 for(const informationObject of informationObjectStore.informationObjects.values()) {
-                    if(informationObject.informationFieldIds.length && informationObject.informationFieldIds.every((id) => columns.has(id))) {
+                    const fieldsOfObject = [...informationObjectStore.getContents([informationObject.id]).fieldIds];
+                    if(fieldsOfObject.length && fieldsOfObject.every((id) => columns.has(id))) {
                         objectIds.add(informationObject.id);
                     }
                 }
             }
         }
-        const objects = [...objectIds]
-            .map((id) => informationObjectStore.getInformationObject(id))
-            .filter((informationObject) => informationObject !== undefined);
-        // The fields of the objects it holds count as well
-        objects.forEach((informationObject) => informationObject.informationFieldIds.forEach((id) => fieldIds.add(id)));
         return {
-            fieldNames: [...fieldIds]
-                .map((id) => informationFieldStore.getInformationField(id)?.fieldName)
-                .filter((name) => name !== undefined),
-            objectNames: objects.map((informationObject) => informationObject.objectName)
+            fieldNames: [...fieldIds].map((id) => resourceStore.getInformationName('field', id)),
+            objectNames: [...objectIds].map((id) => resourceStore.getInformationName('object', id))
         };
     }
 
@@ -470,20 +435,16 @@ export function useCanvasProjection() {
 
         // At the application level the node only shows its name, as a bigger card
         let style: Record<string, string> = { ...OVERVIEW_NODE_STYLE };
-        let inputInformationFields: InformationField[] | undefined = undefined;
-        let outputInformationFields: InformationField[] | undefined = undefined;
-        let inputInformationObjects: ResolvedInformationObject[] | undefined = undefined;
-        let outputInformationObjects: ResolvedInformationObject[] | undefined = undefined;
+        let inputs: InformationItem[] | undefined = undefined;
+        let outputs: InformationItem[] | undefined = undefined;
         if(isResourceTypeExpanded(UIStore.levelOfDetail, 'application')){
             style = {
                 width: `${DEFAULT_NODE_WIDTH_APPLICATION_LOD}px`,
                 // minHeight instead of height, so the node grows with its information fields and objects
                 minHeight: '100px'
             }
-            inputInformationFields = resourceStore.getDataSectionFields(application, 'input');
-            outputInformationFields = resourceStore.getDataSectionFields(application, 'output');
-            inputInformationObjects = resourceStore.getDataSectionObjects(application, 'input');
-            outputInformationObjects = resourceStore.getDataSectionObjects(application, 'output');
+            inputs = resourceStore.getInformationItems(application, 'input');
+            outputs = resourceStore.getInformationItems(application, 'output');
         }
 
         return {
@@ -495,10 +456,8 @@ export function useCanvasProjection() {
                 websiteHref: application.hosting === 'saas' && application.websiteUrl
                     ? getWebsiteHref(application.websiteUrl)
                     : undefined,
-                inputInformationFields,
-                outputInformationFields,
-                inputInformationObjects,
-                outputInformationObjects,
+                inputs,
+                outputs,
                 components: projectComponentSections(application)
             }
         }
@@ -556,10 +515,8 @@ export function useCanvasProjection() {
                 kind: external.kind ?? 'unknown',
                 externalOrganisation: external.externalOrganisation ?? '',
                 expanded,
-                providedInformationFields: resourceStore.getDataSectionFields(external, 'provides'),
-                providedInformationObjects: resourceStore.getDataSectionObjects(external, 'provides'),
-                receivedInformationFields: resourceStore.getDataSectionFields(external, 'receives'),
-                receivedInformationObjects: resourceStore.getDataSectionObjects(external, 'receives')
+                provided: resourceStore.getInformationItems(external, 'provides'),
+                received: resourceStore.getInformationItems(external, 'receives')
             }
         }
     }

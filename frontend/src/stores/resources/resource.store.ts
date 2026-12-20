@@ -4,8 +4,8 @@ import { useToast } from "primevue";
 import api from "../../helpers/axios";
 import { mergeById, shareRequest, updateInPlace } from "../../helpers/mergeById";
 import type { InformationField } from "../../types/informationField.type";
-import type { InformationObject, ResolvedInformationObject } from "../../types/informationObject.type";
-import type { Entry, Kind, Resource, ResourceType, DataSection, DataSectionInformation } from "../../types/resource.type";
+import type { InformationObject } from "../../types/informationObject.type";
+import type { Entry, InformationItem, Kind, Resource, ResourceType, DataSection, DataSectionInformation } from "../../types/resource.type";
 import { useInformationFieldStore } from "../information/informationField.store";
 import { useInformationObjectStore } from "../information/informationObject.store";
 import { useViewStore } from "../canvas/view.store";
@@ -61,6 +61,21 @@ export const useResourceStore = defineStore('resource', () => {
         return map;
     });
 
+    const entryById = computed(() => new Map(
+        resources.value.flatMap(resource => Object.values(resource.information ?? {}).flat()).map(entry => [entry.entryId, entry])
+    ));
+
+    const entriesByParent = computed(() => {
+        const map = new Map<string, Entry[]>();
+        for (const entry of entryById.value.values()) {
+            if (!entry.parentEntryId) continue;
+            const children = map.get(entry.parentEntryId);
+            if (children) children.push(entry);
+            else map.set(entry.parentEntryId, [entry]);
+        }
+        return map;
+    });
+
     function getResource(id: string | null | undefined) {
         return id ? byId.value.get(id) : undefined;
     }
@@ -79,13 +94,62 @@ export const useResourceStore = defineStore('resource', () => {
         return types.flatMap(type => byType.value.get(type) ?? []);
     }
 
-    // Every entry in the data section: information that is there twice has two
+    function getEntry(entryId: string | null | undefined) {
+        return entryId ? entryById.value.get(entryId) : undefined;
+    }
+
+    // What is directly in the entry of an object
+    function getChildEntries(entryId: string): Entry[] {
+        return entriesByParent.value.get(entryId) ?? NO_ENTRIES;
+    }
+
+    // Everything in the entry of an object, also further down
+    function getEntriesWithin(entryId: string): Entry[] {
+        return getChildEntries(entryId).flatMap(entry => [entry, ...getEntriesWithin(entry.entryId)]);
+    }
+
+    // Every entry in the data section, loose or in an object: information that is there twice has two
     function getEntries(resource: Resource | string | undefined, dataSection: DataSection): Entry[] {
         const found = typeof resource === 'string' ? getResource(resource) : resource;
         return found?.information?.[dataSection] ?? NO_ENTRIES;
     }
 
-    // Which fields and objects are in the data section, each once
+    // What is loose in the data section: not in an object
+    function getLooseEntries(resource: Resource | string | undefined, dataSection: DataSection): Entry[] {
+        return getEntries(resource, dataSection).filter(entry => !entry.parentEntryId);
+    }
+
+    function getInformationName(kind: Kind, id: string) {
+        return kind === 'field'
+            ? informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field'
+            : informationObjectStore.getInformationObject(id)?.objectName ?? 'Unknown object';
+    }
+
+    // The entries as a tree, objects first, with what is there more than once in the same place as one item
+    function toItems(entries: Entry[]): InformationItem[] {
+        const byInformation = new Map<string, Entry[]>();
+        for (const entry of entries) {
+            const same = byInformation.get(entry.informationId);
+            if (same) same.push(entry);
+            else byInformation.set(entry.informationId, [entry]);
+        }
+        return [...byInformation.values()]
+            .map(same => ({
+                key: same[0]!.entryId,
+                kind: same[0]!.kind,
+                informationId: same[0]!.informationId,
+                name: getInformationName(same[0]!.kind, same[0]!.informationId),
+                entries: same,
+                children: toItems(same.flatMap(entry => getChildEntries(entry.entryId)))
+            }))
+            .sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
+    }
+
+    function getInformationItems(resource: Resource | string | undefined, dataSection: DataSection): InformationItem[] {
+        return toItems(getLooseEntries(resource, dataSection));
+    }
+
+    // Which fields and objects are in the data section, loose or in an object, each once
     function getDataSection(resource: Resource | string | undefined, dataSection: DataSection): DataSectionInformation {
         const entries = getEntries(resource, dataSection);
         const getIds = (kind: Kind) => [...new Set(entries.filter(entry => entry.kind === kind).map(entry => entry.informationId))];
@@ -96,12 +160,6 @@ export const useResourceStore = defineStore('resource', () => {
         return getDataSection(resource, dataSection).fieldIds
             .map(id => informationFieldStore.getInformationField(id))
             .filter(field => field !== undefined);
-    }
-
-    function getDataSectionObjects(resource: Resource | string | undefined, dataSection: DataSection): ResolvedInformationObject[] {
-        return getDataSection(resource, dataSection).objectIds
-            .map(id => informationObjectStore.getResolvedInformationObject(id))
-            .filter(informationObject => informationObject !== undefined);
     }
 
     // The name, with the parent for a resource inside an application, e.g. "Nightly import (on Webshop)"
@@ -221,7 +279,7 @@ export const useResourceStore = defineStore('resource', () => {
     }
 
     // A new field or object, or an existing one. One that comes from another resource also gets the flow from
-    // there, and a connection when there was none
+    // there, and a connection when there was none. parentEntryId in the information: the object there it goes in
     async function addInformation(id: string, dataSection: DataSection, kind: Kind, information: object) {
         try {
             const res = await api.post<ResourceWithInformation>(`/resources/${id}/information/${dataSection}/${kind === 'field' ? 'fields' : 'objects'}`, kind === 'field'
@@ -232,6 +290,18 @@ export const useResourceStore = defineStore('resource', () => {
         }
         catch (error: any) {
             showError(error, 'Could not add the information');
+        }
+    }
+
+    // Puts an entry in an object in the same data section, or takes it out (null). Its flows stay with it
+    async function moveInformation(id: string, dataSection: DataSection, entryId: string, parentEntryId: string | null) {
+        try {
+            const res = await api.patch<ResourceWithInformation>(`/resources/${id}/information/${dataSection}/${entryId}`, { parentEntryId });
+            apply(res.data);
+            await refreshAfterChange();
+        }
+        catch (error: any) {
+            showError(error, 'Could not move the information');
         }
     }
 
@@ -253,10 +323,15 @@ export const useResourceStore = defineStore('resource', () => {
         getParent,
         getChildren,
         getByType,
+        getEntry,
+        getChildEntries,
+        getEntriesWithin,
         getEntries,
+        getLooseEntries,
+        getInformationName,
+        getInformationItems,
         getDataSection,
         getDataSectionFields,
-        getDataSectionObjects,
         getLabel,
         setResource,
         fetchResources,
@@ -265,6 +340,7 @@ export const useResourceStore = defineStore('resource', () => {
         setParent,
         deleteResource,
         addInformation,
+        moveInformation,
         removeInformation
     };
 });

@@ -3,10 +3,10 @@
     import { Select } from 'primevue';
     import { useDataCatalogueService, type SourceOptionGroup } from '../../services/dataCatalogue.service';
     import { useInformationChainService, type InformationKind } from '../../services/informationChain.service';
-    import { useInformationObjectService } from '../../services/informationObject.service';
+    import { useInformationObjectService, type ObjectChildToAdd } from '../../services/informationObject.service';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import type { InformationFieldToAdd } from '../../types/connectionEnd.types';
+    import type { InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
     import { SOURCE_METHODS, type SourceMethod } from '../../types/informationField.type';
     import InformationEditor from '../details/InformationEditor.vue';
     import InformationChainView from '../InformationChainView.vue';
@@ -33,45 +33,52 @@
         ? informationFieldStore.getInformationField(props.informationId)
         : informationObjectStore.getInformationObject(props.informationId));
 
-    // The objects a field is part of: as long as it is, the field cannot be deleted
-    const containingObjectNames = computed(() => {
-        if (props.kind !== 'field') return [];
-        return [...informationObjectStore.informationObjects.values()]
-            .filter(object => object.informationFieldIds.includes(props.informationId))
-            .map(object => object.objectName)
-            .sort((a, b) => a.localeCompare(b));
-    });
+    // The objects it is part of: as long as it is, it cannot be deleted
+    const containingObjectNames = computed(() => informationObjectStore.getContainingObjects(props.informationId)
+        .map(object => object.objectName)
+        .sort((a, b) => a.localeCompare(b)));
 
-    // Every field by name, so also the ones an object can get
+    // What an object can get: every field, and every object that does not have this one in it
+    const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
     const fieldOptions = computed(() => [...informationFieldStore.informationFields.values()]
         .map(field => ({ id: field.id, label: field.fieldName }))
-        .sort((a, b) => a.label.localeCompare(b.label)));
+        .sort(byLabel));
+    const objectOptions = computed(() => [...informationObjectStore.informationObjects.values()]
+        .filter(object => !informationObjectStore.getContents([object.id]).objectIds.has(props.informationId))
+        .map(object => ({ id: object.id, label: object.objectName }))
+        .sort(byLabel));
 
-    // The fields that are part of an object
-    const objectFieldIds = computed(() => {
-        if (props.kind !== 'object') return [];
-        const fieldIds = informationObjectStore.getInformationObject(props.informationId)?.informationFieldIds ?? [];
-        return fieldOptions.value.map(option => option.id).filter(fieldId => fieldIds.includes(fieldId));
-    });
+    // The definition of an object: everything it has been given anywhere
+    const children = computed(() => props.kind === 'object' ? informationObjectStore.getInformationObject(props.informationId)?.children ?? [] : []);
+    const childFieldIds = computed(() => children.value.filter(child => child.kind === 'field').map(child => child.id));
+    const childObjectIds = computed(() => children.value.filter(child => child.kind === 'object').map(child => child.id));
 
-    async function addObjectField(informationField: InformationFieldToAdd) {
+    async function addChild(child: ObjectChildToAdd) {
         cardError.value = '';
         try {
-            await informationObjectService.addInformationFieldToInformationObject(props.informationId, informationField);
+            await informationObjectService.addChild(props.informationId, child);
         }
         catch (error: any) {
-            cardError.value = error.response?.data?.error ?? `Could not add the field (${error.message})`;
+            cardError.value = error.response?.data?.error ?? `Could not add this (${error.message})`;
         }
     }
 
-    // Only takes the field out of this object; the field itself stays
-    async function removeObjectField(informationFieldId: string) {
+    function addField(information: InformationFieldToAdd) {
+        addChild({ kind: 'field', ...('fieldName' in information ? { name: information.fieldName } : { id: information.informationFieldId }) });
+    }
+
+    function addObject(information: InformationObjectToAdd) {
+        addChild({ kind: 'object', ...('objectName' in information ? { name: information.objectName } : { id: information.informationObjectId }) });
+    }
+
+    // Only takes it out of the definition, when no place has it in this object; the field or object itself stays
+    async function removeChild(childId: string) {
         cardError.value = '';
         try {
-            await informationObjectService.deleteInformationFieldFromInformationObject(props.informationId, informationFieldId);
+            await informationObjectService.removeChild(props.informationId, childId);
         }
         catch (error: any) {
-            cardError.value = error.response?.data?.error ?? `Could not remove the field (${error.message})`;
+            cardError.value = error.response?.data?.error ?? `Could not remove this (${error.message})`;
         }
     }
 
@@ -107,7 +114,7 @@
         if (expanded.value) await fetchUsage();
     }
 
-    // A field that goes in or out of an object can change whether it can be deleted while the card is open
+    // What goes in or out of an object can change whether it can be deleted while the card is open
     watch(containingObjectNames, () => {
         if (expanded.value) fetchUsage();
     });
@@ -211,19 +218,21 @@
 
             <template v-if="kind === 'object'">
                 <h3 class="content-title">
-                    Fields
-                    <span class="content-count">{{ objectFieldIds.length }}</span>
+                    Contains
+                    <span class="content-count">{{ children.length }}</span>
                 </h3>
                 <div class="object-fields">
                     <InformationEditor
-                        :information-field-ids="objectFieldIds"
-                        :information-object-ids="[]"
+                        :information-field-ids="childFieldIds"
+                        :information-object-ids="childObjectIds"
                         :field-options="fieldOptions"
-                        empty-text="No fields yet"
+                        :object-options="objectOptions"
+                        empty-text="Nothing in it yet"
                         allow-new
-                        fields-only
-                        @add-field="addObjectField"
-                        @remove-field="removeObjectField"
+                        @add-field="addField"
+                        @remove-field="removeChild"
+                        @add-object="addObject"
+                        @remove-object="removeChild"
                     />
                 </div>
             </template>
