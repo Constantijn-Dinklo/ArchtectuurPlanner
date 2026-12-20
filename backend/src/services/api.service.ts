@@ -1,146 +1,87 @@
+import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
-import Api from "../models/api.model";
-import { IResource } from "../models/resource.model";
+import Api, { IApi } from "../models/api.model";
+import { IEntry } from "../models/resource.model";
+import { Kind } from "../types/information.type";
 import { describeType, getSendingDataSections } from "../types/resource.type";
-import { findResource, getDataSectionsIds } from "./resource.service";
+import { findByPath, findResource, getChildEntries, getEntries, getEntriesWithin, getPathOf, InformationPath, isEntryOf } from "./resource.service";
 import { removeFlowsNotAllowed } from "./informationFlow.service";
 import { getApiConnections } from "./connection.service";
-import { getContainingObjectIds, getObjectContents } from "./resourceObject.service";
+
+// What an api says goes through it, as entries of its own: fields and objects, with in an object the parts of it the
+// api carries. They are a copy of what its owner had when they were added. After that they only change by hand: what
+// the owner gets later is not in the api yet, and what the owner no longer has stays, with a warning in the frontend.
+// A flow through one of the connections of the api is only for information the api carries (informationFlow.service)
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
-// What an api says goes through it: its fields, its objects and everything in those objects. A flow through one of
-// its connections is only for this information (checked in informationFlow.service)
-export interface CarriedInformation {
-    fieldIds: Set<string>;
-    objectIds: Set<string>;
-}
-
-export async function getCarriedInformation(user: User, apiId: string): Promise<CarriedInformation | undefined> {
-    const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
-    if(!api) return undefined;
-    const contents = await getObjectContents(user, api.informationObjectIds.map((id) => id.toString()));
-    return {
-        fieldIds: new Set([...api.informationFieldIds.map((id) => id.toString()), ...contents.fieldIds]),
-        objectIds: contents.objectIds
-    };
-}
-
-export function carries(carried: CarriedInformation, kind: 'field' | 'object', informationId: string) {
-    return (kind === 'field' ? carried.fieldIds : carried.objectIds).has(informationId);
-}
-
-// What the api no longer carries no longer goes through its connections
-async function removeApiFlowsNotCarried(user: User, apiId: string) {
-    for(const connection of await getApiConnections(user, apiId)) await removeFlowsNotAllowed(user, connection);
-}
-
-// An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what
-// the owner sends on can be sent through the api: what is in its sending data sections (the output of an application, what an
-// external element provides), loose or in an object there
-function getSendableInformation(owner: IResource) {
-    const dataSections = getSendingDataSections(owner.type);
-    return {
-        fieldIds: new Set(getDataSectionsIds(owner, dataSections, 'field')),
-        objectIds: new Set(getDataSectionsIds(owner, dataSections, 'object'))
-    };
-}
-
-async function getApiSendableInformation(user: User, apiId: string) {
+async function getExistingApi(user: User, apiId: string) {
     const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
     if(!api) throw new Error("Api not found");
-    const owner = api.applicationId ? await findResource(user, api.applicationId.toString()) : null;
-    if(!owner) throw new Error("Owner of the api not found");
-    return {
-        ...getSendableInformation(owner),
-        ownerDescription: `what ${describeType(owner.type)} sends on`
-    };
-}
-
-// What an api carries is only changed by hand: it stays on the api when its owner no longer sends it on, with a warning
-// in the frontend. What left the definition of an object is different: the apis that carry the object, or an object it is
-// in, no longer carry it
-export async function removeApiFlowsOfInformationObject(user: User, informationObjectId: string) {
-    const apis = await Api.find({ environmentId: user.environmentId, informationObjectIds: { $in: await getContainingObjectIds(user, informationObjectId) } });
-    for(const api of apis) await removeApiFlowsNotCarried(user, api._id.toString());
-}
-
-export async function addApiInformationField(user: UserJwtPayload, apiId: string, informationFieldId: string) {
-    const sendable = await getApiSendableInformation(user, apiId);
-    if(!sendable.fieldIds.has(informationFieldId)) {
-        throw new Error(`Only ${sendable.ownerDescription} can be sent through its api`);
-    }
-
-    return await Api.findOneAndUpdate(
-        {
-            _id: apiId,
-            environmentId: user.environmentId
-        },
-        {
-            $addToSet: { informationFieldIds: informationFieldId }
-        },
-        {
-            returnDocument: 'after'
-        }
-    );
-}
-
-export async function removeApiInformationField(user: UserJwtPayload, apiId: string, informationFieldId: string) {
-    const api = await Api.findOneAndUpdate(
-        {
-            _id: apiId,
-            environmentId: user.environmentId
-        },
-        {
-            $pull: { informationFieldIds: informationFieldId }
-        },
-        {
-            returnDocument: 'after'
-        }
-    );
-    if(!api) {
-        throw new Error("Api not found");
-    }
-    await removeApiFlowsNotCarried(user, apiId);
     return api;
 }
 
-export async function addApiInformationObject(user: UserJwtPayload, apiId: string, informationObjectId: string) {
-    const sendable = await getApiSendableInformation(user, apiId);
-    if(!sendable.objectIds.has(informationObjectId)) {
-        throw new Error(`Only ${sendable.ownerDescription} can be sent through its api`);
-    }
+// Whether the api carries the information at the end of the path, in the objects it goes along with
+export async function getApiCarries(user: User, apiId: string) {
+    const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
+    const entries = api ? [...api.information] : [];
+    return (path: InformationPath) => findByPath(entries, path).length > 0;
+}
 
-    return await Api.findOneAndUpdate(
-        {
-            _id: apiId,
-            environmentId: user.environmentId
-        },
-        {
-            $addToSet: { informationObjectIds: informationObjectId }
-        },
-        {
-            returnDocument: 'after'
-        }
+// An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what the
+// owner sends on can be added to it: what is in its sending data sections (the output of an application, what an
+// external element provides), loose or in an object there
+async function getSendable(user: User, api: IApi) {
+    const owner = api.applicationId ? await findResource(user, api.applicationId.toString()) : null;
+    if(!owner) throw new Error("Owner of the api not found");
+    return {
+        entries: getSendingDataSections(owner.type).flatMap((dataSection) => getEntries(owner, dataSection)),
+        description: `what ${describeType(owner.type)} sends on`
+    };
+}
+
+// The information as new entries, with what is in it at the owner. What the owner has more than once is in the api once
+function copyEntries(sendable: IEntry[], same: IEntry[], parentEntryId: Types.ObjectId | null): IEntry[] {
+    const [first] = same;
+    if(!first) return [];
+    const copy: IEntry = { entryId: new Types.ObjectId(), kind: first.kind, informationId: first.informationId, parentEntryId };
+    const byInformation = new Map<string, IEntry[]>();
+    for(const child of same.flatMap((entry) => getChildEntries(sendable, entry.entryId.toString()))) {
+        const id = child.informationId.toString();
+        byInformation.set(id, [...byInformation.get(id) ?? [], child]);
+    }
+    return [copy, ...[...byInformation.values()].flatMap((children) => copyEntries(sendable, children, copy.entryId))];
+}
+
+// Adds what the owner sends on to the api, an object with everything in it there. parentEntryId: the object in the api
+// it goes in; it has to be in that object at the owner as well
+export async function addApiInformation(user: User, apiId: string, kind: Kind, informationId: string, parentEntryId: string | null) {
+    const api = await getExistingApi(user, apiId);
+    const entries = [...api.information];
+    const parent = parentEntryId ? entries.find((entry) => entry.entryId.toString() === parentEntryId) : undefined;
+    if(parentEntryId && parent?.kind !== 'object') throw new Error("The object is no longer in the api");
+    if(getChildEntries(entries, parentEntryId).some((entry) => isEntryOf(entry, kind, informationId))) return api;
+
+    const sendable = await getSendable(user, api);
+    const same = findByPath(sendable.entries, [...parent ? getPathOf(entries, parent) : [], { kind, informationId }]);
+    if(!same.length) throw new Error(`Only ${sendable.description} can be sent through its api`);
+
+    return Api.findOneAndUpdate(
+        { _id: apiId, environmentId: user.environmentId },
+        { $push: { information: { $each: copyEntries(sendable.entries, same, parent?.entryId ?? null) } } },
+        { returnDocument: 'after' }
     );
 }
 
-export async function removeApiInformationObject(user: UserJwtPayload, apiId: string, informationObjectId: string) {
+// The api no longer carries it, an object with everything in it. Then it no longer goes through its connections either
+export async function removeApiInformation(user: User, apiId: string, entryId: string) {
+    const entries = [...(await getExistingApi(user, apiId)).information];
+    const removed = entries.filter((entry) => entry.entryId.toString() === entryId).concat(getEntriesWithin(entries, entryId));
     const api = await Api.findOneAndUpdate(
-        {
-            _id: apiId,
-            environmentId: user.environmentId
-        },
-        {
-            $pull: { informationObjectIds: informationObjectId }
-        },
-        {
-            returnDocument: 'after'
-        }
+        { _id: apiId, environmentId: user.environmentId },
+        { $pull: { information: { entryId: { $in: removed.map((entry) => entry.entryId) } } } },
+        { returnDocument: 'after' }
     );
-    if(!api) {
-        throw new Error("Api not found");
-    }
-    await removeApiFlowsNotCarried(user, apiId);
+    for(const connection of await getApiConnections(user, apiId)) await removeFlowsNotAllowed(user, connection);
     return api;
 }

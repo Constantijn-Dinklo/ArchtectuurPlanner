@@ -3,6 +3,7 @@ import { ref } from "vue";
 import api from "../helpers/axios";
 import { useToast } from "primevue";
 import { refreshAfterChange } from "../services/refresh";
+import type { Entry, Kind } from "../types/resource.type";
 
 
 export interface Api {
@@ -10,9 +11,8 @@ export interface Api {
     applicationId: string;
     url: string;
     hasAuthentication: boolean;
-    // The output information of the application that is sent through this api
-    informationFieldIds: string[];
-    informationObjectIds: string[];
+    // What is sent through this api, as entries of its own: in an object the parts of it the api carries
+    information: Entry[];
 }
 
 export const useApiStore = defineStore('api', () => {
@@ -72,29 +72,28 @@ export const useApiStore = defineStore('api', () => {
         }
     }
 
-    // An external element connected to the api receives what the api carries
-    async function addInformationField(apiId: string, informationFieldId: string) {
-        const res = await api.post<Api>(`/apis/${apiId}/informationFields`, { informationFieldId });
-        setApi(res.data);
-        await refreshAfterChange();
+    // What the owner of the api sends on, an object with everything in it there. parentEntryId: the object in the api it goes in
+    async function addInformation(apiId: string, kind: Kind, informationId: string, parentEntryId: string | null = null) {
+        await changeInformation(() => api.post<Api>(`/apis/${apiId}/information`, { kind, informationId, parentEntryId }));
     }
 
-    async function removeInformationField(apiId: string, informationFieldId: string) {
-        const res = await api.delete<Api>(`/apis/${apiId}/informationFields/${informationFieldId}`);
-        setApi(res.data);
-        await refreshAfterChange();
+    // What the api no longer carries, no longer goes through its connections either
+    async function removeInformation(apiId: string, entryId: string) {
+        await changeInformation(() => api.delete<Api>(`/apis/${apiId}/information/${entryId}`));
     }
 
-    async function addInformationObject(apiId: string, informationObjectId: string) {
-        const res = await api.post<Api>(`/apis/${apiId}/informationObjects`, { informationObjectId });
-        setApi(res.data);
-        await refreshAfterChange();
-    }
-
-    async function removeInformationObject(apiId: string, informationObjectId: string) {
-        const res = await api.delete<Api>(`/apis/${apiId}/informationObjects/${informationObjectId}`);
-        setApi(res.data);
-        await refreshAfterChange();
+    async function changeInformation(change: () => Promise<{ data: Api }>) {
+        try {
+            setApi((await change()).data);
+            await refreshAfterChange();
+        }
+        catch(error: any) {
+            toast.add({
+                severity: 'warn',
+                summary: error.response?.data?.error ?? 'Could not change what the API sends',
+                life: 3000
+            });
+        }
     }
 
     function getApi(id: string): Api | undefined{
@@ -105,5 +104,5 @@ export const useApiStore = defineStore('api', () => {
         return apis.value.filter((api) => api.applicationId === applicationId);
     }
 
-    return { apis, fetchApis, commitApi, updateApi, deleteApi, getApi, getApplicationApis, addInformationField, removeInformationField, addInformationObject, removeInformationObject }
+    return { apis, fetchApis, commitApi, updateApi, deleteApi, getApi, getApplicationApis, addInformation, removeInformation }
 })

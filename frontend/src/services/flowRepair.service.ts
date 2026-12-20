@@ -4,6 +4,7 @@ import { useApiStore } from "../stores/api.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { usePartService } from "./part.service";
 import { useCarriedInformationService } from "./carriedInformation.service";
+import { useFlowItemsService } from "./flowItems.service";
 import { useInformationSourceService } from "./informationSource.service";
 import { getConnectionKindRule, type Connection } from "../types/connection.types";
 import {
@@ -15,9 +16,10 @@ import {
     getSendingDataSections,
     isHolder,
     type DataSection,
-    type Entry
+    type Entry,
+    type InformationPath
 } from "../types/resource.type";
-import { useDataSectionInformationService, type InformationKind } from "./dataSectionInformation.service";
+import { useDataSectionInformationService } from "./dataSectionInformation.service";
 
 interface DataSectionRef {
     resourceId: string;
@@ -45,17 +47,18 @@ export function useFlowRepairService() {
     const apiStore = useApiStore();
     const informationFlowStore = useInformationFlowStore();
     const { carries } = useCarriedInformationService();
+    const { getObjectsAlong } = useFlowItemsService();
     const { getHolderIds } = usePartService();
     const { describeConnection } = useInformationSourceService();
     const { getHoldingEntries, getEntryHint } = useDataSectionInformationService();
 
     // The same rule as the backend (getConnectionAllows): nothing through a connection that carries nothing, through an
     // api only what the api carries, otherwise anything
-    function connectionAllows(connection: Connection, kind: InformationKind, informationId: string) {
+    function connectionAllows(connection: Connection, path: InformationPath) {
         const rule = getConnectionKindRule(connection.kind);
         if (!rule.carriesInformation) return false;
         if (!rule.throughApiOfSource) return true;
-        return 'apiId' in connection && carries(apiStore.getApi(connection.apiId), kind, informationId);
+        return 'apiId' in connection && carries(apiStore.getApi(connection.apiId), path);
     }
 
     function describeSection(resourceId: string, dataSection: DataSection) {
@@ -76,7 +79,11 @@ export function useFlowRepairService() {
     function toRepairs(resourceId: string, dataSection: DataSection, entry: Entry, target: DataSectionRef, connection?: Connection): FlowRepair[] {
         const route = connection ? ` (${describeConnection(connection)})` : '';
         const entries = getHoldingEntries(resourceId, dataSection, entry.informationId)
-            .filter(({ entryId }) => !alreadySends(entryId, target, connection));
+            .filter(({ entryId }) => !alreadySends(entryId, target, connection))
+            .filter(({ entryId }) => !connection || connectionAllows(connection, [
+                ...getObjectsAlong(entryId, entry.parentEntryId, connection.id),
+                { kind: entry.kind, informationId: entry.informationId }
+            ]));
         return entries.map((holding) => {
             const { entryId } = holding;
             const hint = getEntryHint(resourceId, dataSection, holding);
@@ -118,7 +125,6 @@ export function useFlowRepairService() {
         if (getDataSectionRule(resource.type, dataSection).receives) {
             const connections = getHolderIds(resourceId).flatMap(holderId => connectionStore.getConnectionsInto(holderId));
             for (const connection of connections) {
-                if (!connectionAllows(connection, entry.kind, entry.informationId)) continue;
                 for (const sender of getSendersThrough(connection.source.id)) {
                     if (sender.id === resourceId) continue;
                     for (const senderSection of getSendingDataSections(sender.type)) {

@@ -4,7 +4,6 @@ import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationObject from "../models/information/informationObject.models";
 import { addObjectChild } from "../services/resourceObject.service";
 import { removeObjectChild } from "../services/resource.service";
-import { removeApiFlowsOfInformationObject } from "../services/api.service";
 import { setInformationObjectSource, setInformationObjectSourceMethod } from "../services/informationSource.service";
 import { deleteInformation, getInformationUsage } from "../services/informationUsage.service";
 import { KINDS } from "../types/information.type";
@@ -39,10 +38,7 @@ router.delete('/:id/children/:childId', async (req: AuthenticatedRequest, res: R
     const user = getUser(req);
 
     try {
-        const result = await removeObjectChild(user, req.params.id as string, req.params.childId as string);
-        // An api that carries the object no longer carries it, unless it also carries it on its own
-        await removeApiFlowsOfInformationObject(user, req.params.id as string);
-        res.json(result);
+        res.json(await removeObjectChild(user, req.params.id as string, req.params.childId as string));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

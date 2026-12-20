@@ -10,8 +10,6 @@ import { RESOURCE_TYPES, DATA_SECTION_NAMES } from "../types/resource.type";
 // Everything that still uses a piece of information, as text for the user. Information can only be deleted when this
 // is empty: besides its flows it can be held without a flow, and those places need the information to exist
 export async function getInformationUsage(user: UserJwtPayload, kind: Kind, informationId: string) {
-    const type = kind === 'field' ? 'Field' : 'Object';
-    const idsKey = `information${type}Ids`;
     const environmentId = user.environmentId;
 
     const has = (...paths: string[]): any => ({ environmentId, $or: paths.map((path) => ({ [path]: informationId })) });
@@ -23,7 +21,7 @@ export async function getInformationUsage(user: UserJwtPayload, kind: Kind, info
     const resources = await Resource.find(has(...DATA_SECTION_NAMES.map((dataSection) => `information.${dataSection}.informationId`)));
     usage.push(...resources.map((resource) => `${RESOURCE_TYPES[resource.type].label} ${resource.name}`));
 
-    const apis = await Api.find(has(idsKey));
+    const apis = await Api.find(has('information.informationId'));
     usage.push(...apis.map((api) => `API ${api.url}`));
 
     const objects = await InformationObject.find(has('children.id'));

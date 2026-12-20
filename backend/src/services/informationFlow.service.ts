@@ -1,7 +1,8 @@
 import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
-import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DataSection, FlowPath } from "../types/resource.type";
-import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, removeEntryWithoutFlow } from "./resource.service";
+import { IResource } from "../models/resource.model";
+import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
+import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, removeEntryWithoutFlow, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -18,8 +19,8 @@ import { Kind } from "../types/information.type";
 // that sends and that holds the information, into a data section of the target that receives. Inside one resource only
 // into a data section whose role receives from the role of the other (an output from the input).
 //
-// An object is sent with everything in it: a flow for the object, and one for each field and object in it, that arrives
-// in the object there. These are its content flows: they move and go with the flow of the object. A field or object that
+// An object is sent with everything in it that the connection lets through (an api can carry an object without
+// everything in it): a flow for the object, and one for each field and object in it, that arrives in the object there. These are its content flows: they move and go with the flow of the object. A field or object that
 // is sent on its own arrives loose, also when it is in an object here.
 //
 // Only resources that hold information (holders) are the ends of flows. A flow gives the target the information: it
@@ -47,17 +48,47 @@ export interface FlowToCreate {
 }
 
 // The connection has to exist, its ends have to hold the ends of the flow, and it has to let the information through
-// (getConnectionAllows: through an api only what the api carries)
-export async function checkFlowConnection(user: User, flow: { kind: Kind, informationId: string, sourceId: string, targetId: string }, connectionId: string) {
+// (getConnectionAllows: through an api only what the api carries). Returns what it lets through
+async function checkFlowConnection(user: User, flow: { path: InformationPath, sourceId: string, targetId: string }, connectionId: string) {
     const connection = await getConnection(user, connectionId);
     if(!connection) throw new Error("The connection of the flow does not exist");
     if(!getConnectionKindRule(connection.kind).carriesInformation) throw new Error("Choose how the information goes first");
     if(!(await getHolderIds(user, flow.sourceId)).includes(connection.source.id) || !(await getHolderIds(user, flow.targetId)).includes(connection.target.id)) {
         throw new Error("The connection does not go from the source to the target of the flow");
     }
-    if(!(await getConnectionAllows(user, connection))(flow.kind, flow.informationId)) {
-        throw new Error(`This ${flow.kind} cannot go through this connection: add it to what the connection carries first`);
+    const allows = await getConnectionAllows(user, connection);
+    if(!allows(flow.path)) {
+        throw new Error(`This ${flow.path[flow.path.length - 1]!.kind} cannot go through this connection: add it to what the connection carries first`);
     }
+    return allows;
+}
+
+// The objects that go along the same way around a flow from this entry to a place in the object targetParentId: from the
+// object it is in here to the object it is in there, through the same connection, and the objects around those
+async function getObjectsAlong(user: User, source: IResource, sourceParentId: string | null, target: IResource, targetParentId: string | null, connectionId: string | null): Promise<InformationPath> {
+    if(!sourceParentId || !targetParentId) return [];
+    const flow = await InformationFlow.findOne({ environmentId: user.environmentId, 'source.entryId': sourceParentId, 'target.entryId': targetParentId, connectionId });
+    if(!flow) return [];
+    const around = await getObjectsAlong(user, source, getParentEntryId(source, sourceParentId), target, getParentEntryId(target, targetParentId), connectionId);
+    return [...around, { kind: 'object', informationId: flow.informationId.toString() }];
+}
+
+function getParentEntryId(resource: IResource, entryId: string) {
+    const entry = DATA_SECTION_NAMES.flatMap((dataSection) => getEntries(resource, dataSection)).find((candidate) => candidate.entryId.toString() === entryId);
+    return entry?.parentEntryId?.toString() ?? null;
+}
+
+// What a flow brings, in the objects it goes along with
+export async function getFlowPath(user: User, flow: IInformationFlow): Promise<InformationPath> {
+    const source = await findResource(user, flow.source.resourceId.toString());
+    const target = await findResource(user, flow.target.resourceId.toString());
+    const own = { kind: flow.kind, informationId: flow.informationId.toString() };
+    if(!source || !target) return [own];
+    return [...await getObjectsAlong(user,
+        source, getParentEntryId(source, flow.source.entryId.toString()),
+        target, getParentEntryId(target, flow.target.entryId.toString()),
+        flow.connectionId?.toString() ?? null
+    ), own];
 }
 
 // The flow goes between the two data sections it names. They have to allow it (the role table), and the source has to
@@ -87,23 +118,30 @@ async function checkFlowEnds(user: User, flow: FlowToCreate) {
     )) {
         throw new Error(`${target.name} no longer has this ${flow.kind} in its ${flow.target.dataSection}`);
     }
-    return { path, sourceEntryId: sourceEntry.entryId.toString(), target };
+    return { path, sourceEntryId: sourceEntry.entryId.toString(), source, target };
 }
 
 // Creates the flow, unless the same one already exists, and puts the information in the target. What is in an object goes
 // along; sending an object again sends what did not go yet. Every flow is made here
 export async function createFlow(user: User, flow: FlowToCreate) {
-    const { path, sourceEntryId, target } = await checkFlowEnds(user, flow);
+    const { path, sourceEntryId, source, target } = await checkFlowEnds(user, flow);
     const connectionId = path === 'connection' ? flow.connectionId ?? null : null;
     if(path === 'connection' && !connectionId) throw new Error("A flow goes through one connection");
-    if(connectionId) await checkFlowConnection(user, { kind: flow.kind, informationId: flow.informationId, sourceId: flow.source.resourceId, targetId: flow.target.resourceId }, connectionId);
+    const { entryId, parentEntryId } = flow.target;
+
+    const informationPath: InformationPath = [
+        ...await getObjectsAlong(user, source, getParentEntryId(source, sourceEntryId), target, entryId ? getParentEntryId(target, entryId) : parentEntryId ?? null, connectionId),
+        { kind: flow.kind, informationId: flow.informationId }
+    ];
+    const allows = connectionId
+        ? await checkFlowConnection(user, { path: informationPath, sourceId: flow.source.resourceId, targetId: flow.target.resourceId }, connectionId)
+        : () => true;
 
     const route: FlowRoute = {
         source: { resourceId: flow.source.resourceId, dataSection: flow.source.dataSection },
         target: { resourceId: flow.target.resourceId, dataSection: flow.target.dataSection },
         connectionId
     };
-    const { entryId, parentEntryId } = flow.target;
     const inParent = parentEntryId
         ? getChildEntries(getEntries(target, flow.target.dataSection), parentEntryId).map((entry) => entry.entryId.toString())
         : undefined;
@@ -118,7 +156,7 @@ export async function createFlow(user: User, flow: FlowToCreate) {
     const sent = existing ?? await insertFlow(user, flow.kind, flow.informationId, route, sourceEntryId,
         entryId ?? await getArrivalEntry(user, flow.target.resourceId, flow.target.dataSection, flow.kind, flow.informationId, parentEntryId ?? null)
     );
-    if(flow.kind === 'object') await sendContents(user, route, sourceEntryId, sent.target.entryId.toString());
+    if(flow.kind === 'object') await sendContents(user, route, allows, informationPath, sourceEntryId, sent.target.entryId.toString());
     return sent;
 }
 
@@ -150,14 +188,16 @@ function insertFlow(user: User, kind: Kind, informationId: string, route: FlowRo
     });
 }
 
-// What is in the object here goes into the object there, also further down. What already arrives in it stays as it is. No
-// checks of their own: the object can go this way, so what is in it can
-async function sendContents(user: User, route: FlowRoute, sourceObjectEntryId: string, targetObjectEntryId: string) {
+// What is in the object here goes into the object there, also further down. What already arrives in it stays as it is,
+// and what the connection does not let through stays here. path: the object, in the objects it goes along with
+async function sendContents(user: User, route: FlowRoute, allows: (path: InformationPath) => boolean, path: InformationPath, sourceObjectEntryId: string, targetObjectEntryId: string) {
     const source = await findResource(user, route.source.resourceId);
     if(!source) return;
     for(const child of getChildEntries(getEntries(source, route.source.dataSection), sourceObjectEntryId)) {
         const childEntryId = child.entryId.toString();
         const informationId = child.informationId.toString();
+        const childPath = [...path, { kind: child.kind, informationId }];
+        if(!allows(childPath)) continue;
         const target = await findResource(user, route.target.resourceId);
         if(!target) return;
         const inObject = getChildEntries(getEntries(target, route.target.dataSection), targetObjectEntryId).map((entry) => entry.entryId.toString());
@@ -165,7 +205,7 @@ async function sendContents(user: User, route: FlowRoute, sourceObjectEntryId: s
         const sent = existing ?? await insertFlow(user, child.kind, informationId, route, childEntryId,
             await getArrivalEntry(user, route.target.resourceId, route.target.dataSection, child.kind, informationId, targetObjectEntryId)
         );
-        if(child.kind === 'object') await sendContents(user, route, childEntryId, sent.target.entryId.toString());
+        if(child.kind === 'object') await sendContents(user, route, allows, childPath, childEntryId, sent.target.entryId.toString());
     }
 }
 
@@ -208,8 +248,14 @@ export async function setFlowConnection(user: User, flowId: string, connectionId
     const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return undefined;
 
-    await checkFlowConnection(user, { kind: flow.kind, informationId: flow.informationId.toString(), sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
+    const path: InformationPath = [{ kind: flow.kind, informationId: flow.informationId.toString() }];
+    const allows = await checkFlowConnection(user, { path, sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
     const contentFlows = await getContentFlows(user, flow);
+    // The objects around the one that moves do not go along
+    const around = (await getFlowPath(user, flow)).length - 1;
+    for(const content of contentFlows) {
+        if(!allows((await getFlowPath(user, content)).slice(around))) throw new Error("Not everything in the object can go through this connection: add it to what the connection carries first");
+    }
     await InformationFlow.updateMany({ _id: { $in: contentFlows.map((content) => content._id) } }, { $set: { connectionId } });
     flow.connectionId = connectionId as any;
     await flow.save();
@@ -234,8 +280,10 @@ export async function removeInformationFlow(user: User, flowId: string) {
 export async function removeFlowsNotAllowed(user: User, connection: Connection) {
     const allows = await getConnectionAllows(user, connection);
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId: connection.id });
-    for(const flow of flows) {
-        if(!allows(flow.kind, flow.informationId.toString())) await removeInformationFlow(user, flow._id.toString());
+    const notAllowed: string[] = [];
+    for(const flow of flows) if(!allows(await getFlowPath(user, flow))) notAllowed.push(flow._id.toString());
+    for(const flowId of notAllowed) {
+        await removeInformationFlow(user, flowId);
     }
 }
 

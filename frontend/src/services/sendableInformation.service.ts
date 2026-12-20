@@ -1,5 +1,5 @@
 import { useResourceStore } from "../stores/resources/resource.store";
-import { findDataSection, getChildRule, getSendingDataSection, getSendingDataSections, type Kind } from "../types/resource.type";
+import { getChildRule, getSendingDataSections, type Kind } from "../types/resource.type";
 
 export interface SendableInformation {
     id: string;
@@ -7,13 +7,6 @@ export interface SendableInformation {
     // The objects it is in; empty when it is only there on its own
     objectNames: string[];
     label: string;
-}
-
-export interface MissingInformation {
-    kind: Kind;
-    id: string;
-    name: string;
-    warning: string;
 }
 
 // The information a resource can pass on to another resource: what is in its sending data sections (the output of an
@@ -49,20 +42,5 @@ export function useSendableInformationService() {
     const getSendableFields = (resourceId: string) => getSendable(resourceId, 'field');
     const getSendableObjects = (resourceId: string) => getSendable(resourceId, 'object');
 
-    // What an api of the resource carries, but the resource no longer has to send: nothing can bring it to the api
-    function getMissing(resourceId: string, fieldIds: string[], objectIds: string[]): MissingInformation[] {
-        const resource = resourceStore.getResource(resourceId);
-        const section = resource && getSendingDataSection(resource.type);
-        const label = section && findDataSection(resource.type, section)?.label.toLowerCase();
-        const warning = `${resource?.name ?? 'The resource'} no longer has this in its ${label ?? 'output'}, so nothing brings it to this API`;
-
-        const sendableFieldIds = new Set(getSendableFields(resourceId).map(field => field.id));
-        const sendableObjectIds = new Set(getSendableObjects(resourceId).map(informationObject => informationObject.id));
-        return [
-            ...objectIds.filter(id => !sendableObjectIds.has(id)).map(id => ({ kind: 'object' as const, id })),
-            ...fieldIds.filter(id => !sendableFieldIds.has(id)).map(id => ({ kind: 'field' as const, id }))
-        ].map(item => ({ ...item, warning, name: resourceStore.getInformationName(item.kind, item.id) }));
-    }
-
-    return { getSendableFields, getSendableObjects, getMissing };
+    return { getSendableFields, getSendableObjects };
 }

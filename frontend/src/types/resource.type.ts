@@ -193,7 +193,7 @@ export const RESOURCE_TYPES: Record<ResourceType, ResourceTypeRule> = {
 
 // <-- A resource -->
 
-// One field or object in a data section. The same information can be in a data section more than once, each time as an
+// One field or object in a data section, or in what an api carries. The same information can be in a data section more than once, each time as an
 // entry of its own: flows go from entry to entry
 export interface Entry {
     entryId: string;
@@ -202,6 +202,17 @@ export interface Entry {
     informationId: string;
     // The entry of the object it is in, in the same data section; null when it is loose
     parentEntryId: string | null;
+}
+
+// Information in the objects around it, from the outside in: name in Address in Form
+export type InformationPath = { kind: Kind, informationId: string }[];
+
+// The entries of the information at the end of the path. The first on the path can be anywhere, in an object as well;
+// each next one is directly in the one before it. The same rule as the backend (resource.service)
+export function findByPath(entries: Entry[], path: InformationPath): Entry[] {
+    return path.reduce<Entry[] | undefined>((found, { kind, informationId }) => entries.filter(entry =>
+        entry.kind === kind && entry.informationId === informationId && (!found || found.some(parent => parent.entryId === entry.parentEntryId))
+    ), undefined) ?? [];
 }
 
 // Information in a data section as the canvas shows it: what is there more than once in the same place is one item

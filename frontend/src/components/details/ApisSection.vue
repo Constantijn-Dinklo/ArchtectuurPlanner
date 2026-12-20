@@ -3,9 +3,9 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useApiStore, type Api } from '../../stores/api.store';
     import { useConnectionStore } from '../../stores/connection.store';
-    import { useSendableInformationService } from '../../services/sendableInformation.service';
+    import { useCarriedInformationService } from '../../services/carriedInformation.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
-    import { useOutputUsageService } from '../../services/outputUsage.service';
 
     // The api urls a resource (an application or an external element) offers, and what is sent through each of them.
     // Only what the resource passes on can be sent: the output of an application, what an external element provides
@@ -15,8 +15,8 @@
 
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
-    const sendableInformationService = useSendableInformationService();
-    const outputUsageService = useOutputUsageService();
+    const resourceStore = useResourceStore();
+    const { getEntriesIn, getMissingWarning } = useCarriedInformationService();
 
     const apis = computed(() => apiStore.getApplicationApis(props.resourceId));
 
@@ -28,13 +28,15 @@
     const unusedApiCount = computed(() => apis.value.filter(api => !isApiUsed(api.id)).length);
 
     function getSentCount(api: Api) {
-        return (api.informationFieldIds ?? []).length + (api.informationObjectIds ?? []).length;
+        return getEntriesIn(api, null).length;
     }
 
     // What the api carries, but the resource no longer has to send
     function getMissingTitle(api: Api) {
-        const missing = sendableInformationService.getMissing(props.resourceId, api.informationFieldIds ?? [], api.informationObjectIds ?? []);
-        return missing.length ? `Nothing brings ${missing.map(item => item.name).join(', ')} to this API` : undefined;
+        const names = new Set(api.information
+            .filter(entry => getMissingWarning(api, entry))
+            .map(entry => resourceStore.getInformationName(entry.kind, entry.informationId)));
+        return names.size ? `Nothing brings ${[...names].join(', ')} to this API` : undefined;
     }
 
     // Every api card starts collapsed and can be opened to see and edit what is sent through it
@@ -136,16 +138,7 @@
                 v-if="expandedApis.has(api.id)"
                 class="api-body"
             >
-                <CarriedInformationEditor
-                    :source-id="resourceId"
-                    :information-field-ids="api.informationFieldIds ?? []"
-                    :information-object-ids="api.informationObjectIds ?? []"
-                    :is-unused="(kind, id) => outputUsageService.isUnusedInApi(api.id, kind, id)"
-                    @add-field="id => apiStore.addInformationField(api.id, id)"
-                    @remove-field="id => apiStore.removeInformationField(api.id, id)"
-                    @add-object="id => apiStore.addInformationObject(api.id, id)"
-                    @remove-object="id => apiStore.removeInformationObject(api.id, id)"
-                />
+                <CarriedInformationEditor :api="api" />
 
                 <div class="api-footer">
                     <label class="api-auth" title="Requires authentication">
@@ -278,11 +271,6 @@
 
 .api-body {
     margin-top: 6px;
-}
-
-/* The editor indents itself for use under a row; inside a card that is not needed */
-.api-body :deep(.carried-information) {
-    padding: 0;
 }
 
 .api-footer {

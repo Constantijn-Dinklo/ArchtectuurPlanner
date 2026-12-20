@@ -17,12 +17,12 @@ export interface ConnectionWarning {
 }
 
 // Every flow goes through a connection. What can still be wrong or unclear about it:
-// - it goes through an api that does not send it (a field also counts as sent when an object it is part of is sent)
+// - it goes through an api that does not send it (in an object: when the api does not carry that part of it)
 // - it goes through a connection of which nobody knows yet how it works
 export function useInformationTransferService() {
     const informationFlowStore = useInformationFlowStore();
     const { carries } = useCarriedInformationService();
-    const { getFlowItems } = useFlowItemsService();
+    const { getFlowItems, getFlowPath } = useFlowItemsService();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const partService = usePartService();
@@ -32,7 +32,7 @@ export function useInformationTransferService() {
     function isSentByApi(flow: InformationFlow) {
         const connection = connectionStore.getConnection(flow.connectionId);
         if (connection?.kind !== 'api') return true;
-        return carries(apiStore.getApi(connection.apiId), flow.kind, flow.informationId);
+        return carries(apiStore.getApi(connection.apiId), getFlowPath(flow));
     }
 
     const unsentFlows = computed(() => informationFlowStore.flows.filter(flow => !isSentByApi(flow)));

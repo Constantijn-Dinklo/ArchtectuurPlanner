@@ -2,7 +2,8 @@ import express, { Router, Response } from "express";
 import Api from "../models/api.model";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import { getApiConnections } from "../services/connection.service";
-import { addApiInformationField, addApiInformationObject, removeApiInformationField, removeApiInformationObject } from "../services/api.service";
+import { addApiInformation, removeApiInformation } from "../services/api.service";
+import { KINDS } from "../types/information.type";
 import { pickFields } from "./pickFields";
 
 const router: Router = express.Router();
@@ -62,48 +63,22 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // <-- Information sent through the api -->
-router.post('/:id/informationFields', async (req: AuthenticatedRequest, res: Response) => {
-    const user = getUser(req);
-
+// parentEntryId: the object in the api it goes in; without it, it is on its own
+router.post('/:id/information', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const result = await addApiInformationField(user, req.params.id as string, req.body.informationFieldId);
-        res.status(201).json(result);
+        const { kind, informationId, parentEntryId } = req.body;
+        if(!KINDS.includes(kind)) throw new Error("Unknown kind of information");
+        if(typeof informationId !== 'string') throw new Error(`Choose the ${kind}`);
+        res.status(201).json(await addApiInformation(getUser(req), req.params.id as string, kind, informationId, typeof parentEntryId === 'string' ? parentEntryId : null));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
     }
 });
 
-router.delete('/:id/informationFields/:informationFieldId', async (req: AuthenticatedRequest, res: Response) => {
-    const user = getUser(req);
-
+router.delete('/:id/information/:entryId', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const result = await removeApiInformationField(user, req.params.id as string, req.params.informationFieldId as string);
-        res.status(200).json(result);
-    }
-    catch(err: any) {
-        res.status(400).json({ error: err.message });
-    }
-});
-
-router.post('/:id/informationObjects', async (req: AuthenticatedRequest, res: Response) => {
-    const user = getUser(req);
-
-    try {
-        const result = await addApiInformationObject(user, req.params.id as string, req.body.informationObjectId);
-        res.status(201).json(result);
-    }
-    catch(err: any) {
-        res.status(400).json({ error: err.message });
-    }
-});
-
-router.delete('/:id/informationObjects/:informationObjectId', async (req: AuthenticatedRequest, res: Response) => {
-    const user = getUser(req);
-
-    try {
-        const result = await removeApiInformationObject(user, req.params.id as string, req.params.informationObjectId as string);
-        res.status(200).json(result);
+        res.json(await removeApiInformation(getUser(req), req.params.id as string, req.params.entryId as string));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

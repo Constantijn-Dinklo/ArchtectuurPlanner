@@ -100,15 +100,35 @@ export function getEntriesWithin(entries: IEntry[], entryId: string): IEntry[] {
     return getChildEntries(entries, entryId).flatMap((entry) => [entry, ...getEntriesWithin(entries, entry.entryId.toString())]);
 }
 
-// The information fields and objects resources refer to, so the frontend can resolve them
-async function getReferencedInformation(user: User, resources: IResource[]) {
-    const { objects: informationObjects, fieldIds } = await getObjectContents(user,
-        [...new Set(resources.flatMap((resource) => getDataSectionsIds(resource, DATA_SECTION_NAMES, 'object')))]
-    );
+// Information in the objects around it, from the outside in: name in Address in Form
+export type InformationPath = { kind: Kind, informationId: string }[];
+
+// The entries of the information at the end of the path. The first on the path can be anywhere, in an object as well;
+// each next one is directly in the one before it
+export function findByPath(entries: IEntry[], path: InformationPath): IEntry[] {
+    return path.reduce<IEntry[] | undefined>((found, { kind, informationId }) => entries.filter((entry) =>
+        isEntryOf(entry, kind, informationId) && (!found || found.some((parent) => entry.parentEntryId && parent.entryId.equals(entry.parentEntryId)))
+    ), undefined) ?? [];
+}
+
+// The path to an entry from what is loose
+export function getPathOf(entries: IEntry[], entry: IEntry): InformationPath {
+    const parent = entry.parentEntryId && entries.find((candidate) => candidate.entryId.equals(entry.parentEntryId!));
+    return [...parent ? getPathOf(entries, parent) : [], { kind: entry.kind, informationId: entry.informationId.toString() }];
+}
+
+// The information fields and objects resources refer to, so the frontend can resolve them. other: what else refers to
+// information
+async function getReferencedInformation(user: User, resources: IResource[], other: IEntry[] = []) {
+    const { objects: informationObjects, fieldIds } = await getObjectContents(user, [...new Set([
+        ...resources.flatMap((resource) => getDataSectionsIds(resource, DATA_SECTION_NAMES, 'object')),
+        ...other.filter((entry) => entry.kind === 'object').map((entry) => entry.informationId.toString())
+    ])]);
     const informationFields = await InformationField.find({
         _id: {
             $in: [
                 ...resources.flatMap((resource) => getDataSectionsIds(resource, DATA_SECTION_NAMES, 'field')),
+                ...other.filter((entry) => entry.kind === 'field').map((entry) => entry.informationId.toString()),
                 ...fieldIds
             ]
         },
@@ -125,7 +145,9 @@ async function withInformation(user: User, resource: IResource | null) {
 
 export async function getResources(user: User) {
     const resources = await findResources(user);
-    const { informationFields, informationObjects } = await getReferencedInformation(user, resources);
+    // An api can still carry what no resource has any more
+    const apis = await Api.find({ environmentId: user.environmentId });
+    const { informationFields, informationObjects } = await getReferencedInformation(user, resources, apis.flatMap((api) => [...api.information]));
     return { resources, informationFields, informationObjects };
 }
 
@@ -509,19 +531,20 @@ export async function moveInformation(user: User, resourceId: string, dataSectio
 }
 
 // Takes a field or object out of the definition of an object. The definition is everything the object has anywhere, so
-// this is only possible when no place has it in the object
+// this is only possible when no place has it in the object, and no api carries it in there
 export async function removeObjectChild(user: User, objectId: string, informationId: string) {
     const places: string[] = [];
+    const hasInObject = (entries: IEntry[]) => entries
+        .filter((entry) => isEntryOf(entry, 'object', objectId))
+        .some((object) => getChildEntries(entries, object.entryId.toString()).some((entry) => entry.informationId.toString() === informationId));
     const resources = await findResources(user, { $or: DATA_SECTION_NAMES.map((name) => ({ [`information.${name}.informationId`]: informationId })) });
     for(const resource of resources) {
         for(const dataSection of getDataSectionNames(resource.type)) {
-            const entries = getEntries(resource, dataSection);
-            const isInObject = entries
-                .filter((entry) => isEntryOf(entry, 'object', objectId))
-                .some((object) => getChildEntries(entries, object.entryId.toString()).some((entry) => entry.informationId.toString() === informationId));
-            if(isInObject) places.push(`${resource.name} (${dataSection})`);
+            if(hasInObject(getEntries(resource, dataSection))) places.push(`${resource.name} (${dataSection})`);
         }
     }
+    const apis = await Api.find({ environmentId: user.environmentId, 'information.informationId': informationId });
+    places.push(...apis.filter((api) => hasInObject([...api.information])).map((api) => `API ${api.url}`));
     if(places.length) throw new Error(`It is still in this object in: ${places.join(', ')}. Remove it there first`);
     return { informationObject: await pullFromObject(user, objectId, informationId) };
 }

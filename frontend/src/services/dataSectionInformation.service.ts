@@ -76,12 +76,13 @@ export function useDataSectionInformationService() {
 
     // The entries a piece of information can be picked from, as options. One option per entry that has it, with where
     // each came from when there are several. isPicked: whether that entry already goes where it is picked for. An object
-    // of which not everything goes there yet can be picked again: that sends the rest
-    function getEntryOptions(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string, isPicked: (entryId: string) => boolean): InformationOption[] {
+    // of which not everything goes there yet can be picked again: that sends the rest. goesAlong: whether something in the
+    // object can go there with it, by default everything
+    function getEntryOptions(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string, isPicked: (entryId: string) => boolean, goesAlong: (object: Entry, within: Entry) => boolean = () => true): InformationOption[] {
         const name = resourceStore.getInformationName(kind, informationId);
         return getHoldingEntries(resourceId, dataSection, informationId).map(entry => {
             const picked = isPicked(entry.entryId);
-            const isPartly = picked && !resourceStore.getEntriesWithin(entry.entryId).every(within => isPicked(within.entryId));
+            const isPartly = picked && !resourceStore.getEntriesWithin(entry.entryId).every(within => isPicked(within.entryId) || !goesAlong(entry, within));
             const details = [getEntryHint(resourceId, dataSection, entry), isPartly ? 'send what is new in it' : undefined].filter(Boolean);
             return {
                 id: informationId,

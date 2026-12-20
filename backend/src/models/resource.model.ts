@@ -17,7 +17,7 @@ export type FileType = typeof FILE_TYPES[number];
 export const ENDPOINT_TYPES = ['dashboard', 'map', 'download', 'report', 'screen', 'other'] as const;
 export type EndpointType = typeof ENDPOINT_TYPES[number];
 
-// One field or object in a data section. The same information can be in a data section more than once, each time as an
+// One field or object in a data section, or in what an api carries. The same information can be in a data section more than once, each time as an
 // entry of its own: flows go from entry to entry
 export interface IEntry {
     entryId: Types.ObjectId;
@@ -28,7 +28,7 @@ export interface IEntry {
     parentEntryId: Types.ObjectId | null;
 }
 
-const EntrySchema = new Schema<IEntry>(
+export const EntrySchema = new Schema<IEntry>(
     {
         entryId: { type: Schema.Types.ObjectId, required: true },
         kind: { type: Schema.Types.String, enum: KINDS, required: true },

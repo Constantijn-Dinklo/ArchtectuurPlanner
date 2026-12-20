@@ -30,18 +30,6 @@ export async function getObjectContents(user: User, objectIds: string[]) {
     return { objects: [...objects.values()], objectIds: new Set(objects.keys()), fieldIds };
 }
 
-// The object itself, and the objects that have it in them, also further up
-export async function getContainingObjectIds(user: User, objectId: string) {
-    const ids = new Set([objectId]);
-    let next = [objectId];
-    while(next.length) {
-        const containing = await InformationObject.find({ environmentId: user.environmentId, 'children.id': { $in: next } }, { _id: 1 });
-        next = containing.map((object) => object._id.toString()).filter((id) => !ids.has(id));
-        next.forEach((id) => ids.add(id));
-    }
-    return [...ids];
-}
-
 async function findName(user: User, kind: Kind, informationId: string) {
     const filter = { _id: informationId, environmentId: user.environmentId };
     return kind === 'field'

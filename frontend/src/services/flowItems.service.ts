@@ -1,6 +1,6 @@
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useResourceStore } from "../stores/resources/resource.store";
-import type { Kind } from "../types/resource.type";
+import type { InformationPath, Kind } from "../types/resource.type";
 
 // One piece of information that goes somewhere, with its flows, and for an object what goes along in it
 export interface FlowItem {
@@ -25,6 +25,22 @@ export function useFlowItemsService() {
         if (!from || !to) return undefined;
         return informationFlowStore.getFlowsOutOfEntry(from)
             .find(candidate => candidate.target.entryId === to && candidate.connectionId === flow.connectionId);
+    }
+
+    // The objects that go along the same way around information from this entry to a place in the object targetParentId
+    // there, through the same connection
+    function getObjectsAlong(sourceEntryId: string, targetParentId: string | null | undefined, connectionId: string | null): InformationPath {
+        const from = resourceStore.getEntry(sourceEntryId)?.parentEntryId;
+        if (!from || !targetParentId) return [];
+        const along = informationFlowStore.getFlowsOutOfEntry(from)
+            .find(candidate => candidate.target.entryId === targetParentId && candidate.connectionId === connectionId);
+        return along ? getFlowPath(along) : [];
+    }
+
+    // What a flow brings, in the objects it goes along with
+    function getFlowPath(flow: InformationFlow): InformationPath {
+        const targetParentId = resourceStore.getEntry(flow.target.entryId)?.parentEntryId;
+        return [...getObjectsAlong(flow.source.entryId, targetParentId, flow.connectionId), { kind: flow.kind, informationId: flow.informationId }];
     }
 
     // Flows as a tree, objects first. The same information that goes more than once is one item
@@ -54,5 +70,5 @@ export function useFlowItemsService() {
         return toItems(alongWith.get(undefined) ?? [], '');
     }
 
-    return { getCarryingFlow, getFlowItems };
+    return { getCarryingFlow, getObjectsAlong, getFlowPath, getFlowItems };
 }

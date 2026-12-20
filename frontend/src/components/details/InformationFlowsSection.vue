@@ -3,6 +3,7 @@
     import { useConnectionStore } from '../../stores/connection.store';
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
+    import { useCarriedInformationService } from '../../services/carriedInformation.service';
     import { useFlowItemsService } from '../../services/flowItems.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
@@ -42,6 +43,7 @@
     const { getEndFieldOptions, getEndObjectOptions } = useConnectionEndOptions();
     const connectionParts = useConnectionParts();
     const { getFlowItems } = useFlowItemsService();
+    const { goesAlong } = useCarriedInformationService();
     const { getEntryOptions } = useDataSectionInformationService();
 
     const isIncoming = computed(() => props.direction === 'incoming');
@@ -145,7 +147,8 @@
         if (!source) return options;
         return options.flatMap(option => {
             const entryOptions = getEntryOptions(source.resourceId, source.dataSection, kind, option.id, entryId =>
-                (end as FlowEnd).flows.some(flow => flow.source.entryId === entryId)
+                (end as FlowEnd).flows.some(flow => flow.source.entryId === entryId),
+                (object, within) => goesAlong(end.apiId, object, within)
             );
             return entryOptions.length ? entryOptions : [option];
         });

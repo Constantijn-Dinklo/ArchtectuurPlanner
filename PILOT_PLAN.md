@@ -43,7 +43,7 @@ Work through the steps in order and tick items off as they are done. The earlier
 ## Step 6: An api says what goes through it
 
 An api stays what an application or external element publishes, not a resource: in the information chain it is the arrow, not a box. It says itself which fields and objects it carries, taken from the owner's sending data sections (as now). Its connection is the way it goes, and the api is what may go that way:
-- [x] A flow through an api connection is only for information the api carries (a field directly or inside a carried object). Two resources connected by several apis: the flow names the connection, so the api it goes through. The backend checks it when a flow is made, when it moves to another connection, and when a connection gets another api
+- [x] A flow through an api connection is only for information the api carries (a field directly, or in an object the parts of it the api carries). Two resources connected by several apis: the flow names the connection, so the api it goes through. The backend checks it when a flow is made, when it moves to another connection, and when a connection gets another api
 - [x] Removing information from an api removes the flows that went through it for that information, like removing it from a data section
 - [x] The api shows which of what it carries is not used: no flow goes through any of its connections for it. It is marked on the information of the api (dashed), on its page and on the edge
 - [x] When choosing what goes from A to B, only what the apis between them carry is offered
@@ -77,7 +77,12 @@ The design (agreed 2026-12-20), built in these steps. There is no migration: the
   - Putting an existing object somewhere without a flow (what an external element provides, or choosing a source) puts everything in its definition there
   - Linking an object again brings everything the object holds at the source
   - An object whose flow is removed stays while something in it still arrives another way
-- [ ] 4. Apis: how an api refers to what it carries (to be decided; proposed: the entries of the output of its application)
+- [x] 4. Apis: an api has its own list of what it carries, as entries like those of a data section (`information` on the api), instead of pointing to the output of its application:
+  - Adding an object copies what is in it in the output at that moment. Parts can be left out, so an api can offer only a part of Form
+  - After that it only changes by hand. What the output gets later is offered in the object ("+ approval"); what the output no longer has stays, with a warning that nothing brings it there
+  - Sending an object through the api only sends the parts of it the api carries
+  - Removing something from the api removes the flows that went through it for that. The same field on its own and in an object are two things: one can go without the other
+  - An api that carries something in an object counts as a place that has it: it cannot be removed from the definition of the object while the api still carries it there
 - [ ] 5. The tree: one collapsible tree to show information and one to pick it, instead of the separate pickers listed below
 
 ### The model
@@ -171,7 +176,7 @@ Until these are built, the default is used without asking.
 
 - [ ] Change how information fields and objects are handled, as above. Information is added, picked and removed in many places, each with its own pickers; check all of them when changing it:
   - Shared editors:
-    - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
+    - `CarriedInformationEditor.vue`, with `CarriedInformationRows.vue`: what an api carries (in `ApisSection.vue`)
     - `NewInformationRow.vue`: new information in a data section (in `InputSection.vue`, `OutputSection.vue`, `ContainsSection.vue`)
     - `InformationEditor.vue`: what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`), and what an object contains (in `DataCatalogueCard.vue`)
     - `InformationRows.vue`: the rows of a data section, with what is in each object: removing, linking again, adding to an object, and putting in or taking out (in the input, output, contains and uses sections)

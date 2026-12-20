@@ -2,8 +2,9 @@ import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
 import Connection, { CONNECTION_MODELS, IConnection } from "../models/connection.model";
 import InformationFlow from "../models/information/informationFlow.model";
-import { findResource, getResourceType } from "./resource.service";
-import { carries, getCarriedInformation } from "./api.service";
+import { getFlowPath } from "./informationFlow.service";
+import { findResource, getResourceType, InformationPath } from "./resource.service";
+import { getApiCarries } from "./api.service";
 import { getChildRule } from "../types/resource.type";
 import {
     Connection as ConnectionType,
@@ -166,7 +167,8 @@ export async function updateConnection(user: User, connectionId: string, body: a
     // What goes through it has to be able to go the new way
     const allows = await getConnectionAllows(user, input);
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
-    const blocked = flows.filter((flow) => !allows(flow.kind, flow.informationId.toString())).length;
+    let blocked = 0;
+    for(const flow of flows) if(!allows(await getFlowPath(user, flow))) blocked++;
     if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go this way: remove them first, or choose another way`);
 
     // The new kind decides which fields the connection has: checked with its own schema, then stored in place
@@ -211,13 +213,13 @@ export async function deletePartConnections(user: User, partIds: string[]) {
 }
 
 // What may go through a connection of this kind (CONNECTION_KINDS): nothing when it carries nothing, only what its api
-// carries when it goes through an api of its source, otherwise anything
-export async function getConnectionAllows(user: User, connection: ConnectionType | ConnectionInput): Promise<(kind: 'field' | 'object', informationId: string) => boolean> {
+// carries when it goes through an api of its source, otherwise anything. The path is the information with the objects it
+// goes along with around it: an api can carry an object without everything in it
+export async function getConnectionAllows(user: User, connection: ConnectionType | ConnectionInput): Promise<(path: InformationPath) => boolean> {
     const rule = getConnectionKindRule(connection.kind);
     if(!rule.carriesInformation) return () => false;
     if(!rule.throughApiOfSource) return () => true;
-    const carried = 'apiId' in connection ? await getCarriedInformation(user, connection.apiId) : undefined;
-    return (kind, informationId) => !!carried && carries(carried, kind, informationId);
+    return 'apiId' in connection ? getApiCarries(user, connection.apiId) : () => false;
 }
 
 // The connections that go through this api

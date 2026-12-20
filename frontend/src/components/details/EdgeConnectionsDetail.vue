@@ -1,16 +1,16 @@
 <script setup lang="ts">
     import { computed, ref } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
-    import { useApiStore } from '../../stores/api.store';
+    import { useApiStore, type Api } from '../../stores/api.store';
     import { useConnectionStore } from '../../stores/connection.store';
     import { useInformationFlowStore } from '../../stores/information/informationFlow.store';
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
-    import { useSendableInformationService } from '../../services/sendableInformation.service';
+    import { useCarriedInformationService } from '../../services/carriedInformation.service';
     import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
-    import type { Kind } from '../../types/resource.type';
+    import type { Entry } from '../../types/resource.type';
     import { ToggleSwitch } from 'primevue';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
@@ -36,7 +36,7 @@
     const connectionStore = useConnectionStore();
     const informationFlowStore = useInformationFlowStore();
     const { getConnectionPieces } = useCanvasEndService();
-    const { getMissing } = useSendableInformationService();
+    const { getEntriesIn, getMissingWarning, getUsedEntryIds } = useCarriedInformationService();
     const partService = usePartService();
     const { getFlowItems } = useFlowItemsService();
     const resourceStore = useResourceStore();
@@ -66,24 +66,42 @@
 
     // <-- What goes through a piece: its flows -->
     // A row per piece of information. What goes along in an object comes below it, further in
-    interface InformationRow extends FlowItem {
+    interface RowItem extends FlowItem {
+        // What the api carries, when it does not go through this connection
+        apiEntry?: Entry;
+        children: RowItem[];
+    }
+
+    interface InformationRow extends RowItem {
         depth: number;
     }
 
-    function toRows(items: FlowItem[], depth = 0): InformationRow[] {
+    function toRows(items: RowItem[], depth = 0): InformationRow[] {
         return items.flatMap(item => [{ ...item, depth }, ...toRows(item.children, depth + 1)]);
     }
 
-    // What the api carries, but does not go through this connection
-    function toCarriedItem(kind: Kind, informationId: string): FlowItem {
-        return {
-            key: `${kind}:${informationId}`,
-            kind,
-            informationId,
-            label: resourceStore.getInformationName(kind, informationId),
-            flowIds: [],
-            children: []
-        };
+    // What goes through the connection, with what the api carries next to it: in an object the parts of it that do not go
+    // through. What goes through on its own is not repeated in the object it is in in the api
+    function withCarried(passed: RowItem[], api: Api, parentEntryId: string | null, usedEntryIds: Set<string>): RowItem[] {
+        const entries = getEntriesIn(api, parentEntryId);
+        const isShown = (entry: Entry): boolean => !usedEntryIds.has(entry.entryId) || getEntriesIn(api, entry.entryId).some(isShown);
+        return [
+            ...passed.map(item => {
+                const entry = entries.find(candidate => candidate.informationId === item.informationId);
+                return entry ? { ...item, children: withCarried(item.children, api, entry.entryId, usedEntryIds) } : item;
+            }),
+            ...entries
+                .filter(entry => isShown(entry) && !passed.some(item => item.informationId === entry.informationId))
+                .map(entry => ({
+                    key: entry.entryId,
+                    kind: entry.kind,
+                    informationId: entry.informationId,
+                    label: resourceStore.getInformationName(entry.kind, entry.informationId),
+                    flowIds: [],
+                    apiEntry: entry,
+                    children: withCarried([], api, entry.entryId, usedEntryIds)
+                }))
+        ];
     }
 
     // The api an api connection goes through
@@ -106,22 +124,13 @@
         const passed = getFlowItems(card.piece.flows);
         const api = getApiOf(card);
         if (!api || !shownApiContents.value.has(card.key)) return toRows(passed);
-
-        // What goes through as part of an object is already shown in that object
-        const passedIds = new Set(card.piece.flows.map(flow => flow.informationId));
-        const notPassed = [
-            ...(api.informationObjectIds ?? []).map(id => toCarriedItem('object', id)),
-            ...(api.informationFieldIds ?? []).map(id => toCarriedItem('field', id))
-        ].filter(item => !passedIds.has(item.informationId));
-        return toRows([...passed, ...notPassed]);
+        return toRows(withCarried(passed, api, null, getUsedEntryIds(api, card.piece.flows)));
     }
 
-    function getRowTitle(card: EdgeCard, item: FlowItem) {
-        if (item.flowIds.length) return undefined;
+    function getRowTitle(card: EdgeCard, item: RowItem) {
         const api = getApiOf(card);
-        const missing = api && getMissing(api.applicationId, api.informationFieldIds ?? [], api.informationObjectIds ?? [])
-            .find(candidate => `${candidate.kind}:${candidate.id}` === item.key);
-        return missing?.warning ?? 'The API carries this, but it does not go through this connection';
+        if (!api || !item.apiEntry) return undefined;
+        return getMissingWarning(api, item.apiEntry) ?? 'The API carries this, but it does not go through this connection';
     }
 
     // Removing one piece of information: its flows, and for an object those of what goes along in it. The connection stays
