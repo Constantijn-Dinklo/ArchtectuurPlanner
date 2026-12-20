@@ -31,13 +31,13 @@ import ComponentRows from './ComponentRows.vue';
 
     // Returns a warning when the input comes from another application without an api url that sends it
     function getUnsentFieldWarning(informationFieldId: string) {
-        const sourceId = informationTransferService.getUnsentInputFieldSource(props.data.resourceId, informationFieldId);
+        const sourceId = informationTransferService.getUnsentInputSource(props.data.resourceId, informationFieldId);
         if (!sourceId) return undefined;
         return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
     }
 
     function getUnsentObjectWarning(informationObjectId: string) {
-        const sourceId = informationTransferService.getUnsentInputObjectSource(props.data.resourceId, informationObjectId);
+        const sourceId = informationTransferService.getUnsentInputSource(props.data.resourceId, informationObjectId);
         if (!sourceId) return undefined;
         return `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`;
     }
@@ -337,9 +337,9 @@ import ComponentRows from './ComponentRows.vue';
                     class="information-object"
                     :class="{
                         'drop-target': dragOverInformationObjectId === informationObject.id,
-                        unused: outputUsageService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
+                        unused: outputUsageService.isUnusedOutput(props.data.resourceId, informationObject.id)
                     }"
-                    :title="outputUsageService.isUnusedOutputObject(props.data.resourceId, informationObject.id)
+                    :title="outputUsageService.isUnusedOutput(props.data.resourceId, informationObject.id)
                         ? 'Not used by any other resource'
                         : undefined"
                     @dragover="onInformationObjectDragOver($event, informationObject.id)"
@@ -391,8 +391,8 @@ import ComponentRows from './ComponentRows.vue';
                         v-for="informationField in props.data.outputInformationFields"
                         :key="informationField.id"
                         class="nodrag"
-                        :class="{ unused: outputUsageService.isUnusedOutputField(props.data.resourceId, informationField.id) }"
-                        :title="outputUsageService.isUnusedOutputField(props.data.resourceId, informationField.id)
+                        :class="{ unused: outputUsageService.isUnusedOutput(props.data.resourceId, informationField.id) }"
+                        :title="outputUsageService.isUnusedOutput(props.data.resourceId, informationField.id)
                             ? 'Not used by any other resource'
                             : undefined"
                         draggable="true"

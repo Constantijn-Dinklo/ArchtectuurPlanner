@@ -60,9 +60,15 @@ An api stays what an application or external element publishes, not a resource: 
 
 - [ ] Look at `FileDetails.vue`: its Written by and Read by are a read-only list of the other ends of its flows. Work out how `InformationFlowsSection` can be used there, so it works both for resources that connections end at (an application, a script) and for resources that are reached through their parent and have no connections of their own (a file through its file location, a table through its database). Points found so far: the verbs per type (`isScript`) and which other ends are shown per connection (`isPerConnection`) should come from the type table, and the handling of a table or file picked without information yet assumes it is the other end. A table would get the same sections
 
-## Later: updating how information is handled
+## Step 8: Updating how information is handled
 
-The design (agreed 2026-12-19, not built yet). There is no migration: the environment is cleared first.
+The design (agreed 2026-12-20), built in these steps. There is no migration: the environment is cleared before a step that changes how something is stored (1, 2 and 4).
+
+- [x] 1. One flow table: `FieldFlow` and `ObjectFlow` are one `InformationFlow` with a `kind` and an `informationId`. Everything works as before
+- [ ] 2. Entries: a data section holds entries instead of `fieldIds` and `objectIds`, and a flow end points to an entry. The chain, linking again and the canvas follow the entries. The same information can be in a data section more than once
+- [ ] 3. Objects in objects: `children` of an object, entries in an object entry, the rules for sending, removing and adding, and the check that an object never contains itself
+- [ ] 4. Apis: how an api refers to what it carries (to be decided; proposed: the entries of the output of its application)
+- [ ] 5. The tree: one collapsible tree to show information and one to pick it, instead of the separate pickers listed below
 
 ### The model
 

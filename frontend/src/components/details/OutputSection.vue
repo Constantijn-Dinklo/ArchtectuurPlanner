@@ -47,16 +47,10 @@
         return dataSectionInformationService.getArrivingFlow(props.resourceId, 'output', kind, id);
     }
 
-    function isUnused(kind: InformationKind, id: string) {
-        return kind === 'field'
-            ? outputUsageService.isUnusedOutputField(props.resourceId, id)
-            : outputUsageService.isUnusedOutputObject(props.resourceId, id);
-    }
-
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
         const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, 'output', kind, id);
         if (missingFlow) return missingFlow;
-        return isUnused(kind, id) ? { text: 'Not used by any other resource', tone: 'unused' } : undefined;
+        return outputUsageService.isUnusedOutput(props.resourceId, id) ? { text: 'Not used by any other resource', tone: 'unused' } : undefined;
     }
 
     // Forwarding gets a flow inside the resource, from its input to its output

@@ -1,6 +1,6 @@
 import { useUIStore } from "../stores/canvas/ui.store";
 import { useResourceStore } from "../stores/resources/resource.store";
-import { useInformationFlowStore, type FieldFlow, type ObjectFlow, type ResourceFlow } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { getDisplay } from "../types/resource.type";
 import type { Connection } from "../types/connection.types";
 import { getCanvasEntityType, isResourceTypeVisible } from "../types/levelOfDetail";
@@ -16,7 +16,7 @@ export interface ConnectionPiece {
     // The part inside an end of the connection; null for what goes between the connection's own ends, or a connection
     // that nothing goes through yet
     partId: string | null;
-    flows: (FieldFlow | ObjectFlow)[];
+    flows: InformationFlow[];
 }
 
 // Where the end of a connection is drawn on the canvas: at the closest level that is visible. A script or file is a
@@ -41,7 +41,7 @@ export function useCanvasEndService() {
     }
 
     // The part inside an end of the connection the flow goes to (target) or comes from (source)
-    function getInnerPartId(connection: Connection, flow: ResourceFlow) {
+    function getInnerPartId(connection: Connection, flow: InformationFlow) {
         if (flow.target.resourceId !== connection.target.id) return flow.target.resourceId;
         if (flow.source.resourceId !== connection.source.id) return flow.source.resourceId;
         return null;

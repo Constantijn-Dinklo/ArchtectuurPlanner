@@ -1,15 +1,10 @@
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import {
-    useInformationFlowStore,
-    type FieldFlow,
-    type ObjectFlow
-} from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { getInternalFlows, type DataSection } from "../types/resource.type";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 
 export type InformationKind = 'field' | 'object';
-export type DataSectionFlow = FieldFlow | ObjectFlow;
 
 // A note on a row of information: a warning that it does not get where it should, or that nothing uses it
 export interface RowNote {
@@ -34,13 +29,10 @@ export function useDataSectionInformationService() {
     }
 
     // The flow that brings this information into the data section, if there is one
-    function getArrivingFlow(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string): DataSectionFlow | undefined {
-        return informationFlowStore.getFlowsInto(resourceId).find(flow => {
-            if (flow.target.dataSection !== dataSection) return false;
-            return kind === 'field'
-                ? 'informationFieldId' in flow && flow.informationFieldId === informationId
-                : 'informationObjectId' in flow && flow.informationObjectId === informationId;
-        });
+    function getArrivingFlow(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string): InformationFlow | undefined {
+        return informationFlowStore.getFlowsInto(resourceId).find(flow =>
+            flow.target.dataSection === dataSection && flow.kind === kind && flow.informationId === informationId
+        );
     }
 
     // The fields and objects in the data section, split in what arrived through a flow and what is there without one

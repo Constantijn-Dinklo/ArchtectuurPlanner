@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
-import type { DataSection } from "../../types/resource.type";
+import type { DataSection, Kind } from "../../types/resource.type";
 import { refreshAfterChange } from "../../services/refresh";
 
 // One end of a flow: a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output' }
@@ -14,24 +14,19 @@ export interface FlowEnd {
 
 // One piece of information moving from one data section to another, through one connection. A flow inside one
 // resource (from its input to its output) has the same resource on both ends, and no connection
-export interface ResourceFlow {
+export interface InformationFlow {
     id: string;
+    kind: Kind;
+    // The field or the object, depending on the kind
+    informationId: string;
     source: FlowEnd;
     target: FlowEnd;
 
     connectionId: string | null;
 }
 
-export interface FieldFlow extends ResourceFlow {
-    informationFieldId: string;
-}
-
-export interface ObjectFlow extends ResourceFlow {
-    informationObjectId: string;
-}
-
 export interface FlowToAdd {
-    kind: 'field' | 'object';
+    kind: Kind;
     informationId: string;
     // Both ends name their data section: it is never worked out afterwards
     source: FlowEnd;
@@ -39,27 +34,18 @@ export interface FlowToAdd {
     connectionId?: string | null;
 }
 
-interface GetInformationFlowsResponse {
-    fieldFlows: FieldFlow[];
-    objectFlows: ObjectFlow[];
-}
-
 export const useInformationFlowStore = defineStore('informationFlow', () => {
-    const fieldFlows = ref<FieldFlow[]>([]);
-    const objectFlows = ref<ObjectFlow[]>([]);
+    const flows = ref<InformationFlow[]>([]);
 
     const fetchInformationFlows = shareRequest(async () => {
-        const res = await api.get<GetInformationFlowsResponse>('/informationFlows');
-        fieldFlows.value = mergeById(fieldFlows.value, res.data.fieldFlows);
-        objectFlows.value = mergeById(objectFlows.value, res.data.objectFlows);
+        const res = await api.get<InformationFlow[]>('/informationFlows');
+        flows.value = mergeById(flows.value, res.data);
     });
 
-    const flows = computed<(FieldFlow | ObjectFlow)[]>(() => [...fieldFlows.value, ...objectFlows.value]);
-
     // Built once per change of the flows, so a lookup never walks all flows
-    function indexBy(key: (flow: FieldFlow | ObjectFlow) => string | null) {
+    function indexBy(key: (flow: InformationFlow) => string | null) {
         return computed(() => {
-            const map = new Map<string, (FieldFlow | ObjectFlow)[]>();
+            const map = new Map<string, InformationFlow[]>();
             for (const flow of flows.value) {
                 const id = key(flow);
                 if (!id) continue;
@@ -73,6 +59,7 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
     const byTarget = indexBy(flow => flow.target.resourceId);
     const bySource = indexBy(flow => flow.source.resourceId);
     const byConnection = indexBy(flow => flow.connectionId);
+    const byInformation = indexBy(flow => flow.informationId);
 
     function getFlowsInto(resourceId: string) {
         return byTarget.value.get(resourceId) ?? [];
@@ -86,11 +73,15 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return byConnection.value.get(connectionId) ?? [];
     }
 
+    // The route of one piece of information: every flow of the field or object itself
+    function getInformationFlows(informationId: string) {
+        return byInformation.value.get(informationId) ?? [];
+    }
+
     // Moves the flow to another connection between the same two resources
-    async function setFlowConnection(kind: 'field' | 'object', flowId: string, connectionId: string) {
-        const res = await api.patch<ResourceFlow>(`/informationFlows/${kind === 'field' ? 'fields' : 'objects'}/${flowId}`, { connectionId });
-        const flows: ResourceFlow[] = kind === 'field' ? fieldFlows.value : objectFlows.value;
-        const flow = flows.find(existing => existing.id === flowId);
+    async function setFlowConnection(flowId: string, connectionId: string) {
+        const res = await api.patch<InformationFlow>(`/informationFlows/${flowId}`, { connectionId });
+        const flow = flows.value.find(existing => existing.id === flowId);
         if(flow) Object.assign(flow, res.data);
     }
 
@@ -102,10 +93,10 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         await refreshAfterChange();
     }
 
-    async function removeFlows(flows: { kind: 'field' | 'object', id: string }[]) {
+    async function removeFlows(flowIds: string[]) {
         try {
-            for (const flow of flows) {
-                await api.delete(`/informationFlows/${flow.kind === 'field' ? 'fields' : 'objects'}/${flow.id}`);
+            for (const flowId of flowIds) {
+                await api.delete(`/informationFlows/${flowId}`);
             }
         }
         finally {
@@ -113,5 +104,5 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         }
     }
 
-    return { fieldFlows, objectFlows, flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, fetchInformationFlows, setFlowConnection, addFlow, removeFlows };
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, removeFlows };
 });

@@ -1,8 +1,7 @@
 import { UserJwtPayload } from "../middelware";
 import Api from "../models/api.model";
 import Connection, { CONNECTION_MODELS, IConnection } from "../models/connection.model";
-import FieldFlow from "../models/information/fieldFlow.model";
-import ObjectFlow from "../models/information/objectFlow.model";
+import InformationFlow from "../models/information/informationFlow.model";
 import { findResource, getResourceType } from "./resource.service";
 import { carries, getCarriedInformation } from "./api.service";
 import { getChildRule } from "../types/resource.type";
@@ -166,10 +165,8 @@ export async function updateConnection(user: User, connectionId: string, body: a
 
     // What goes through it has to be able to go the new way
     const allows = await getConnectionAllows(user, input);
-    const fieldFlows = await FieldFlow.find({ environmentId: user.environmentId, connectionId });
-    const objectFlows = await ObjectFlow.find({ environmentId: user.environmentId, connectionId });
-    const blocked = fieldFlows.filter((flow) => !allows('field', flow.informationFieldId.toString())).length
-        + objectFlows.filter((flow) => !allows('object', flow.informationObjectId.toString())).length;
+    const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
+    const blocked = flows.filter((flow) => !allows(flow.kind, flow.informationId.toString())).length;
     if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go this way: remove them first, or choose another way`);
 
     // The new kind decides which fields the connection has: checked with its own schema, then stored in place

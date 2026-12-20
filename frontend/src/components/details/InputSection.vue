@@ -37,9 +37,7 @@
     function noteOf(kind: InformationKind, id: string): RowNote | undefined {
         const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, 'input', kind, id);
         if (missingFlow) return missingFlow;
-        const sourceId = kind === 'field'
-            ? informationTransferService.getUnsentInputFieldSource(props.resourceId, id)
-            : informationTransferService.getUnsentInputObjectSource(props.resourceId, id);
+        const sourceId = informationTransferService.getUnsentInputSource(props.resourceId, id);
         if (!sourceId) return undefined;
         return { text: `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another part'} through an API that does not send it`, tone: 'warning' };
     }

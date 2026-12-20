@@ -1,17 +1,13 @@
 <script setup lang="ts">
     import { computed } from 'vue';
-    import {
-        useInformationFlowStore,
-        type FieldFlow,
-        type ObjectFlow
-    } from '../../stores/information/informationFlow.store';
+    import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { useConnectionStore } from '../../stores/connection.store';
     import { useInformationSourceService } from '../../services/informationSource.service';
 
     // Shows through which connection the information of a flow comes into the target, with a choice when there
     // are several connections between the two. A connection of which nobody knows how it works yet gets a warning
     const props = defineProps<{
-        flow: FieldFlow | ObjectFlow;
+        flow: InformationFlow;
     }>();
 
     const informationFlowStore = useInformationFlowStore();
@@ -28,7 +24,7 @@
     );
 
     function choose(connectionId: string) {
-        informationFlowStore.setFlowConnection('informationObjectId' in props.flow ? 'object' : 'field', props.flow.id, connectionId);
+        informationFlowStore.setFlowConnection(props.flow.id, connectionId);
     }
 </script>
 

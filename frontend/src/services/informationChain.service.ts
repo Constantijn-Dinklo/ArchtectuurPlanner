@@ -1,7 +1,7 @@
 import { usePartService } from "./part.service";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationFlowStore, type ResourceFlow } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
@@ -161,9 +161,9 @@ export function useInformationChainService() {
 
     function assemble(kind: InformationKind, id: string, name: string, source: InformationSource | null, containingObjectIds: string[]): InformationChain {
         const holders = getHolders(kind, id, containingObjectIds);
-        const flows = getFlows(kind, id, containingObjectIds);
+        const flows = getFlows(id, containingObjectIds);
         // Only flows link the steps: where no flow goes, the chain is broken
-        const edges = kind === 'field' ? getFieldEdges(id, containingObjectIds) : getObjectEdges(id);
+        const edges = getEdges(kind, flows);
         const holderBreaks = getBreaks(kind, id, source, flows, holders);
 
         const steps = new Map<string, ChainStep>();
@@ -275,6 +275,12 @@ export function useInformationChainService() {
 
     // ---- Edges ----
 
+    // A field travels on its own through its flows, and inside an object through the flows of every object it is part
+    // of (containingObjectIds, none for an object)
+    function getFlows(id: string, containingObjectIds: string[]): InformationFlow[] {
+        return [id, ...containingObjectIds].flatMap(informationId => informationFlowStore.getInformationFlows(informationId));
+    }
+
     function getContainingObjectIdsOf(informationFieldId: string) {
         return [...informationObjectStore.informationObjects.values()]
             .filter(object => object.informationFieldIds.includes(informationFieldId))
@@ -287,24 +293,9 @@ export function useInformationChainService() {
         return edges.filter(edge => stepKey(edge.source) !== stepKey(edge.target));
     }
 
-    // A field travels on its own through its field flows, and inside an object through the flows of every object it is part of
-    function getFieldEdges(informationFieldId: string, containingObjectIds: string[]): ChainEdge[] {
-        return withoutLoops([
-            ...informationFlowStore.fieldFlows
-                .filter(flow => flow.informationFieldId === informationFieldId)
-                .map(flow => flowToEdge(flow)),
-            ...informationFlowStore.objectFlows
-                .filter(flow => containingObjectIds.includes(flow.informationObjectId))
-                .map(flow => flowToEdge(flow, flow.informationObjectId))
-        ]);
-    }
-
-    function getObjectEdges(informationObjectId: string): ChainEdge[] {
-        return withoutLoops([
-            ...informationFlowStore.objectFlows
-                .filter(flow => flow.informationObjectId === informationObjectId)
-                .map(flow => flowToEdge(flow))
-        ]);
+    // In the chain of a field, the flow of an object carries the field inside that object
+    function getEdges(kind: InformationKind, flows: InformationFlow[]): ChainEdge[] {
+        return withoutLoops(flows.map(flow => flowToEdge(flow, flow.kind === kind ? undefined : flow.informationId)));
     }
 
     // The step of a part: a resource drawn as a row (a script, a file) is a step inside its parent. A table is still a
@@ -323,7 +314,7 @@ export function useInformationChainService() {
     // A flow inside one application or script goes from its input to its output.
     // A flow between two resources goes from the output of the source to the input of the target. A script or
     // file is a step of its own, inside its resource. Through an api connection the link shows the api
-    function flowToEdge(flow: ResourceFlow, carriedByObjectId?: string): ChainEdge {
+    function flowToEdge(flow: InformationFlow, carriedByObjectId?: string): ChainEdge {
         const source = getPartStep(flow.source.resourceId);
         if (resourceStore.getResource(flow.source.resourceId)?.type === 'application') {
             source.side = flow.source.dataSection as ChainStep['side'];
@@ -534,20 +525,11 @@ export function useInformationChainService() {
 
     // ---- Breaks ----
 
-    function getFlows(kind: InformationKind, id: string, containingObjectIds: string[]): ResourceFlow[] {
-        return kind === 'field'
-            ? [
-                ...informationFlowStore.fieldFlows.filter(flow => flow.informationFieldId === id),
-                ...informationFlowStore.objectFlows.filter(flow => containingObjectIds.includes(flow.informationObjectId))
-            ]
-            : informationFlowStore.objectFlows.filter(flow => flow.informationObjectId === id);
-    }
-
     function getBreaks(
         kind: InformationKind,
         id: string,
         sourceRef: InformationSource | null,
-        flows: ResourceFlow[],
+        flows: InformationFlow[],
         holders: ChainHolder[]
     ): ChainBreak[] {
         const breaks: ChainBreak[] = [];
@@ -614,9 +596,9 @@ export function useInformationChainService() {
         for (const holder of holders) {
             if (holder.role !== 'output' || holder.componentId) continue;
             const isDeadEnd = kind === 'field'
-                ? (!holder.direct || outputUsageService.isUnusedOutputField(holder.resourceId, id)) &&
-                    holder.objectIds.every(objectId => outputUsageService.isUnusedOutputObject(holder.resourceId, objectId))
-                : outputUsageService.isUnusedOutputObject(holder.resourceId, id);
+                ? (!holder.direct || outputUsageService.isUnusedOutput(holder.resourceId, id)) &&
+                    holder.objectIds.every(objectId => outputUsageService.isUnusedOutput(holder.resourceId, objectId))
+                : outputUsageService.isUnusedOutput(holder.resourceId, id);
             if (!isDeadEnd) continue;
 
             const step: ChainStep = { resourceId: holder.resourceId, side: 'output' };

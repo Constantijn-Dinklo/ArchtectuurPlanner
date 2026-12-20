@@ -14,49 +14,37 @@ export function useOutputUsageService() {
     const connectionStore = useConnectionStore();
     const informationObjectStore = useInformationObjectStore();
 
-    const usedOutputFields = computed(() => new Set(
-        informationFlowStore.fieldFlows
+    const usedOutputs = computed(() => new Set(
+        informationFlowStore.flows
             .filter(flow => flow.source.resourceId !== flow.target.resourceId)
-            .map(flow => `${flow.source.resourceId}:${flow.informationFieldId}`)
+            .map(flow => `${flow.source.resourceId}:${flow.informationId}`)
     ));
 
-    const usedOutputObjects = computed(() => new Set(
-        informationFlowStore.objectFlows
-            .filter(flow => flow.source.resourceId !== flow.target.resourceId)
-            .map(flow => `${flow.source.resourceId}:${flow.informationObjectId}`)
-    ));
-
-    function isUnusedOutputField(resourceId: string, informationFieldId: string) {
-        return !usedOutputFields.value.has(`${resourceId}:${informationFieldId}`);
+    function isUnusedOutput(resourceId: string, informationId: string) {
+        return !usedOutputs.value.has(`${resourceId}:${informationId}`);
     }
 
-    function isUnusedOutputObject(resourceId: string, informationObjectId: string) {
-        return !usedOutputObjects.value.has(`${resourceId}:${informationObjectId}`);
-    }
-
-    // Per api: 'field:<id>' and 'object:<id>' for what goes through one of its connections
+    // Per api: the ids of the fields and objects that go through one of its connections
     const usedThroughApis = computed(() => {
         const used = new Map<string, Set<string>>();
-        function add(connectionId: string | null | undefined, keys: string[]) {
-            const connection = connectionStore.getConnection(connectionId);
-            if (connection?.kind !== 'api') return;
+        for (const flow of informationFlowStore.flows) {
+            const connection = connectionStore.getConnection(flow.connectionId);
+            if (connection?.kind !== 'api') continue;
             const apiUsed = used.get(connection.apiId) ?? new Set<string>();
-            keys.forEach(key => apiUsed.add(key));
+            apiUsed.add(flow.informationId);
             used.set(connection.apiId, apiUsed);
         }
-        informationFlowStore.fieldFlows.forEach(flow => add(flow.connectionId, [`field:${flow.informationFieldId}`]));
-        informationFlowStore.objectFlows.forEach(flow => add(flow.connectionId, [`object:${flow.informationObjectId}`]));
         return used;
     });
 
     function isUnusedInApi(apiId: string, kind: 'field' | 'object', informationId: string) {
         const used = usedThroughApis.value.get(apiId);
         if (!used) return true;
-        if (used.has(`${kind}:${informationId}`)) return false;
+        if (used.has(informationId)) return false;
         if (kind === 'field') return true;
         const fieldIds = informationObjectStore.getInformationObject(informationId)?.informationFieldIds ?? [];
-        return !fieldIds.some(fieldId => used.has(`field:${fieldId}`));
+        return !fieldIds.some(fieldId => used.has(fieldId));
     }
 
-    return { isUnusedOutputField, isUnusedOutputObject, isUnusedInApi };
+    return { isUnusedOutput, isUnusedInApi };
 }

@@ -1,10 +1,13 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
 import { FlowEndSchema, IFlowEnd } from './flowEnd.model';
+import { Kind, KINDS } from '../../types/information.type';
 
-
-export interface IObjectFlow {
+// One piece of information, a field or an object, that goes from one data section to another
+export interface IInformationFlow {
     environmentId: Types.ObjectId;
-    informationObjectId: Types.ObjectId;
+    kind: Kind;
+    // The field or the object, depending on the kind
+    informationId: Types.ObjectId;
     // Where it goes from and to: a data section of a resource on each end
     source: IFlowEnd;
     target: IFlowEnd;
@@ -14,7 +17,7 @@ export interface IObjectFlow {
     connectionId: Types.ObjectId | null;
 }
 
-export const ObjectFlowSchema = new Schema<IObjectFlow>(
+const InformationFlowSchema = new Schema<IInformationFlow>(
     {
         environmentId: {
             type: Schema.Types.ObjectId,
@@ -22,9 +25,13 @@ export const ObjectFlowSchema = new Schema<IObjectFlow>(
             required: true,
             index: true
         },
-        informationObjectId: {
+        kind: {
+            type: Schema.Types.String,
+            enum: KINDS,
+            required: true
+        },
+        informationId: {
             type: Schema.Types.ObjectId,
-            ref: 'InformationObject',
             required: true
         },
         source: {
@@ -62,6 +69,9 @@ export const ObjectFlowSchema = new Schema<IObjectFlow>(
     }
 );
 
-const ObjectFlow: Model<IObjectFlow> = mongoose.model<IObjectFlow>('ObjectFlow', ObjectFlowSchema);
+// The route of one piece of information
+InformationFlowSchema.index({ environmentId: 1, informationId: 1 });
 
-export default ObjectFlow;
+const InformationFlow: Model<IInformationFlow> = mongoose.model<IInformationFlow>('InformationFlow', InformationFlowSchema);
+
+export default InformationFlow;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
     import { computed, ref, watch } from 'vue';
     import { useConnectionStore } from '../../stores/connection.store';
-    import { useInformationFlowStore, type ResourceFlow } from '../../stores/information/informationFlow.store';
+    import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { byLabel, useConnectionEndOptions } from '../../services/connectionEndOptions.service';
@@ -28,8 +28,7 @@
 
     interface FlowEnd extends ConnectionEnd {
         // The flows per piece of information on this end
-        fieldFlowIds: Map<string, string[]>;
-        objectFlowIds: Map<string, string[]>;
+        flowIds: Map<string, string[]>;
     }
 
     const connectionStore = useConnectionStore();
@@ -74,8 +73,7 @@
                 ...target,
                 informationFieldIds: [],
                 informationObjectIds: [],
-                fieldFlowIds: new Map(),
-                objectFlowIds: new Map()
+                flowIds: new Map()
             };
             byKey.set(key, end);
             return end;
@@ -93,14 +91,13 @@
             });
         }
 
-        function addFlow(flow: ResourceFlow, kind: 'field' | 'object', informationId: string) {
+        function addFlow(flow: InformationFlow) {
             const otherId = getOtherId(flow.source.resourceId, flow.target.resourceId);
             if (!otherId) return;
             const end = getConnectionEnd(otherId, connectionStore.getConnection(flow.connectionId));
-            const ids = kind === 'field' ? end.informationFieldIds : end.informationObjectIds;
-            const flowIds = kind === 'field' ? end.fieldFlowIds : end.objectFlowIds;
-            if (!ids.includes(informationId)) ids.push(informationId);
-            flowIds.set(informationId, [...(flowIds.get(informationId) ?? []), flow.id]);
+            const ids = flow.kind === 'field' ? end.informationFieldIds : end.informationObjectIds;
+            if (!ids.includes(flow.informationId)) ids.push(flow.informationId);
+            end.flowIds.set(flow.informationId, [...(end.flowIds.get(flow.informationId) ?? []), flow.id]);
         }
 
         // The connections first, so they keep their order when information is added
@@ -108,8 +105,7 @@
             const otherId = getOtherId(connection.source.id, connection.target.id);
             if (otherId) getConnectionEnd(otherId, connection);
         }
-        informationFlowStore.fieldFlows.forEach(flow => addFlow(flow, 'field', flow.informationFieldId));
-        informationFlowStore.objectFlows.forEach(flow => addFlow(flow, 'object', flow.informationObjectId));
+        informationFlowStore.flows.forEach(addFlow);
 
         pending.value.forEach(getEnd);
         return [...byKey.values()];
@@ -207,16 +203,6 @@
         }
     }
 
-    function getFlows(end: FlowEnd, kind?: 'field' | 'object', informationId?: string) {
-        const flows: { kind: 'field' | 'object', id: string }[] = [];
-        const collect = (flowIds: Map<string, string[]>, flowKind: 'field' | 'object') => flowIds.forEach((ids, id) => {
-            if (!informationId || id === informationId) ids.forEach(flowId => flows.push({ kind: flowKind, id: flowId }));
-        });
-        if (kind !== 'object') collect(end.fieldFlowIds, 'field');
-        if (kind !== 'field') collect(end.objectFlowIds, 'object');
-        return flows;
-    }
-
     // A connection, with what goes through it, or a table of a database or file of a file location. Like a database
     // without tables, the two stay connected without a way chosen when the last way goes: the resource itself is
     // removed with its own row
@@ -230,7 +216,7 @@
             return;
         }
         pending.value = pending.value.filter(target => target.resourceId !== end.resourceId);
-        await informationFlowStore.removeFlows(getFlows(end));
+        await informationFlowStore.removeFlows([...end.flowIds.values()].flat());
     }
 
     // The data sections the information goes between, from the type table: out of the data section of the sender that
@@ -269,9 +255,9 @@
         if ('informationObjectId' in information) addInformation(index, 'object', information.informationObjectId);
     }
 
-    function removeInformation(index: number, kind: 'field' | 'object', informationId: string) {
+    function removeInformation(index: number, informationId: string) {
         const end = ends.value[index];
-        if (end) informationFlowStore.removeFlows(getFlows(end, kind, informationId));
+        if (end) informationFlowStore.removeFlows(end.flowIds.get(informationId) ?? []);
     }
 
     // <-- An unknown way, filled in once it is known: the same connection, so what goes through it stays -->
@@ -315,9 +301,9 @@
         @disconnect="disconnect"
         @remove-end="removeEnd"
         @add-field="addField"
-        @remove-field="(index, id) => removeInformation(index, 'field', id)"
+        @remove-field="removeInformation"
         @add-object="addObject"
-        @remove-object="(index, id) => removeInformation(index, 'object', id)"
+        @remove-object="removeInformation"
     >
         <template #part-settings="{ end }">
             <!-- How it goes is the part itself: another way is a connection of its own. Only an unknown way can still be

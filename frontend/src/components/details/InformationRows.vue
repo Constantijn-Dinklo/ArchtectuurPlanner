@@ -2,7 +2,8 @@
     import { computed, ref } from 'vue';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import type { InformationKind, RowNote, DataSectionFlow } from '../../services/dataSectionInformation.service';
+    import type { InformationKind, RowNote } from '../../services/dataSectionInformation.service';
+    import type { InformationFlow } from '../../stores/information/informationFlow.store';
     import ViaConnection from './ViaConnection.vue';
     import { Select } from 'primevue';
     import type { FlowRepair } from '../../services/flowRepair.service';
@@ -14,7 +15,7 @@
         objectIds: string[];
         empty?: string;
         // The flow it came through: a flow through a connection shows that connection
-        flowOf?: (kind: InformationKind, id: string) => DataSectionFlow | undefined;
+        flowOf?: (kind: InformationKind, id: string) => InformationFlow | undefined;
         noteOf?: (kind: InformationKind, id: string) => RowNote | undefined;
         // Where information without a flow can be linked from again
         repairsOf?: (kind: InformationKind, id: string) => FlowRepair[];

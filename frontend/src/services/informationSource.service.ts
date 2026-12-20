@@ -1,6 +1,6 @@
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import type { ResourceFlow } from "../stores/information/informationFlow.store";
+import type { InformationFlow } from "../stores/information/informationFlow.store";
 import { usePartService } from "./part.service";
 import { allowsEnds, CONNECTION_KIND_NAMES, getConnectionKindInfo, getConnectionKindRule, type Connection, type ConnectionKind } from "../types/connection.types";
 
@@ -37,7 +37,7 @@ export function useInformationSourceService() {
     }
 
     // What a flow goes through, as text: its connection
-    function describeFlowRoute(flow: ResourceFlow) {
+    function describeFlowRoute(flow: InformationFlow) {
         const connection = connectionStore.getConnection(flow.connectionId);
         return connection ? describeConnection(connection) : undefined;
     }

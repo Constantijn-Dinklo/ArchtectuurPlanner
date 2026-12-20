@@ -1,16 +1,16 @@
 import express, { Router, Response } from "express";
 
 import { AuthenticatedRequest, getUser } from "../middelware";
-import FieldFlow from "../models/information/fieldFlow.model";
-import ObjectFlow from "../models/information/objectFlow.model";
+import InformationFlow from "../models/information/informationFlow.model";
 import { addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
+import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
 const router: Router = express.Router();
 
 function getKind(value: unknown) {
-    if(value !== 'field' && value !== 'object') throw new Error("Unknown kind of information");
-    return value;
+    if(!KINDS.includes(value as Kind)) throw new Error("Unknown kind of information");
+    return value as Kind;
 }
 
 // One end of a flow in a request: { resourceId, dataSection }, both always given
@@ -20,22 +20,11 @@ function getEnd(value: any) {
     return { resourceId: value.resourceId, dataSection: value.dataSection as DataSection };
 }
 
-// The kind in a path: 'fields' or 'objects'
-function getPathKind(value: unknown) {
-    return getKind(value === 'fields' ? 'field' : value === 'objects' ? 'object' : undefined);
-}
-
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
     try {
-        const fieldFlows = await FieldFlow.find({
-            environmentId: user.environmentId
-        });
-        const objectFlows = await ObjectFlow.find({
-            environmentId: user.environmentId
-        });
-        res.json({ fieldFlows, objectFlows });
+        res.json(await InformationFlow.find({ environmentId: user.environmentId }));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
@@ -60,10 +49,10 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // Moves the flow to another connection between the same two resources
-router.patch('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
+router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         if(typeof req.body.connectionId !== 'string') throw new Error("Choose a connection");
-        const updated = await setFlowConnection(getUser(req), getPathKind(req.params.kind), req.params.id as string, req.body.connectionId);
+        const updated = await setFlowConnection(getUser(req), req.params.id as string, req.body.connectionId);
         if(!updated) return res.status(404).json({ error: "Flow not found" });
         res.json(updated);
     }
@@ -72,9 +61,9 @@ router.patch('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-router.delete('/:kind/:id', async (req: AuthenticatedRequest, res: Response) => {
+router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const result = await removeInformationFlow(getUser(req), getPathKind(req.params.kind), req.params.id as string);
+        const result = await removeInformationFlow(getUser(req), req.params.id as string);
         if(result.status !== 200) return res.status(result.status).json({ error: result.message });
         res.json({ message: result.message });
     }

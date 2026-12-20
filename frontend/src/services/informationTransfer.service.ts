@@ -1,11 +1,12 @@
 import { computed } from "vue";
-import { useInformationFlowStore, type FieldFlow, type ObjectFlow, type ResourceFlow } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { usePartService } from "./part.service";
 import { useCanvasEndService } from "./canvasEnd.service";
+import type { Kind } from "../types/resource.type";
 
 // A problem with the information transfer between two resources, with what to do about it
 export interface ConnectionWarning {
@@ -29,81 +30,65 @@ export function useInformationTransferService() {
     const { getVisibleEndId } = useCanvasEndService();
 
     // Whether the api of the flow's connection sends the information; true when it does not go through an api
-    function isSentByApi(flow: ResourceFlow, information: { informationFieldId: string } | { informationObjectId: string }) {
+    function isSentByApi(flow: InformationFlow) {
         const connection = connectionStore.getConnection(flow.connectionId);
         if (connection?.kind !== 'api') return true;
         const api = apiStore.getApi(connection.apiId);
         if (!api) return false;
-        if ('informationObjectId' in information) return api.informationObjectIds.includes(information.informationObjectId);
-        if (api.informationFieldIds.includes(information.informationFieldId)) return true;
+        if (flow.kind === 'object') return api.informationObjectIds.includes(flow.informationId);
+        if (api.informationFieldIds.includes(flow.informationId)) return true;
         return api.informationObjectIds.some(objectId =>
-            informationObjectStore.getInformationObject(objectId)?.informationFieldIds.includes(information.informationFieldId)
+            informationObjectStore.getInformationObject(objectId)?.informationFieldIds.includes(flow.informationId)
         );
     }
 
-    const unsentFieldFlows = computed(() =>
-        informationFlowStore.fieldFlows.filter(flow => !isSentByApi(flow, flow))
-    );
-
-    const unsentObjectFlows = computed(() =>
-        informationFlowStore.objectFlows.filter(flow => !isSentByApi(flow, flow))
-    );
+    const unsentFlows = computed(() => informationFlowStore.flows.filter(flow => !isSentByApi(flow)));
 
     // Keyed by `${targetResourceId}:${informationId}`, the value is the id of the resource it comes from
-    const unsentInputFields = computed(() => new Map(
-        unsentFieldFlows.value.map(flow => [`${flow.target.resourceId}:${flow.informationFieldId}`, flow.source.resourceId])
+    const unsentInputs = computed(() => new Map(
+        unsentFlows.value.map(flow => [`${flow.target.resourceId}:${flow.informationId}`, flow.source.resourceId])
     ));
 
-    const unsentInputObjects = computed(() => new Map(
-        unsentObjectFlows.value.map(flow => [`${flow.target.resourceId}:${flow.informationObjectId}`, flow.source.resourceId])
-    ));
-
-    // Returns the id of the resource the input field comes from through an api that does not send it
-    function getUnsentInputFieldSource(applicationId: string, informationFieldId: string) {
-        return unsentInputFields.value.get(`${applicationId}:${informationFieldId}`);
-    }
-
-    function getUnsentInputObjectSource(applicationId: string, informationObjectId: string) {
-        return unsentInputObjects.value.get(`${applicationId}:${informationObjectId}`);
+    // Returns the id of the resource the input comes from through an api that does not send it
+    function getUnsentInputSource(applicationId: string, informationId: string) {
+        return unsentInputs.value.get(`${applicationId}:${informationId}`);
     }
 
     // The names of the information of these flows, objects first
-    function getNames(fieldFlows: { informationFieldId: string }[], objectFlows: { informationObjectId: string }[]) {
-        return [
-            ...new Set(objectFlows.map(flow => `▱ ${informationObjectStore.getInformationObject(flow.informationObjectId)?.objectName ?? 'Unknown object'}`)),
-            ...new Set(fieldFlows.map(flow => informationFieldStore.getInformationField(flow.informationFieldId)?.fieldName ?? 'Unknown field'))
-        ];
+    function getNames(flows: InformationFlow[]) {
+        const names = (kind: Kind, getName: (id: string) => string) =>
+            flows.filter(flow => flow.kind === kind).map(flow => getName(flow.informationId));
+        return [...new Set([
+            ...names('object', id => `▱ ${informationObjectStore.getInformationObject(id)?.objectName ?? 'Unknown object'}`),
+            ...names('field', id => informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field')
+        ])];
     }
 
     // What goes along each arrow that needs a warning, worked out once per change instead of once per arrow. The
     // flows drawn on an arrow have their ends drawn at its ends, by the same rule as the arrow itself (a script at
     // its application while scripts are hidden, a file at its file location while files are hidden)
     interface ArrowFlows {
-        unsentFields: FieldFlow[];
-        unsentObjects: ObjectFlow[];
-        unknownFields: FieldFlow[];
-        unknownObjects: ObjectFlow[];
+        unsent: InformationFlow[];
+        unknown: InformationFlow[];
     }
 
     const arrowKey = (sourceId: string, targetId: string) => `${sourceId}>${targetId}`;
 
     const flowsPerArrow = computed(() => {
         const arrows = new Map<string, ArrowFlows>();
-        const getArrow = (flow: ResourceFlow) => {
+        const getArrow = (flow: InformationFlow) => {
             const key = arrowKey(getVisibleEndId(flow.source.resourceId), getVisibleEndId(flow.target.resourceId));
             let arrow = arrows.get(key);
             if (!arrow) {
-                arrow = { unsentFields: [], unsentObjects: [], unknownFields: [], unknownObjects: [] };
+                arrow = { unsent: [], unknown: [] };
                 arrows.set(key, arrow);
             }
             return arrow;
         };
-        const isThroughUnknown = (flow: ResourceFlow) => connectionStore.getConnection(flow.connectionId)?.kind === 'unknown';
+        const isThroughUnknown = (flow: InformationFlow) => connectionStore.getConnection(flow.connectionId)?.kind === 'unknown';
 
-        unsentFieldFlows.value.forEach(flow => getArrow(flow).unsentFields.push(flow));
-        unsentObjectFlows.value.forEach(flow => getArrow(flow).unsentObjects.push(flow));
-        informationFlowStore.fieldFlows.filter(isThroughUnknown).forEach(flow => getArrow(flow).unknownFields.push(flow));
-        informationFlowStore.objectFlows.filter(isThroughUnknown).forEach(flow => getArrow(flow).unknownObjects.push(flow));
+        unsentFlows.value.forEach(flow => getArrow(flow).unsent.push(flow));
+        informationFlowStore.flows.filter(isThroughUnknown).forEach(flow => getArrow(flow).unknown.push(flow));
         return arrows;
     });
 
@@ -115,7 +100,7 @@ export function useInformationTransferService() {
         if (!arrow) return warnings;
         const sourceName = partService.getPart(sourceId)?.name ?? 'the source';
 
-        const unsentNames = getNames(arrow.unsentFields, arrow.unsentObjects);
+        const unsentNames = getNames(arrow.unsent);
         if (unsentNames.length) {
             warnings.push({
                 severity: 'warning',
@@ -125,7 +110,7 @@ export function useInformationTransferService() {
             });
         }
 
-        const unknownNames = getNames(arrow.unknownFields, arrow.unknownObjects);
+        const unknownNames = getNames(arrow.unknown);
         if (unknownNames.length) {
             warnings.push({
                 severity: 'warning',
@@ -138,5 +123,5 @@ export function useInformationTransferService() {
         return warnings;
     }
 
-    return { getUnsentInputFieldSource, getUnsentInputObjectSource, getConnectionWarnings };
+    return { getUnsentInputSource, getConnectionWarnings };
 }

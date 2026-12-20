@@ -9,6 +9,7 @@
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
+    import type { Kind } from '../../types/resource.type';
     import { ToggleSwitch } from 'primevue';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
@@ -62,38 +63,31 @@
     }));
 
     // <-- What goes through a piece: its flows -->
-    type FlowRef = { kind: 'field' | 'object', id: string };
-
     // One piece of information, with its flows
     interface PassedAlong {
         key: string;
-        kind: 'field' | 'object';
+        kind: Kind;
         label: string;
-        flows: FlowRef[];
+        flowIds: string[];
+    }
+
+    function toItem(kind: Kind, informationId: string): PassedAlong {
+        const label = kind === 'object'
+            ? informationObjectStore.getInformationObject(informationId)?.objectName ?? 'Unknown object'
+            : informationFieldStore.getInformationField(informationId)?.fieldName ?? 'Unknown field';
+        return { key: `${kind}:${informationId}`, kind, label, flowIds: [] };
     }
 
     // Objects first
     function getPassedAlong(card: EdgeCard): PassedAlong[] {
         const items = new Map<string, PassedAlong>();
-        const add = (kind: 'field' | 'object', informationId: string, label: string, flowId: string) => {
-            const key = `${kind}:${informationId}`;
-            const item = items.get(key) ?? { key, kind, label, flows: [] };
-            item.flows.push({ kind, id: flowId });
+        for (const flow of card.piece.flows) {
+            const key = `${flow.kind}:${flow.informationId}`;
+            const item = items.get(key) ?? toItem(flow.kind, flow.informationId);
+            item.flowIds.push(flow.id);
             items.set(key, item);
-        };
-        for (const flow of card.piece.flows) {
-            if ('informationObjectId' in flow) {
-                add('object', flow.informationObjectId,
-                    informationObjectStore.getInformationObject(flow.informationObjectId)?.objectName ?? 'Unknown object', flow.id);
-            }
         }
-        for (const flow of card.piece.flows) {
-            if ('informationFieldId' in flow) {
-                add('field', flow.informationFieldId,
-                    informationFieldStore.getInformationField(flow.informationFieldId)?.fieldName ?? 'Unknown field', flow.id);
-            }
-        }
-        return [...items.values()];
+        return [...items.values()].sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
     }
 
     // The api an api connection goes through
@@ -119,12 +113,8 @@
 
         const byKey = new Map(passed.map(item => [item.key, item]));
         const carried: PassedAlong[] = [
-            ...(api.informationObjectIds ?? []).map(id => byKey.get(`object:${id}`) ?? {
-                key: `object:${id}`, kind: 'object' as const, label: informationObjectStore.getInformationObject(id)?.objectName ?? 'Unknown object', flows: []
-            }),
-            ...(api.informationFieldIds ?? []).map(id => byKey.get(`field:${id}`) ?? {
-                key: `field:${id}`, kind: 'field' as const, label: informationFieldStore.getInformationField(id)?.fieldName ?? 'Unknown field', flows: []
-            })
+            ...(api.informationObjectIds ?? []).map(id => byKey.get(`object:${id}`) ?? toItem('object', id)),
+            ...(api.informationFieldIds ?? []).map(id => byKey.get(`field:${id}`) ?? toItem('field', id))
         ];
         // A field that goes through on its own out of a carried object is not in the api's own list
         const carriedKeys = new Set(carried.map(item => item.key));
@@ -133,7 +123,7 @@
 
     // Removing one piece of information: its flows. The connection stays
     function removePassedAlong(item: PassedAlong) {
-        informationFlowStore.removeFlows(item.flows);
+        informationFlowStore.removeFlows(item.flowIds);
     }
 
     // The other pieces of the same connection, e.g. the other files of the file location it writes to: how it goes and
@@ -196,7 +186,7 @@
             await connectionStore.deleteConnection(card.connection.id);
             return;
         }
-        await informationFlowStore.removeFlows(getPassedAlong(card).flatMap(item => item.flows));
+        await informationFlowStore.removeFlows(getPassedAlong(card).flatMap(item => item.flowIds));
     }
 
     // Whether any information is known to go through it
@@ -351,13 +341,13 @@
                         v-for="item in getRows(card)"
                         :key="item.key"
                         class="detail-row information-row"
-                        :class="{ 'not-here': !item.flows.length }"
-                        :title="item.flows.length ? undefined : 'The API carries this, but it does not go through this connection'"
+                        :class="{ 'not-here': !item.flowIds.length }"
+                        :title="item.flowIds.length ? undefined : 'The API carries this, but it does not go through this connection'"
                     >
                         <span v-if="item.kind === 'object'" class="object-icon">▱</span>
                         <span class="detail-row-name">{{ item.label }}</span>
                         <button
-                            v-if="item.flows.length"
+                            v-if="item.flowIds.length"
                             type="button"
                             class="detail-delete-button"
                             title="Remove: this no longer goes through the connection"

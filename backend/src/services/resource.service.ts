@@ -5,8 +5,7 @@ import ViewNode from "../models/canvas/viewNode.model";
 import Api from "../models/api.model";
 import InformationField from "../models/information/informationField.model";
 import InformationObject from "../models/information/informationObject.models";
-import FieldFlow from "../models/information/fieldFlow.model";
-import ObjectFlow from "../models/information/objectFlow.model";
+import InformationFlow from "../models/information/informationFlow.model";
 import {
     describeType,
     getChildRule,
@@ -22,6 +21,7 @@ import {
     DataSection,
     DATA_SECTION_NAMES
 } from "../types/resource.type";
+import { Kind } from "../types/information.type";
 import { createInformationField } from "./resourceField.service";
 import { createInformationObject } from "./resourceObject.service";
 import { deletePartConnections, getPartConnections } from "./connection.service";
@@ -32,7 +32,6 @@ import { cleanupResourceApis } from "./api.service";
 // resource can do comes from the type table (types/resource.type.ts)
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
-type Kind = 'field' | 'object';
 
 // The view node types of the canvas: a resource inside another one (a script, a file, a table) is a component there
 const OWN_VIEW_NODE_TYPES: ResourceType[] = ['application', 'database', 'fileLocation', 'server', 'external'];
@@ -262,13 +261,9 @@ export async function removeResourceFlows(user: User, resourceIds: string[]) {
             { 'target.resourceId': { $in: resourceIds } }
         ]
     };
-    const targetIds = new Set<string>([
-        ...(await FieldFlow.distinct('target.resourceId', touchingResources)),
-        ...(await ObjectFlow.distinct('target.resourceId', touchingResources))
-    ].map((id) => String(id)));
+    const targetIds = new Set((await InformationFlow.distinct('target.resourceId', touchingResources)).map((id) => String(id)));
 
-    await FieldFlow.deleteMany(touchingResources);
-    await ObjectFlow.deleteMany(touchingResources);
+    await InformationFlow.deleteMany(touchingResources);
 
     const sourcedHere = {
         environmentId: user.environmentId,
@@ -317,7 +312,8 @@ export async function addToDataSection(user: User, resourceId: string, dataSecti
 function getDataSectionFlowFilter(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string) {
     return {
         environmentId: user.environmentId,
-        [kind === 'field' ? 'informationFieldId' : 'informationObjectId']: informationId,
+        kind,
+        informationId,
         $or: [
             { 'source.resourceId': resourceId, 'source.dataSection': dataSection },
             { 'target.resourceId': resourceId, 'target.dataSection': dataSection }
@@ -333,8 +329,7 @@ export async function removeFromDataSection(user: User, resourceId: string, data
     );
     const resource = await findResource(user, resourceId);
     if(!resource) return;
-    const Model = (kind === 'field' ? FieldFlow : ObjectFlow) as typeof FieldFlow;
-    await Model.deleteMany(getDataSectionFlowFilter(user, resourceId, dataSection, kind, informationId));
+    await InformationFlow.deleteMany(getDataSectionFlowFilter(user, resourceId, dataSection, kind, informationId));
     if(getDataSectionRule(resource.type, dataSection).sends) await cleanupResourceApis(user, resourceId);
 }
 
@@ -349,8 +344,8 @@ export async function syncDataSectionsWithFlows(user: User, resourceId: string) 
     for(const dataSection of dataSections) {
         const into = { environmentId: user.environmentId, 'target.resourceId': resourceId, 'target.dataSection': dataSection };
         information[`information.${dataSection}`] = {
-            fieldIds: await FieldFlow.distinct('informationFieldId', into),
-            objectIds: await ObjectFlow.distinct('informationObjectId', into)
+            fieldIds: await InformationFlow.distinct('informationId', { ...into, kind: 'field' }),
+            objectIds: await InformationFlow.distinct('informationId', { ...into, kind: 'object' })
         };
     }
     await Resource.updateOne({ _id: resourceId, environmentId: user.environmentId }, { $set: information });

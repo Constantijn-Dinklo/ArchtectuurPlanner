@@ -1,11 +1,11 @@
 import { UserJwtPayload } from "../middelware";
-import FieldFlow from "../models/information/fieldFlow.model";
-import ObjectFlow from "../models/information/objectFlow.model";
+import InformationFlow from "../models/information/informationFlow.model";
 import { canFlow, getDataSectionRule, isHolder, receivesFromParent, DataSection, FlowPath } from "../types/resource.type";
 import { addToDataSection, findResource, getResourceType, holdsInformation, removeFromDataSection, syncDataSectionsWithFlows } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds } from "./connection.service";
 import { Connection } from "../types/connection.type";
+import { Kind } from "../types/information.type";
 
 // Every flow is one piece of information moving from one data section to another: { resourceId, dataSection } on each
 // end. Between two resources it goes through a connection whose ends hold the ends of the flow: the same resource, or
@@ -21,7 +21,6 @@ import { Connection } from "../types/connection.type";
 // receives from or sends to another resource, also give the target the information, in the data section the flow goes
 // into. When the last flow that brings it is removed by hand, an input goes as well; what a table or file contains stays.
 
-type Kind = 'field' | 'object';
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
 // One end of a flow to make: always a chosen data section of a resource
@@ -36,14 +35,6 @@ export interface FlowToCreate {
     source: FlowEndToCreate;
     target: FlowEndToCreate;
     connectionId?: string | null;
-}
-
-function getModel(kind: Kind) {
-    return (kind === 'field' ? FieldFlow : ObjectFlow) as typeof FieldFlow;
-}
-
-function getIdKey(kind: Kind) {
-    return kind === 'field' ? 'informationFieldId' : 'informationObjectId';
 }
 
 // The connection has to exist, its ends have to hold the ends of the flow, and it has to let the information through
@@ -90,18 +81,19 @@ export async function createFlow(user: User, flow: FlowToCreate) {
 
     const fields = {
         environmentId: user.environmentId,
-        [getIdKey(flow.kind)]: flow.informationId,
+        kind: flow.kind,
+        informationId: flow.informationId,
         'source.resourceId': flow.source.resourceId,
         'source.dataSection': flow.source.dataSection,
         'target.resourceId': flow.target.resourceId,
         'target.dataSection': flow.target.dataSection,
         connectionId
     };
-    const Model = getModel(flow.kind);
-    const existing = await Model.findOne(fields);
-    return existing ?? await Model.create({
+    const existing = await InformationFlow.findOne(fields);
+    return existing ?? await InformationFlow.create({
         environmentId: user.environmentId,
-        [getIdKey(flow.kind)]: flow.informationId,
+        kind: flow.kind,
+        informationId: flow.informationId,
         source: { resourceId: flow.source.resourceId, dataSection: flow.source.dataSection },
         target: { resourceId: flow.target.resourceId, dataSection: flow.target.dataSection },
         connectionId
@@ -126,13 +118,11 @@ export async function addInformationFlow(user: UserJwtPayload, flow: FlowToCreat
 }
 
 // Moves the flow to another connection between the same two
-export async function setFlowConnection(user: User, kind: Kind, flowId: string, connectionId: string) {
-    const Model = getModel(kind);
-    const flow = await Model.findOne({ _id: flowId, environmentId: user.environmentId });
+export async function setFlowConnection(user: User, flowId: string, connectionId: string) {
+    const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return undefined;
 
-    const informationId = (kind === 'field' ? (flow as any).informationFieldId : (flow as any).informationObjectId).toString();
-    await checkFlowConnection(user, { kind, informationId, sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
+    await checkFlowConnection(user, { kind: flow.kind, informationId: flow.informationId.toString(), sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
     flow.connectionId = connectionId as any;
     await flow.save();
     return flow;
@@ -146,30 +136,28 @@ export async function addToReceiver(user: User, resourceId: string, dataSection:
     else await addToDataSection(user, resourceId, dataSection, kind, informationId);
 }
 
-export async function removeInformationFlow(user: User, kind: Kind, flowId: string) {
-    const Model = getModel(kind);
-    const flow = await Model.findOne({ _id: flowId, environmentId: user.environmentId });
+export async function removeInformationFlow(user: User, flowId: string) {
+    const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return { status: 404, message: "Flow not found" };
     await flow.deleteOne();
 
     const targetId = flow.target.resourceId.toString();
     const dataSection = flow.target.dataSection;
-    const informationId = (kind === 'field'
-        ? (flow as any).informationFieldId
-        : (flow as any).informationObjectId).toString();
+    const informationId = flow.informationId.toString();
 
     const type = await getResourceType(user, targetId);
     if(!type) return { status: 200, message: "Flow removed" };
     if(getDataSectionRule(type, dataSection).followsFlows) await syncDataSectionsWithFlows(user, targetId);
     if(getDataSectionRule(type, dataSection).removedWithLastFlow) {
         // Still brought there by another flow: it stays
-        const stillReceived = await Model.exists({
+        const stillReceived = await InformationFlow.exists({
             environmentId: user.environmentId,
-            [getIdKey(kind)]: informationId,
+            kind: flow.kind,
+            informationId,
             'target.resourceId': targetId,
             'target.dataSection': dataSection
         });
-        if(!stillReceived) await removeFromDataSection(user, targetId, dataSection, kind, informationId);
+        if(!stillReceived) await removeFromDataSection(user, targetId, dataSection, flow.kind, informationId);
     }
 
     return { status: 200, message: "Flow removed" };
@@ -178,20 +166,15 @@ export async function removeInformationFlow(user: User, kind: Kind, flowId: stri
 // Removes the flows through the connection for information it no longer lets through (what its api stopped carrying)
 export async function removeFlowsNotAllowed(user: User, connection: Connection) {
     const allows = await getConnectionAllows(user, connection);
-    for(const kind of ['field', 'object'] as const) {
-        const flows = await getModel(kind).find({ environmentId: user.environmentId, connectionId: connection.id });
-        for(const flow of flows) {
-            const informationId = (kind === 'field' ? (flow as any).informationFieldId : (flow as any).informationObjectId).toString();
-            if(!allows(kind, informationId)) await removeInformationFlow(user, kind, flow._id.toString());
-        }
+    const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId: connection.id });
+    for(const flow of flows) {
+        if(!allows(flow.kind, flow.informationId.toString())) await removeInformationFlow(user, flow._id.toString());
     }
 }
 
 // A connection goes with everything that goes through it
 export async function deleteConnectionWithFlows(user: UserJwtPayload, connectionId: string) {
-    for(const kind of ['field', 'object'] as const) {
-        const flows = await getModel(kind).find({ environmentId: user.environmentId, connectionId });
-        for(const flow of flows) await removeInformationFlow(user, kind, flow._id.toString());
-    }
+    const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
+    for(const flow of flows) await removeInformationFlow(user, flow._id.toString());
     return deleteConnection(user, connectionId);
 }
