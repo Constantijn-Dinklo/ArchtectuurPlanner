@@ -62,9 +62,101 @@ An api stays what an application or external element publishes, not a resource: 
 
 ## Later: updating how information is handled
 
-- [ ] Change how information fields and objects are handled (to be worked out). Information is added, picked and removed in many places, each with its own pickers; check all of them when changing it:
+The design (agreed 2026-12-19, not built yet). There is no migration: the environment is cleared first.
+
+### The model
+
+- **A field is the identity of a piece of information**, as it is now: `{ id, fieldName, source, sourceMethod }`. The `email` column in a table and `email` in a message built from it are the same field, so its lineage goes on whatever it is packed in. Later: a type (integer, string, boolean, ...) and a repeated marker (a list).
+- **An object groups fields and other objects**: `{ id, objectName, children: { kind: 'field' | 'object', id }[] }`. Its definition is everything it has been given anywhere, and can be empty while its contents are not known yet. An object never contains itself, also not further down. There are no versions: a form that grows is the same object. It has no source for now; that will likely come back.
+- **A data section holds entries, of fields and of objects**: `{ entryId, kind: 'field' | 'object', informationId, parentEntryId }`. `parentEntryId` is the object entry it sits in, in the same data section, or null when it is loose (a table column). An object entry without children is an empty object. The same field or object can be in a section more than once, each time as its own entry; that is not forbidden, but later gets a warning about duplicate information.
+- **Putting something in an object entry adds it to the definition** of the object when it is not in there yet. Nothing is added to the other places the object is. How a definition is shown is worked out later, with the data catalogue.
+
+### Flows
+
+- **A flow always goes from one data section to another**, and connects an entry there to an entry of the same field or object here: `{ kind, informationId, source: { resourceId, dataSection, entryId }, target: { resourceId, dataSection, entryId }, connectionId }`. `connectionId` is null for a flow inside one resource (input to output).
+- **Fields and objects share one flow table**, with an index on `informationId`. The route of an object is every flow with its id, whatever is in it; the lineage of a field is the same query with the id of the field. `FieldFlow` and `ObjectFlow` become this one model.
+- **Sending an object also sends what is in it**: a flow for the object, and one for each field and object in it. An empty object only has its own flow.
+- **Sending a field only sends that field.** It is decoupled from its object: `name` in Form in App A output arrives loose in App B input. Only `name` flows; no flow of Form is made.
+- **Removing an object also removes what is in it**: from a data section, its entry and the entries in it, with their flows; from a connection, its flow and the flows of what is in it. (Default for now, see the questions to the user.)
+- **Adding a field to an object only adds it at that place**, also when the object already flows on from there. (Default for now, see the questions to the user.)
+
+### Example 1: a field from App A output to App B input to App B output
+
+| Data section | Entries |
+|---|---|
+| App A output | `a1` email |
+| App B input | `b1` email |
+| App B output | `b2` email |
+
+| Flow of | From | To | Connection |
+|---|---|---|---|
+| email | App A output, `a1` | App B input, `b1` | A → B |
+| email | App B input, `b1` | App B output, `b2` | none |
+
+### Example 2: an object from App A output to App B input to App B output
+
+Form holds `name` and `email`.
+
+| Data section | Entries |
+|---|---|
+| App A output | `a1` Form, with `a2` name and `a3` email in it |
+| App B input | `b1` Form, with `b2` name and `b3` email in it |
+| App B output | `b4` Form, with `b5` name and `b6` email in it |
+
+| Flow of | From | To | Connection |
+|---|---|---|---|
+| Form | App A output, `a1` | App B input, `b1` | A → B |
+| name | App A output, `a2` | App B input, `b2` | A → B |
+| email | App A output, `a3` | App B input, `b3` | A → B |
+| Form | App B input, `b1` | App B output, `b4` | none |
+| name | App B input, `b2` | App B output, `b5` | none |
+| email | App B input, `b3` | App B output, `b6` | none |
+
+The user sends Form once; the flows of what is in it are made with it. The route of Form is its own two flows. If Form were empty, those two flows would be the only ones, and the route would be the same.
+
+### Example 3: an object that gets a field in App B output, on its way to App C input
+
+Form holds `name` and `email`. App B adds `approval`, and is its source.
+
+| Data section | Entries |
+|---|---|
+| App A output | `a1` Form, with `a2` name and `a3` email in it |
+| App B input | `b1` Form, with `b2` name and `b3` email in it |
+| App B output | `b4` Form, with `b5` name, `b6` email and `b7` approval in it |
+| App C input | `c1` Form, with `c2` name, `c3` email and `c4` approval in it |
+
+The flows from App A output to App B output are those of example 2. Then:
+
+| Flow of | From | To | Connection |
+|---|---|---|---|
+| Form | App B output, `b4` | App C input, `c1` | B → C |
+| name | App B output, `b5` | App C input, `c2` | B → C |
+| email | App B output, `b6` | App C input, `c3` | B → C |
+| approval | App B output, `b7` | App C input, `c4` | B → C |
+
+- Adding `approval` to Form in App B output also adds it to the definition of Form. App A output and App B input stay as they are.
+- Here `approval` was in Form before Form was sent to App C. Had Form already flowed to App C, `approval` would only be in App B output, until the user sends it on.
+- No flow arrives at `b7`: the lineage of `approval` starts there. App B is its source, so there is no warning.
+- The route of Form is one line from App A output to App C input, and it is the same Form all the way.
+
+### Open points
+
+- What happens to entries when something is removed from the definition of an object: they become loose, or are removed with their flows
+- Choosing where a field lands: when Form is already in App C input and `approval` is sent there later, it arrives loose, next to Form. The user needs a way to put it in Form instead, such as dropping it on Form. Proposed: loose by default, with that choice in the picker
+- The tree in the panel: a collapsible tree per data section with what is there, and a checkbox tree for picking (PrimeVue `Tree`)
+
+### Questions to the user (later)
+
+Until these are built, the default is used without asking.
+
+- [ ] Removing an object with fields or objects in it: ask whether what is in it is removed as well. Default: it is removed, with its flows
+- [ ] Adding a field to an object that already flows on: ask whether the field should cascade further down the chain. Default: it is only added at that place
+
+### Where information is handled now
+
+- [ ] Change how information fields and objects are handled, as above. Information is added, picked and removed in many places, each with its own pickers; check all of them when changing it:
   - Shared editors:
-    - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue` and on an api connection in `EdgeConnectionsDetail.vue`)
+    - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
     - `NewInformationRow.vue`: new information in a data section (in `InputSection.vue`, `OutputSection.vue`, `ContainsSection.vue`)
     - `InformationEditor.vue`: what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`), and the fields of an object (in `DataCatalogueCard.vue`)
     - `InformationRows.vue`: the rows of a data section, with removing and linking again (in the input, output, contains and uses sections)
@@ -72,7 +164,7 @@ An api stays what an application or external element publishes, not a resource: 
     - `OutputSection.vue`: forwarding from the input
     - `UsesSection.vue`: what an endpoint uses from its application's output
     - `ExternalDetails.vue`: what an external element provides (inline, not a shared editor)
-    - `EdgeConnectionsDetail.vue`: the chips of what goes through a connection
+    - `EdgeConnectionsDetail.vue`: the rows of what goes through a connection, and on an api connection everything the api carries
   - Elsewhere:
     - `DataCatalogueCard.vue`: the fields of an object, deleting information, its source
     - `ApplicationNode.vue`: dragging a field out of an object on the canvas
