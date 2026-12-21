@@ -1,25 +1,23 @@
 <script setup lang="ts">
     import { vCollapsible } from '../../directives/collapsible';
-    import { computed, ref } from 'vue';
-    import { Select } from 'primevue';
+    import { computed } from 'vue';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useInformationFieldStore } from '../../stores/information/informationField.store';
-    import { useInformationObjectStore } from '../../stores/information/informationObject.store';
+    import { useInformationPickingService } from '../../services/informationPicking.service';
     import { EXTERNAL_KINDS, getExternalKindInfo } from '../../types/external.types';
-    import type { ExternalKind, Kind } from '../../types/resource.type';
-    import type { InformationField } from '../../types/informationField.type';
-    import type { InformationObject } from '../../types/informationObject.type';
+    import { findByPath, type ExternalKind, type InformationPath, type Kind } from '../../types/resource.type';
+    import type { Picked } from '../../types/informationTree.types';
     import ApisSection from './ApisSection.vue';
     import InformationRows from './InformationRows.vue';
     import InformationFlowsSection from './InformationFlowsSection.vue';
+    import InformationTreePicker from './InformationTreePicker.vue';
+    import NewInformationRow from './NewInformationRow.vue';
 
     const props = defineProps<{
         externalId: string;
     }>();
 
     const resourceStore = useResourceStore();
-    const informationFieldStore = useInformationFieldStore();
-    const informationObjectStore = useInformationObjectStore();
+    const pickingService = useInformationPickingService();
 
     const external = computed(() => resourceStore.getResource(props.externalId));
 
@@ -30,20 +28,33 @@
         if (external.value) resourceStore.addInformation(external.value.id, 'provides', kind, information);
     }
 
-    function isProvided(informationId: string) {
-        return provided.value.some(entry => entry.informationId === informationId);
+    // The entry it provides at exactly this place: the path starts at what is loose
+    function getProvidedAt(path: InformationPath) {
+        const entries = resourceStore.getEntries(external.value, 'provides');
+        return findByPath(entries, path).find(entry => {
+            let depth = 1;
+            for (let parent = resourceStore.getEntry(entry.parentEntryId); parent; parent = resourceStore.getEntry(parent.parentEntryId)) depth++;
+            return depth === path.length;
+        });
     }
 
-    const newProvidedFieldName = ref('');
-    const newProvidedObjectName = ref('');
+    // Any existing information can be provided by an external element: every object with what is in its definition,
+    // and every field. What goes in an object it already provides goes in there
+    const providable = computed(() => pickingService.fromDefinitions({ isPresent: path => !!getProvidedAt(path) }));
 
-    // Any existing information can be provided by an external element
-    const allInformationFields = computed(() =>
-        [...informationFieldStore.informationFields.values()].sort((a, b) => a.fieldName.localeCompare(b.fieldName))
-    );
-    const allInformationObjects = computed(() =>
-        [...informationObjectStore.informationObjects.values()].sort((a, b) => a.objectName.localeCompare(b.objectName))
-    );
+    async function addPicked(picked: Picked[]) {
+        for (const pick of picked) {
+            const into = pick.into && getProvidedAt(pick.into.key.split('/').map((id, index, ids) => ({
+                kind: index < ids.length - 1 ? 'object' as const : pick.into!.kind,
+                informationId: id
+            })));
+            addProvided(pick.node.kind, {
+                [pick.node.kind === 'field' ? 'informationFieldId' : 'informationObjectId']: pick.node.informationId,
+                parentEntryId: into?.entryId,
+                leaveOut: pickingService.getLeftOutPaths(pick)
+            });
+        }
+    }
 
     function updateProperty(property: 'name' | 'externalOrganisation' | 'owner' | 'description', value: string) {
         if (!external.value) return;
@@ -56,19 +67,6 @@
         resourceStore.updateResource(external.value.id, { kind });
     }
 
-    function addNewProvidedField() {
-        const fieldName = newProvidedFieldName.value.trim();
-        if (!external.value || !fieldName) return;
-        addProvided('field', { fieldName });
-        newProvidedFieldName.value = '';
-    }
-
-    function addNewProvidedObject() {
-        const objectName = newProvidedObjectName.value.trim();
-        if (!external.value || !objectName) return;
-        addProvided('object', { objectName });
-        newProvidedObjectName.value = '';
-    }
 </script>
 
 <template>
@@ -172,73 +170,16 @@
                 editable
             />
 
-            <Select
-                :model-value="undefined"
-                :options="allInformationObjects"
-                option-label="objectName"
-                :option-disabled="(informationObject: InformationObject) =>
-                    isProvided(informationObject.id)"
-                placeholder="+ Add existing object"
-                filter
-                filter-placeholder="Search object"
-                empty-message="No information objects yet"
-                size="small"
-                class="detail-prime-select"
-                @change="event => event.value && addProvided('object', { informationObjectId: event.value.id })"
+            <InformationTreePicker
+                :nodes="providable"
+                placeholder="+ Add existing information…"
+                empty-message="No information yet"
+                @add="addPicked"
             />
-
-            <div class="detail-add-row">
-                <input
-                    v-model="newProvidedObjectName"
-                    type="text"
-                    class="detail-input"
-                    placeholder="+ New information object"
-                    @keyup.enter="addNewProvidedObject"
-                />
-                <button
-                    type="button"
-                    class="detail-add-button"
-                    title="Add information object"
-                    :disabled="!newProvidedObjectName.trim()"
-                    @click="addNewProvidedObject"
-                >
-                    <i class="pi pi-plus" />
-                </button>
-            </div>
-
-            <Select
-                :model-value="undefined"
-                :options="allInformationFields"
-                option-label="fieldName"
-                :option-disabled="(field: InformationField) =>
-                    isProvided(field.id)"
-                placeholder="+ Add existing field"
-                filter
-                filter-placeholder="Search field"
-                empty-message="No information fields yet"
-                size="small"
-                class="detail-prime-select"
-                @change="event => event.value && addProvided('field', { informationFieldId: event.value.id })"
+            <NewInformationRow
+                @add-field="information => addProvided('field', information)"
+                @add-object="information => addProvided('object', information)"
             />
-
-            <div class="detail-add-row">
-                <input
-                    v-model="newProvidedFieldName"
-                    type="text"
-                    class="detail-input"
-                    placeholder="+ New information field"
-                    @keyup.enter="addNewProvidedField"
-                />
-                <button
-                    type="button"
-                    class="detail-add-button"
-                    title="Add information field"
-                    :disabled="!newProvidedFieldName.trim()"
-                    @click="addNewProvidedField"
-                >
-                    <i class="pi pi-plus" />
-                </button>
-            </div>
         </section>
 
     </div>

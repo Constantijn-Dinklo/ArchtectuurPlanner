@@ -17,7 +17,17 @@ function getKind(value: unknown) {
 function getEnd(value: any) {
     if(!value || typeof value.resourceId !== 'string') throw new Error("Choose both ends of the flow");
     if(!DATA_SECTION_NAMES.includes(value.dataSection)) throw new Error("Choose the data section of both ends of the flow");
-    return { resourceId: value.resourceId, dataSection: value.dataSection as DataSection, entryId: typeof value.entryId === 'string' ? value.entryId : undefined };
+    return {
+        resourceId: value.resourceId,
+        dataSection: value.dataSection as DataSection,
+        entryId: typeof value.entryId === 'string' ? value.entryId : undefined,
+        parentEntryId: typeof value.parentEntryId === 'string' ? value.parentEntryId : null
+    };
+}
+
+// Entries in what is sent that stay behind
+function getLeaveOut(value: unknown) {
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : undefined;
 }
 
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
@@ -39,7 +49,8 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
             informationId: req.body.informationId,
             source: getEnd(req.body.source),
             target: getEnd(req.body.target),
-            connectionId: req.body.connectionId ?? null
+            connectionId: req.body.connectionId ?? null,
+            leaveOut: getLeaveOut(req.body.leaveOut)
         });
         res.status(201).json(flow);
     }

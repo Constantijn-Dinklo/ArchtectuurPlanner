@@ -2,9 +2,8 @@
     import { computed } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useInformationTransferService } from '../../services/informationTransfer.service';
-    import { useDataSectionInformationService, type RowNote } from '../../services/dataSectionInformation.service';
-    import { findDataSection, type Entry } from '../../types/resource.type';
+    import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
+    import { findDataSection } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
@@ -15,7 +14,6 @@
     }>();
 
     const resourceStore = useResourceStore();
-    const informationTransferService = useInformationTransferService();
     const dataSectionInformationService = useDataSectionInformationService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
@@ -25,13 +23,6 @@
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'input'));
     const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'input').length);
 
-    function noteOf(entry: Entry): RowNote | undefined {
-        const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, entry);
-        if (missingFlow) return missingFlow;
-        const flow = dataSectionInformationService.getArrivingFlow(entry);
-        if (!flow || informationTransferService.isSentByApi(flow)) return undefined;
-        return { text: `Sent from ${resourceStore.getResource(flow.source.resourceId)?.name ?? 'another part'} through an API that does not send it`, tone: 'warning' };
-    }
 </script>
 
 <template>
@@ -46,7 +37,6 @@
             :resource-id="resourceId"
             data-section="input"
             :entries="information.arrived"
-            :note-of="noteOf"
             empty="Nothing comes in from other parts yet"
             removable
             keep-arrived
@@ -58,7 +48,6 @@
             :resource-id="resourceId"
             data-section="input"
             :entries="information.withoutFlow"
-            :note-of="noteOf"
             removable
             editable
         />

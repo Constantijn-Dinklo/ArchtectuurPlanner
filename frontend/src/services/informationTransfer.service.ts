@@ -37,16 +37,6 @@ export function useInformationTransferService() {
 
     const unsentFlows = computed(() => informationFlowStore.flows.filter(flow => !isSentByApi(flow)));
 
-    // Keyed by `${targetResourceId}:${informationId}`, the value is the id of the resource it comes from
-    const unsentInputs = computed(() => new Map(
-        unsentFlows.value.map(flow => [`${flow.target.resourceId}:${flow.informationId}`, flow.source.resourceId])
-    ));
-
-    // Returns the id of the resource the input comes from through an api that does not send it
-    function getUnsentInputSource(applicationId: string, informationId: string) {
-        return unsentInputs.value.get(`${applicationId}:${informationId}`);
-    }
-
     // The names of the information of these flows, objects first. What goes along in an object is not named
     function getNames(flows: InformationFlow[]) {
         return getFlowItems(flows).map(item => item.kind === 'object' ? `▱ ${item.label}` : item.label);
@@ -111,5 +101,5 @@ export function useInformationTransferService() {
         return warnings;
     }
 
-    return { isSentByApi, getUnsentInputSource, getConnectionWarnings };
+    return { isSentByApi, getConnectionWarnings };
 }

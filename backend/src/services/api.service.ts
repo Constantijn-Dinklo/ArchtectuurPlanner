@@ -40,22 +40,23 @@ async function getSendable(user: User, api: IApi) {
     };
 }
 
-// The information as new entries, with what is in it at the owner. What the owner has more than once is in the api once
-function copyEntries(sendable: IEntry[], same: IEntry[], parentEntryId: Types.ObjectId | null): IEntry[] {
+// The information as new entries, with what is in it at the owner, except what is left out. What the owner has more
+// than once is in the api once
+function copyEntries(sendable: IEntry[], same: IEntry[], parentEntryId: Types.ObjectId | null, leaveOut: string[]): IEntry[] {
     const [first] = same;
     if(!first) return [];
     const copy: IEntry = { entryId: new Types.ObjectId(), kind: first.kind, informationId: first.informationId, parentEntryId };
     const byInformation = new Map<string, IEntry[]>();
-    for(const child of same.flatMap((entry) => getChildEntries(sendable, entry.entryId.toString()))) {
+    for(const child of same.flatMap((entry) => getChildEntries(sendable, entry.entryId.toString())).filter((entry) => !leaveOut.includes(entry.entryId.toString()))) {
         const id = child.informationId.toString();
         byInformation.set(id, [...byInformation.get(id) ?? [], child]);
     }
-    return [copy, ...[...byInformation.values()].flatMap((children) => copyEntries(sendable, children, copy.entryId))];
+    return [copy, ...[...byInformation.values()].flatMap((children) => copyEntries(sendable, children, copy.entryId, leaveOut))];
 }
 
 // Adds what the owner sends on to the api, an object with everything in it there. parentEntryId: the object in the api
-// it goes in; it has to be in that object at the owner as well
-export async function addApiInformation(user: User, apiId: string, kind: Kind, informationId: string, parentEntryId: string | null) {
+// it goes in; it has to be in that object at the owner as well. leaveOut: entries of the owner in it that are not added
+export async function addApiInformation(user: User, apiId: string, kind: Kind, informationId: string, parentEntryId: string | null, leaveOut: string[] = []) {
     const api = await getExistingApi(user, apiId);
     const entries = [...api.information];
     const parent = parentEntryId ? entries.find((entry) => entry.entryId.toString() === parentEntryId) : undefined;
@@ -68,7 +69,7 @@ export async function addApiInformation(user: User, apiId: string, kind: Kind, i
 
     return Api.findOneAndUpdate(
         { _id: apiId, environmentId: user.environmentId },
-        { $push: { information: { $each: copyEntries(sendable.entries, same, parent?.entryId ?? null) } } },
+        { $push: { information: { $each: copyEntries(sendable.entries, same, parent?.entryId ?? null, leaveOut) } } },
         { returnDocument: 'after' }
     );
 }

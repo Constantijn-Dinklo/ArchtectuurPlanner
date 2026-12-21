@@ -1,12 +1,11 @@
 <script setup lang="ts">
     import { computed } from 'vue';
-    import { Select } from 'primevue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useDataSectionInformationService, type InformationKind } from '../../services/dataSectionInformation.service';
+    import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { findDataSection, getParentDataSections } from '../../types/resource.type';
-    import type { InformationOption } from '../../types/connectionEnd.types';
     import InformationRows from './InformationRows.vue';
+    import InformationTreePicker from './InformationTreePicker.vue';
 
     // What an endpoint uses: information of its parent (what an application outputs), each with a flow from there.
     // The endpoint is part of its parent, so that flow needs no connection. What no flow brings anymore stays, with
@@ -30,25 +29,12 @@
         resource.value && parent.value ? getParentDataSections(parent.value.type, resource.value.type, 'uses')[0] : undefined
     );
 
-    // What can be used: what the parent holds there, also a single field out of an object
-    const usable = computed(() => {
-        if (!parent.value || !parentDataSection.value) return { fields: [], objects: [] };
-        const from = { resourceId: parent.value.id, dataSection: parentDataSection.value };
-        const getOptions = (kind: InformationKind) =>
-            dataSectionInformationService.getSourceOptions(from, { resourceId: props.resourceId, dataSection: 'uses' }, kind);
-        return { fields: getOptions('field'), objects: getOptions('object') };
-    });
+    // What can be used: what the parent holds there, also a part of an object on its own. Using it gets a flow from there
+    const from = computed(() => parent.value && parentDataSection.value ? { resourceId: parent.value.id, dataSection: parentDataSection.value } : undefined);
+    const to = computed(() => ({ resourceId: props.resourceId, dataSection: 'uses' as const }));
+    const usable = computed(() => from.value ? dataSectionInformationService.getPickNodes(from.value, to.value, section.value?.onlyFields) : []);
 
     const emptyText = computed(() => `${parent.value?.name ?? 'Its application'} has no ${parentDataSection.value ?? 'information'} to use yet`);
-
-    // Using it gets a flow from the data section of the parent
-    function use(kind: InformationKind, option: InformationOption | undefined) {
-        if (!option || !parent.value || !parentDataSection.value) return;
-        const source = { source: { resourceId: parent.value.id, dataSection: parentDataSection.value, entryId: option.entryId } };
-        resourceStore.addInformation(props.resourceId, 'uses', kind, kind === 'field'
-            ? { informationFieldId: option.id, ...source }
-            : { informationObjectId: option.id, ...source });
-    }
 </script>
 
 <template>
@@ -66,35 +52,12 @@
             empty="Nothing used yet"
             removable
         />
-        <div class="information-pickers">
-            <Select
-                v-if="!section?.onlyFields"
-                :model-value="undefined"
-                :options="usable.objects"
-                option-label="label"
-                option-disabled="disabled"
-                placeholder="+ Object"
-                filter
-                filter-placeholder="Search object"
-                :empty-message="emptyText"
-                size="small"
-                class="detail-prime-select"
-                @change="event => use('object', event.value)"
-            />
-            <Select
-                :model-value="undefined"
-                :options="usable.fields"
-                option-label="label"
-                option-disabled="disabled"
-                placeholder="+ Field"
-                filter
-                filter-placeholder="Search field"
-                :empty-message="emptyText"
-                size="small"
-                class="detail-prime-select"
-                @change="event => use('field', event.value)"
-            />
-        </div>
+        <InformationTreePicker
+            :nodes="usable"
+            :placeholder="`+ Use from ${parent?.name ?? 'its application'}…`"
+            :empty-message="emptyText"
+            @add="picked => from && dataSectionInformationService.addPicked(from, to, picked)"
+        />
 
         <template v-if="information.withoutFlow.length">
             <div class="detail-subtitle">Without a flow</div>

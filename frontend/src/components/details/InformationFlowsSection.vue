@@ -4,15 +4,18 @@
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { useFlowItemsService } from '../../services/flowItems.service';
+    import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
-    import { byLabel, useConnectionEndOptions } from '../../services/connectionEndOptions.service';
+    import { useInformationPickingService } from '../../services/informationPicking.service';
+    import { useApiStore } from '../../stores/api.store';
+    import { useResourceStore } from '../../stores/resources/resource.store';
     import { Select } from 'primevue';
     import { useConnectionParts, type PartOption } from '../../services/connectionParts.service';
-    import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd, InformationOption } from '../../types/connectionEnd.types';
+    import type { ConnectionEnd, ConnectionEndTarget } from '../../types/connectionEnd.types';
+    import type { PickNode, Picked, TreeItem } from '../../types/informationTree.types';
     import { getConnectionKindRule, type Connection, type ConnectionInput, type ConnectionKind, type PartType } from '../../types/connection.types';
-    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields, type Kind } from '../../types/resource.type';
+    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
     // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
@@ -32,19 +35,19 @@
     interface FlowEnd extends ConnectionEnd {
         // Every flow on this end
         flows: InformationFlow[];
-        // The flows per piece of information that goes on its own. What is in an object goes along with the object
-        flowIds: Map<string, string[]>;
     }
 
     const connectionStore = useConnectionStore();
     const informationFlowStore = useInformationFlowStore();
     const partService = usePartService();
     const informationSourceService = useInformationSourceService();
-    const { getEndFieldOptions, getEndObjectOptions } = useConnectionEndOptions();
+    const pickingService = useInformationPickingService();
+    const apiStore = useApiStore();
+    const resourceStore = useResourceStore();
     const connectionParts = useConnectionParts();
     const { getFlowItems } = useFlowItemsService();
-    const { goesAlong } = useCarriedInformationService();
-    const { getEntryOptions } = useDataSectionInformationService();
+    const { carries } = useCarriedInformationService();
+    const { getEntryHint } = useDataSectionInformationService();
 
     const isIncoming = computed(() => props.direction === 'incoming');
 
@@ -79,11 +82,8 @@
             const key = `${target.resourceId}:${target.connectionId ?? ''}`;
             const end: FlowEnd = byKey.get(key) ?? {
                 ...target,
-                informationFieldIds: [],
-                informationObjectIds: [],
-                contents: new Map(),
-                flows: [],
-                flowIds: new Map()
+                items: [],
+                flows: []
             };
             byKey.set(key, end);
             return end;
@@ -116,13 +116,7 @@
 
         pending.value.forEach(getEnd);
 
-        for (const end of byKey.values()) {
-            for (const item of getFlowItems(end.flows)) {
-                (item.kind === 'field' ? end.informationFieldIds : end.informationObjectIds).push(item.informationId);
-                end.flowIds.set(item.informationId, item.flowIds);
-                end.contents?.set(item.informationId, item.children.map(child => child.label));
-            }
-        }
+        for (const end of byKey.values()) end.items = getFlowItems(end.flows).map(toTreeItem);
         return [...byKey.values()];
     });
 
@@ -134,34 +128,24 @@
 
     // <-- What can go on an end -->
 
-    // Received: what the end can pass on, through its api when it has one. Sent: what this resource can pass on, through
-    // its api when it has one; a table only takes fields
-    function getSenderEnd(end: ConnectionEnd): ConnectionEnd {
-        return isIncoming.value ? end : { ...end, resourceId: props.resourceId };
+    // What goes through an end as a tree, with the flows of each as data
+    function toTreeItem(item: FlowItem): TreeItem<string[]> {
+        return { key: item.key, kind: item.kind, label: item.label, data: item.flowIds, children: item.children.map(toTreeItem) };
     }
 
-    // Information the sender has more than once can be picked from each of its entries, and an object again when not
-    // everything in it goes yet
-    function perEntry(end: ConnectionEnd, kind: Kind, options: InformationOption[]): InformationOption[] {
-        const source = getFlowEnds(end.resourceId)?.source;
-        if (!source) return options;
-        return options.flatMap(option => {
-            const entryOptions = getEntryOptions(source.resourceId, source.dataSection, kind, option.id, entryId =>
-                (end as FlowEnd).flows.some(flow => flow.source.entryId === entryId),
-                (object, within) => goesAlong(end.apiId, object, within)
-            );
-            return entryOptions.length ? entryOptions : [option];
+    // What can go on an end: what the sender has in the data section it sends from, through an api only what the api
+    // carries. What already goes on this end is there; a table only takes fields
+    function getPickNodes(end: ConnectionEnd): PickNode[] {
+        const flowEnds = getFlowEnds(end.resourceId);
+        if (!flowEnds) return [];
+        const api = end.apiId ? apiStore.getApi(end.apiId) : undefined;
+        const receiverType = partService.getPart(flowEnds.target.resourceId)?.type;
+        return pickingService.fromEntries(resourceStore.getLooseEntries(flowEnds.source.resourceId, flowEnds.source.dataSection), {
+            isPresent: entry => (end as FlowEnd).flows.some(flow => flow.source.entryId === entry.entryId),
+            allows: end.apiId ? path => carries(api, path) : undefined,
+            fieldsOnly: !!receiverType && receivesOnlyFields(receiverType),
+            hint: entry => getEntryHint(flowEnds.source.resourceId, flowEnds.source.dataSection, entry)
         });
-    }
-
-    function getFieldOptions(end: ConnectionEnd) {
-        return perEntry(end, 'field', byLabel(getEndFieldOptions(getSenderEnd(end))));
-    }
-
-    function getObjectOptions(end: ConnectionEnd) {
-        const receiverType = partService.getPart(end.resourceId)?.type;
-        if (!isIncoming.value && receiverType && receivesOnlyFields(receiverType)) return [];
-        return perEntry(end, 'object', byLabel(getEndObjectOptions(getSenderEnd(end))));
     }
 
     // A script reads and writes, an application receives and sends
@@ -173,8 +157,7 @@
                 addPlaceholder: `+ ${verb}…`,
                 emptyText: isScript.value ? 'Nothing read yet' : 'Nothing received yet',
                 informationEmptyText: isScript.value ? 'Nothing read through this yet' : 'Nothing received through this yet',
-                fieldOptionsEmpty: 'This sends no fields',
-                objectOptionsEmpty: 'This sends no objects'
+                pickEmpty: 'This sends nothing this way'
             };
         }
         const verb = isScript.value ? 'Writes to' : 'Sends to';
@@ -183,8 +166,7 @@
             addPlaceholder: `+ ${verb}…`,
             emptyText: isScript.value ? 'Nothing written yet' : 'Nothing sent yet',
             informationEmptyText: isScript.value ? 'Nothing written through this yet' : 'Nothing sent through this yet',
-            fieldOptionsEmpty: 'No output fields to send this way',
-            objectOptionsEmpty: 'No output objects to send this way, or this only takes fields'
+            pickEmpty: 'Nothing to send this way'
         };
     });
 
@@ -245,7 +227,7 @@
             return;
         }
         pending.value = pending.value.filter(target => target.resourceId !== end.resourceId);
-        await informationFlowStore.removeFlows([...end.flowIds.values()].flat());
+        await informationFlowStore.removeFlows(end.flows.map(flow => flow.id));
     }
 
     // The data sections the information goes between, from the type table: out of the data section of the sender that
@@ -263,31 +245,27 @@
         };
     }
 
-    // Only existing information is received or sent: new information is made in the inputs or outputs
-    async function addInformation(index: number, kind: Kind, informationId: string, entryId: string | undefined) {
+    // Only existing information is received or sent: new information is made in the inputs or outputs. What goes in an
+    // object that already goes this way arrives in it there
+    async function addPicked(index: number, picked: Picked[]) {
         const end = ends.value[index];
         const flowEnds = end && getFlowEnds(end.resourceId);
         if (!end || !flowEnds) return;
-        await informationFlowStore.addFlow({
-            kind,
-            informationId,
-            source: { ...flowEnds.source, entryId },
-            target: flowEnds.target,
-            connectionId: end.connectionId ?? null
-        });
+        for (const { node, into, leaveOut } of picked) {
+            await informationFlowStore.addFlow({
+                kind: node.kind,
+                informationId: node.informationId,
+                source: { ...flowEnds.source, entryId: node.entryId },
+                target: { ...flowEnds.target, parentEntryId: into?.entryId ? pickingService.getArrivalOf(into.entryId, flowEnds.target) : undefined },
+                connectionId: end.connectionId ?? null,
+                leaveOut: leaveOut.map(left => left.entryId).filter((id): id is string => !!id)
+            });
+        }
     }
 
-    function addField(index: number, information: InformationFieldToAdd) {
-        if ('informationFieldId' in information) addInformation(index, 'field', information.informationFieldId, information.sourceEntryId);
-    }
-
-    function addObject(index: number, information: InformationObjectToAdd) {
-        if ('informationObjectId' in information) addInformation(index, 'object', information.informationObjectId, information.sourceEntryId);
-    }
-
-    function removeInformation(index: number, informationId: string) {
-        const end = ends.value[index];
-        if (end) informationFlowStore.removeFlows(end.flowIds.get(informationId) ?? []);
+    // What no longer goes: its flows, with what went along in an object
+    function removeItem(item: TreeItem<string[]>) {
+        informationFlowStore.removeFlows(item.data);
     }
 
     // <-- An unknown way, filled in once it is known: the same connection, so what goes through it stays -->
@@ -321,19 +299,15 @@
         :empty-text="texts.emptyText"
         :information-empty-text="texts.informationEmptyText"
         :ends="ends"
-        :get-field-options="getFieldOptions"
-        :get-object-options="getObjectOptions"
-        :field-options-empty="texts.fieldOptionsEmpty"
-        :object-options-empty="texts.objectOptionsEmpty"
+        :get-pick-nodes="getPickNodes"
+        :pick-empty="texts.pickEmpty"
         :get-part-spec="getPartSpec"
         :exclude-resource-id="resourceId"
         @connect="connect"
         @disconnect="disconnect"
         @remove-end="removeEnd"
-        @add-field="addField"
-        @remove-field="removeInformation"
-        @add-object="addObject"
-        @remove-object="removeInformation"
+        @add="addPicked"
+        @remove="(_, item) => removeItem(item)"
     >
         <template #part-settings="{ end }">
             <!-- How it goes is the part itself: another way is a connection of its own. Only an unknown way can still be

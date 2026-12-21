@@ -15,8 +15,8 @@ export interface FlowEnd {
 }
 
 // An end of a flow to make. Without an entry it leaves from the first one that has the information, and arrives at one
-// that nothing brings yet, or a new one
-export type FlowEndToAdd = Omit<FlowEnd, 'entryId'> & { entryId?: string };
+// that nothing brings yet, or a new one. parentEntryId: the object there it arrives in; without it, it arrives loose
+export type FlowEndToAdd = Omit<FlowEnd, 'entryId'> & { entryId?: string, parentEntryId?: string | null };
 
 // One piece of information moving from one data section to another, through one connection. A flow inside one
 // resource (from its input to its output) has the same resource on both ends, and no connection
@@ -38,6 +38,8 @@ export interface FlowToAdd {
     source: FlowEndToAdd;
     target: FlowEndToAdd;
     connectionId?: string | null;
+    // Entries in an object that stay behind, with what is in them
+    leaveOut?: string[];
 }
 
 export const useInformationFlowStore = defineStore('informationFlow', () => {

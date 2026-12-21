@@ -72,9 +72,10 @@ export const useApiStore = defineStore('api', () => {
         }
     }
 
-    // What the owner of the api sends on, an object with everything in it there. parentEntryId: the object in the api it goes in
-    async function addInformation(apiId: string, kind: Kind, informationId: string, parentEntryId: string | null = null) {
-        await changeInformation(() => api.post<Api>(`/apis/${apiId}/information`, { kind, informationId, parentEntryId }));
+    // What the owner of the api sends on, an object with everything in it there except the entries left out. parentEntryId:
+    // the object in the api it goes in
+    async function addInformation(apiId: string, kind: Kind, informationId: string, parentEntryId: string | null = null, leaveOut: string[] = []) {
+        await changeInformation(() => api.post<Api>(`/apis/${apiId}/information`, { kind, informationId, parentEntryId, leaveOut }));
     }
 
     // What the api no longer carries, no longer goes through its connections either

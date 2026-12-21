@@ -1,0 +1,49 @@
+import type { Kind } from './resource.type';
+
+// A note on a row of information. error (red): something is broken, e.g. it does not get where it should. warning
+// (yellow): worth a look, e.g. nothing uses it or it has no source
+export interface RowNote {
+    text: string;
+    tone: 'error' | 'warning';
+}
+
+// A row of the information tree (InformationTree.vue): a field, or an object with what is in it. data is what the place
+// showing it needs to act on it, e.g. the entry or the flows
+export interface TreeItem<T = unknown> {
+    key: string;
+    kind: Kind;
+    label: string;
+    // Sets it apart from the same information elsewhere in the tree, e.g. where it came from
+    hint?: string;
+    note?: RowNote;
+    // Shown before the name of a field, e.g. ↳ for what arrived through a flow
+    marker?: string;
+    // Shown greyed: it is not really there, e.g. what an api carries but does not go through a connection
+    muted?: boolean;
+    children: TreeItem<T>[];
+    data: T;
+}
+
+// Something that can be picked in the information tree picker (InformationTreePicker.vue)
+export interface PickNode {
+    key: string;
+    kind: Kind;
+    informationId: string;
+    // The entry it is picked from, when it is picked out of a data section or an api
+    entryId?: string;
+    label: string;
+    hint?: string;
+    // Already there: it cannot be picked again, but what is new in it can
+    present?: boolean;
+    // Only shown to reach what is in it, e.g. an object for a table that only holds fields
+    unpickable?: boolean;
+    children: PickNode[];
+}
+
+// What was picked: a field, or an object without what was left out of it. into: the object it goes in, when that is
+// already there; otherwise it goes on its own
+export interface Picked {
+    node: PickNode;
+    into?: PickNode;
+    leaveOut: PickNode[];
+}

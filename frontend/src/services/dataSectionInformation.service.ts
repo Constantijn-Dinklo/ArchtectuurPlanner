@@ -3,15 +3,13 @@ import { useInformationObjectStore } from "../stores/information/informationObje
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import type { DataSection, Entry } from "../types/resource.type";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
-import type { InformationOption } from "../types/connectionEnd.types";
+import type { RowNote } from "../types/informationTree.types";
+import type { Picked } from "../types/informationTree.types";
+import { useInformationPickingService } from "./informationPicking.service";
 
 export type InformationKind = 'field' | 'object';
 
-// A note on a row of information: a warning that it does not get where it should, or that nothing uses it
-export interface RowNote {
-    text: string;
-    tone: 'warning' | 'unused';
-}
+export type { RowNote } from "../types/informationTree.types";
 
 // What is in a data section of a resource and how it got there. Information arrives in a data section through a flow
 // that ends there: from another resource, or from another data section of the resource itself (an application or
@@ -23,6 +21,7 @@ export function useDataSectionInformationService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
+    const pickingService = useInformationPickingService();
 
     // The flow that brings this entry its information, if there is one
     function getArrivingFlow(entry: Entry): InformationFlow | undefined {
@@ -74,41 +73,40 @@ export function useDataSectionInformationService() {
         return `${hints[index]}, ${hints.slice(0, index + 1).filter(hint => hint === hints[index]).length}`;
     }
 
-    // The entries a piece of information can be picked from, as options. One option per entry that has it, with where
-    // each came from when there are several. isPicked: whether that entry already goes where it is picked for. An object
-    // of which not everything goes there yet can be picked again: that sends the rest. goesAlong: whether something in the
-    // object can go there with it, by default everything
-    function getEntryOptions(resourceId: string, dataSection: DataSection, kind: InformationKind, informationId: string, isPicked: (entryId: string) => boolean, goesAlong: (object: Entry, within: Entry) => boolean = () => true): InformationOption[] {
-        const name = resourceStore.getInformationName(kind, informationId);
-        return getHoldingEntries(resourceId, dataSection, informationId).map(entry => {
-            const picked = isPicked(entry.entryId);
-            const isPartly = picked && !resourceStore.getEntriesWithin(entry.entryId).every(within => isPicked(within.entryId) || !goesAlong(entry, within));
-            const details = [getEntryHint(resourceId, dataSection, entry), isPartly ? 'send what is new in it' : undefined].filter(Boolean);
-            return {
-                id: informationId,
-                entryId: entry.entryId,
-                label: details.length ? `${name} (${details.join(', ')})` : name,
-                disabled: picked && !isPartly
-            };
+    // Whether the entry already goes to the data section
+    function goesTo(entryId: string, to: { resourceId: string, dataSection: DataSection }) {
+        return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
+            flow.target.resourceId === to.resourceId && flow.target.dataSection === to.dataSection
+        );
+    }
+
+    // What can be picked out of a data section (from) for another one that needs no connection to it (to): an output from
+    // its input, an endpoint from the output of its application
+    function getPickNodes(from: { resourceId: string, dataSection: DataSection }, to: { resourceId: string, dataSection: DataSection }, fieldsOnly = false) {
+        return pickingService.fromEntries(resourceStore.getLooseEntries(from.resourceId, from.dataSection), {
+            isPresent: entry => goesTo(entry.entryId, to),
+            fieldsOnly,
+            hint: entry => getEntryHint(from.resourceId, from.dataSection, entry)
         });
     }
 
-    // Everything that can be picked out of a data section (from) for another one that needs no connection to it (to): an
-    // output from its input, an endpoint from the output of its application. Also what is in its objects, on its own
-    function getSourceOptions(from: { resourceId: string, dataSection: DataSection }, to: { resourceId: string, dataSection: DataSection }, kind: InformationKind): InformationOption[] {
-        const { fieldIds, objectIds } = resourceStore.getDataSection(from.resourceId, from.dataSection);
-        return (kind === 'object' ? objectIds : fieldIds)
-            .flatMap(id => getEntryOptions(from.resourceId, from.dataSection, kind, id, entryId =>
-                informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
-                    flow.target.resourceId === to.resourceId && flow.target.dataSection === to.dataSection
-                )
-            ))
-            .sort((a, b) => a.label.localeCompare(b.label));
+    // Gives each picked one a flow from there; what goes in an object that is already there arrives in it
+    async function addPicked(from: { resourceId: string, dataSection: DataSection }, to: { resourceId: string, dataSection: DataSection }, picked: Picked[]) {
+        for (const { node, into, leaveOut } of picked) {
+            const source = { resourceId: from.resourceId, dataSection: from.dataSection, entryId: node.entryId };
+            const parentEntryId = into?.entryId ? pickingService.getArrivalOf(into.entryId, to) : undefined;
+            await resourceStore.addInformation(to.resourceId, to.dataSection, node.kind, {
+                [node.kind === 'field' ? 'informationFieldId' : 'informationObjectId']: node.informationId,
+                source,
+                parentEntryId,
+                leaveOut: leaveOut.map(left => left.entryId)
+            });
+        }
     }
 
-    // A warning for information that nothing brings into the data section. Information that a flow brings is fine, wherever
+    // A note for information that nothing brings into the data section. Information that a flow brings is fine, wherever
     // it comes from, so only the first place in a chain can warn. There it is fine when the resource is the source of
-    // the information; without a source it warns that it has none, otherwise that nothing brings it here
+    // the information; without a source it warns that it has none, otherwise it is an error that nothing brings it here
     function getMissingFlowNote(resourceId: string, entry: Entry): RowNote | undefined {
         if (getArrivingFlow(entry)) return undefined;
         const source = entry.kind === 'field'
@@ -117,8 +115,8 @@ export function useDataSectionInformationService() {
         if (!source) return { text: 'No source: choose where it comes from in the data catalogue', tone: 'warning' };
         if ((source.componentId ?? source.resourceId) === resourceId) return undefined;
         const sourceName = resourceStore.getResource(source.componentId ?? source.resourceId)?.name ?? 'its source';
-        return { text: `Nothing brings it here from ${sourceName}`, tone: 'warning' };
+        return { text: `Nothing brings it here from ${sourceName}`, tone: 'error' };
     }
 
-    return { getArrivingFlow, getSplit, getHoldingEntries, getEntryHint, getEntryOptions, getSourceOptions, getMissingFlowNote };
+    return { getArrivingFlow, getSplit, getHoldingEntries, getEntryHint, getPickNodes, addPicked, getMissingFlowNote };
 }

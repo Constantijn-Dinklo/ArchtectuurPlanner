@@ -11,7 +11,8 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { getConnectionKindInfo, getKindOptions, type Connection, type ConnectionKind } from '../../types/connection.types';
     import type { Entry } from '../../types/resource.type';
-    import { ToggleSwitch } from 'primevue';
+    import type { RowNote, TreeItem } from '../../types/informationTree.types';
+    import InformationTree from './InformationTree.vue';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
     // is two cards, one per file, though it is one connection. A card can be opened: how the information gets there
@@ -72,16 +73,22 @@
         children: RowItem[];
     }
 
-    interface InformationRow extends RowItem {
-        depth: number;
+    // As a tree. What the api carries but does not go through this connection is a yellow warning: it is sent, but not
+    // used here. What the api carries that its owner no longer has is red
+    function toTreeItem(card: EdgeCard, item: RowItem): TreeItem<RowItem> {
+        return {
+            key: item.key,
+            kind: item.kind,
+            label: item.label,
+            muted: !item.flowIds.length && !item.apiEntry,
+            note: getRowNote(card, item),
+            children: item.children.map(child => toTreeItem(card, child)),
+            data: item
+        };
     }
 
-    function toRows(items: RowItem[], depth = 0): InformationRow[] {
-        return items.flatMap(item => [{ ...item, depth }, ...toRows(item.children, depth + 1)]);
-    }
-
-    // What goes through the connection, with what the api carries next to it: in an object the parts of it that do not go
-    // through. What goes through on its own is not repeated in the object it is in in the api
+    // What goes through the connection, with everything else the api carries next to it, greyed: what does not go
+    // through it has no flows. What goes through on its own is not repeated in the object it is in in the api
     function withCarried(passed: RowItem[], api: Api, parentEntryId: string | null, usedEntryIds: Set<string>): RowItem[] {
         const entries = getEntriesIn(api, parentEntryId);
         const isShown = (entry: Entry): boolean => !usedEntryIds.has(entry.entryId) || getEntriesIn(api, entry.entryId).some(isShown);
@@ -109,28 +116,23 @@
         return 'apiId' in card.connection ? apiStore.getApi(card.connection.apiId) : undefined;
     }
 
-    // What the api carries is shown on request, next to what goes through this connection: what does not go through it
-    // has no flows. What an api carries is changed in the APIs of its application
-    const shownApiContents = ref<Set<string>>(new Set());
-
-    function toggleApiContents(card: EdgeCard) {
-        const shown = new Set(shownApiContents.value);
-        if (shown.has(card.key)) shown.delete(card.key);
-        else shown.add(card.key);
-        shownApiContents.value = shown;
+    function getItems(card: EdgeCard): TreeItem<RowItem>[] {
+        return getRows(card).map(item => toTreeItem(card, item));
     }
 
-    function getRows(card: EdgeCard): InformationRow[] {
+    function getRows(card: EdgeCard): RowItem[] {
         const passed = getFlowItems(card.piece.flows);
         const api = getApiOf(card);
-        if (!api || !shownApiContents.value.has(card.key)) return toRows(passed);
-        return toRows(withCarried(passed, api, null, getUsedEntryIds(api, card.piece.flows)));
+        if (!api) return passed;
+        return withCarried(passed, api, null, getUsedEntryIds(api, card.piece.flows));
     }
 
-    function getRowTitle(card: EdgeCard, item: RowItem) {
+    function getRowNote(card: EdgeCard, item: RowItem): RowNote | undefined {
         const api = getApiOf(card);
         if (!api || !item.apiEntry) return undefined;
-        return getMissingWarning(api, item.apiEntry) ?? 'The API carries this, but it does not go through this connection';
+        const missing = getMissingWarning(api, item.apiEntry);
+        if (missing) return { text: missing, tone: 'error' };
+        return { text: 'The API sends this, but it does not go through this connection: nothing here uses it', tone: 'warning' };
     }
 
     // Removing one piece of information: its flows, and for an object those of what goes along in it. The connection stays
@@ -333,42 +335,19 @@
                         How and the description are shared with: {{ getSharedWith(card).join(', ') }}
                     </div>
 
-                    <!-- An api connection: the api, and on request everything it carries -->
+                    <!-- An api connection: the api it goes through -->
                     <div v-if="getApiOf(card)" class="api-row">
                         <i class="pi pi-globe api-row-icon" />
                         <span class="api-row-url" :title="getApiOf(card)!.url">{{ getApiOf(card)!.url }}</span>
-                        <label class="api-row-toggle" title="Also show what the API carries but does not go through this connection">
-                            <span>All in API</span>
-                            <ToggleSwitch
-                                :model-value="shownApiContents.has(card.key)"
-                                class="api-row-switch"
-                                @update:model-value="toggleApiContents(card)"
-                            />
-                        </label>
                     </div>
 
                     <!-- What goes through it: a row per piece of information -->
-                    <div v-if="!getRows(card).length" class="detail-empty">Nothing goes through it yet</div>
-                    <div
-                        v-for="item in getRows(card)"
-                        :key="item.key"
-                        class="detail-row information-row"
-                        :class="{ 'not-here': !item.flowIds.length }"
-                        :style="{ paddingLeft: item.depth ? `${8 + item.depth * 14}px` : undefined }"
-                        :title="getRowTitle(card, item)"
-                    >
-                        <span v-if="item.kind === 'object'" class="object-icon">▱</span>
-                        <span class="detail-row-name">{{ item.label }}</span>
-                        <button
-                            v-if="item.flowIds.length"
-                            type="button"
-                            class="detail-delete-button"
-                            title="Remove: this no longer goes through the connection"
-                            @click="removePassedAlong(item)"
-                        >
-                            ×
-                        </button>
-                    </div>
+                    <InformationTree
+                        :items="getItems(card)"
+                        empty="Nothing goes through it yet"
+                        :remove-title="item => item.data.flowIds.length ? 'Remove: this no longer goes through the connection' : undefined"
+                        @remove="item => removePassedAlong(item.data)"
+                    />
                 </template>
 
             </div>
@@ -523,22 +502,6 @@
     font-weight: 600;
     white-space: nowrap;
     text-overflow: ellipsis;
-}
-
-.api-row-toggle {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 6px;
-
-    color: #64748b;
-    font-size: 10px;
-    cursor: pointer;
-}
-
-.api-row-switch {
-    transform: scale(0.75);
-    transform-origin: right center;
 }
 
 .information-row {

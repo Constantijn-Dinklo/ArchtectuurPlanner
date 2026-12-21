@@ -63,13 +63,15 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // <-- Information sent through the api -->
-// parentEntryId: the object in the api it goes in; without it, it is on its own
+// parentEntryId: the object in the api it goes in; without it, it is on its own. leaveOut: entries of the owner in it that
+// are not added
 router.post('/:id/information', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const { kind, informationId, parentEntryId } = req.body;
+        const { kind, informationId, parentEntryId, leaveOut } = req.body;
         if(!KINDS.includes(kind)) throw new Error("Unknown kind of information");
         if(typeof informationId !== 'string') throw new Error(`Choose the ${kind}`);
-        res.status(201).json(await addApiInformation(getUser(req), req.params.id as string, kind, informationId, typeof parentEntryId === 'string' ? parentEntryId : null));
+        res.status(201).json(await addApiInformation(getUser(req), req.params.id as string, kind, informationId, typeof parentEntryId === 'string' ? parentEntryId : null,
+            Array.isArray(leaveOut) ? leaveOut.filter((id: unknown): id is string => typeof id === 'string') : []));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

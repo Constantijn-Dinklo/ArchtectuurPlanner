@@ -1,0 +1,52 @@
+import { useResourceStore } from "../stores/resources/resource.store";
+import type { DataSection, Entry } from "../types/resource.type";
+import type { RowNote } from "../types/informationTree.types";
+import { useDataSectionInformationService } from "./dataSectionInformation.service";
+import { useInformationTransferService } from "./informationTransfer.service";
+import { useOutputUsageService } from "./outputUsage.service";
+
+// What is wrong with information in a data section. The details and the canvas both ask here, so they never disagree.
+// error (red): it does not get here the way it should. warning (yellow): worth a look, e.g. it has no source or
+// nothing uses it
+export function useInformationNotesService() {
+    const resourceStore = useResourceStore();
+    const dataSectionInformationService = useDataSectionInformationService();
+    const informationTransferService = useInformationTransferService();
+    const outputUsageService = useOutputUsageService();
+
+    // About the entry itself: nothing brings it here, it comes through an api that does not send it, or an output that
+    // goes nowhere
+    function getOwnNote(resourceId: string, dataSection: DataSection, entry: Entry): RowNote | undefined {
+        const missingFlow = dataSectionInformationService.getMissingFlowNote(resourceId, entry);
+        if (missingFlow) return missingFlow;
+        const flow = dataSectionInformationService.getArrivingFlow(entry);
+        if (flow && !informationTransferService.isSentByApi(flow)) {
+            const sourceName = resourceStore.getResource(flow.source.resourceId)?.name ?? 'another part';
+            return { text: `Sent from ${sourceName} through an API that does not send it`, tone: 'error' };
+        }
+        if (dataSection === 'output' && outputUsageService.isUnusedEntry(resourceId, entry)) {
+            return { text: 'Not used by any other resource', tone: 'warning' };
+        }
+        return undefined;
+    }
+
+    // With what is in an object: a note about something in it also shows on the object, so it is seen without opening
+    // it. An error comes before a warning, and the object's own note before one of something in it
+    function getNote(resourceId: string, dataSection: DataSection, entry: Entry): RowNote | undefined {
+        const own = getOwnNote(resourceId, dataSection, entry);
+        if (own?.tone === 'error') return own;
+        const childNotes = resourceStore.getChildEntries(entry.entryId).flatMap(child => {
+            const note = getNote(resourceId, dataSection, child);
+            const name = resourceStore.getInformationName(child.kind, child.informationId);
+            return note ? [{ text: `${name}: ${note.text}`, tone: note.tone }] : [];
+        });
+        return childNotes.find(note => note.tone === 'error') ?? own ?? childNotes[0];
+    }
+
+    // The worst of several notes, e.g. for information that is in a data section more than once
+    function getWorst(notes: (RowNote | undefined)[]): RowNote | undefined {
+        return notes.find(note => note?.tone === 'error') ?? notes.find(note => !!note);
+    }
+
+    return { getOwnNote, getNote, getWorst };
+}

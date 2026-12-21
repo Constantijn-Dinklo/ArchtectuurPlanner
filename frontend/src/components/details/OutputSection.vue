@@ -1,14 +1,12 @@
 <script setup lang="ts">
     import { computed } from 'vue';
-    import { Select } from 'primevue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useResourceStore } from '../../stores/resources/resource.store';
-    import { useOutputUsageService } from '../../services/outputUsage.service';
-    import { useDataSectionInformationService, type InformationKind, type RowNote } from '../../services/dataSectionInformation.service';
-    import { findDataSection, type Entry } from '../../types/resource.type';
-    import type { InformationOption } from '../../types/connectionEnd.types';
+    import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
+    import { findDataSection } from '../../types/resource.type';
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
+    import InformationTreePicker from './InformationTreePicker.vue';
 
     // What a resource puts out: what it forwards from its input (a flow inside the resource), and new information
     // it makes itself. Where it goes is chosen under Sends to (Writes to for a script)
@@ -17,7 +15,6 @@
     }>();
 
     const resourceStore = useResourceStore();
-    const outputUsageService = useOutputUsageService();
     const dataSectionInformationService = useDataSectionInformationService();
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
@@ -27,30 +24,11 @@
     const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'output').length);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'output'));
 
-    // What can be forwarded: what comes into the input, also a single field out of an object
-    const forwardable = computed(() => {
-        const getOptions = (kind: InformationKind) => dataSectionInformationService.getSourceOptions(
-            { resourceId: props.resourceId, dataSection: 'input' },
-            { resourceId: props.resourceId, dataSection: 'output' },
-            kind
-        );
-        return { fields: getOptions('field'), objects: getOptions('object') };
-    });
+    // What can be forwarded: what comes into the input, also a part of an object on its own
+    const input = computed(() => ({ resourceId: props.resourceId, dataSection: 'input' as const }));
+    const output = computed(() => ({ resourceId: props.resourceId, dataSection: 'output' as const }));
+    const forwardable = computed(() => dataSectionInformationService.getPickNodes(input.value, output.value, section.value?.onlyFields));
 
-    function noteOf(entry: Entry): RowNote | undefined {
-        const missingFlow = dataSectionInformationService.getMissingFlowNote(props.resourceId, entry);
-        if (missingFlow) return missingFlow;
-        return outputUsageService.isUnusedEntry(props.resourceId, entry) ? { text: 'Not used by any other resource', tone: 'unused' } : undefined;
-    }
-
-    // Forwarding gets a flow inside the resource, from its input to its output
-    function forward(kind: InformationKind, option: InformationOption | undefined) {
-        if (!option || !resource.value) return;
-        const source = { source: { resourceId: resource.value.id, dataSection: 'input' as const, entryId: option.entryId } };
-        resourceStore.addInformation(props.resourceId, 'output', kind, kind === 'field'
-            ? { informationFieldId: option.id, ...source }
-            : { informationObjectId: option.id, ...source });
-    }
 </script>
 
 <template>
@@ -65,46 +43,22 @@
             :resource-id="resourceId"
             data-section="output"
             :entries="information.arrived"
-            :note-of="noteOf"
             removable
             editable
         />
-        <div class="information-pickers">
-            <Select
-                v-if="!section?.onlyFields"
-                :model-value="undefined"
-                :options="forwardable.objects"
-                option-label="label"
-                option-disabled="disabled"
-                placeholder="+ Object"
-                filter
-                filter-placeholder="Search object"
-                empty-message="No objects come into the input"
-                size="small"
-                class="detail-prime-select"
-                @change="event => forward('object', event.value)"
-            />
-            <Select
-                :model-value="undefined"
-                :options="forwardable.fields"
-                option-label="label"
-                option-disabled="disabled"
-                placeholder="+ Field"
-                filter
-                filter-placeholder="Search field"
-                empty-message="No fields come into the input"
-                size="small"
-                class="detail-prime-select"
-                @change="event => forward('field', event.value)"
-            />
-        </div>
+        <!-- Forwarding gets a flow inside the resource, from its input to its output -->
+        <InformationTreePicker
+            :nodes="forwardable"
+            placeholder="+ Forward from the input…"
+            empty-message="Nothing comes into the input"
+            @add="picked => dataSectionInformationService.addPicked(input, output, picked)"
+        />
 
         <div class="detail-subtitle">Without a flow</div>
         <InformationRows
             :resource-id="resourceId"
             data-section="output"
             :entries="information.withoutFlow"
-            :note-of="noteOf"
             removable
             editable
         />

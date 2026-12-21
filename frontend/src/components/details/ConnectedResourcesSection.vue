@@ -10,7 +10,8 @@
     import type { PartCreator, PartOption, PartSpec } from '../../services/connectionParts.service';
     import { getConnectionKindInfo } from '../../types/connection.types';
     import { CONNECTION_END_TYPES, FILE_TYPES, type FileType } from '../../types/resource.type';
-    import type { ConnectionEnd, ConnectionEndTarget, InformationFieldToAdd, InformationObjectToAdd, InformationOption } from '../../types/connectionEnd.types';
+    import type { ConnectionEnd, ConnectionEndTarget, InformationOption } from '../../types/connectionEnd.types';
+    import type { PickNode, Picked, TreeItem } from '../../types/informationTree.types';
     import ExpandableDetailRow from './ExpandableDetailRow.vue';
     import InformationEditor from './InformationEditor.vue';
 
@@ -30,18 +31,13 @@
         ends: ConnectionEnd[];
         // What the parts of a connected resource are; ends are the parts it has
         getPartSpec: (resourceId: string, ends: ConnectionEnd[]) => PartSpec;
-        getFieldOptions: (end: ConnectionEnd) => InformationOption[];
-        getObjectOptions: (end: ConnectionEnd) => InformationOption[];
-        fieldOptionsEmpty?: string;
-        objectOptionsEmpty?: string;
-        // Whether new information can be made on a part
-        allowNewInformation?: boolean;
+        // What can be picked to go through a part
+        getPickNodes: (end: ConnectionEnd) => PickNode[];
+        pickEmpty?: string;
         // The resource itself, which cannot be picked
         excludeResourceId?: string;
     }>(), {
-        fieldOptionsEmpty: undefined,
-        objectOptionsEmpty: undefined,
-        allowNewInformation: false,
+        pickEmpty: undefined,
         excludeResourceId: undefined
     });
 
@@ -51,10 +47,8 @@
         disconnect: [resourceId: string];
         // index: the position of the end in ends
         removeEnd: [index: number];
-        addField: [index: number, information: InformationFieldToAdd];
-        removeField: [index: number, informationFieldId: string];
-        addObject: [index: number, information: InformationObjectToAdd];
-        removeObject: [index: number, informationObjectId: string];
+        add: [index: number, picked: Picked[]];
+        remove: [index: number, item: TreeItem<string[]>];
     }>();
 
     const apiStore = useApiStore();
@@ -126,7 +120,7 @@
     });
 
     function informationCount(end: ConnectionEnd) {
-        return end.informationFieldIds.length + end.informationObjectIds.length;
+        return end.items.length;
     }
 
     function resourceCount(connected: ConnectedResource) {
@@ -190,19 +184,13 @@
 
                 <!-- 3. What goes through it -->
                 <InformationEditor
-                    :information-field-ids="part.end.informationFieldIds"
-                    :information-object-ids="part.end.informationObjectIds"
-                    :contents="part.end.contents"
-                    :field-options="getFieldOptions(part.end)"
-                    :object-options="getObjectOptions(part.end)"
+                    :items="part.end.items"
+                    :nodes="getPickNodes(part.end)"
                     :empty-text="informationEmptyText"
-                    :field-options-empty="fieldOptionsEmpty"
-                    :object-options-empty="objectOptionsEmpty"
-                    :allow-new="allowNewInformation"
-                    @add-field="information => emit('addField', part.index, information)"
-                    @remove-field="id => emit('removeField', part.index, id)"
-                    @add-object="information => emit('addObject', part.index, information)"
-                    @remove-object="id => emit('removeObject', part.index, id)"
+                    :pick-empty="pickEmpty"
+                    :remove-title="item => item.data.length ? 'Remove: this no longer goes through it' : undefined"
+                    @add="picked => emit('add', part.index, picked)"
+                    @remove="item => emit('remove', part.index, item)"
                 />
             </ExpandableDetailRow>
 

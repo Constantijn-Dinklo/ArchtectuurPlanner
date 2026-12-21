@@ -33,6 +33,11 @@ export function useCarriedInformationService() {
         return [...parent ? getPathOf(api, parent) : [], { kind: entry.kind, informationId: entry.informationId }];
     }
 
+    // The entry of the api at exactly this place: the path starts at what it carries on its own
+    function getEntryAt(api: Api, path: InformationPath): Entry | undefined {
+        return findByPath(api.information, path).find(entry => getPathOf(api, entry).length === path.length);
+    }
+
     // Whether the api carries the information at the end of the path, in the objects it goes along with
     function carries(api: Api | undefined, path: InformationPath) {
         return !!api && findByPath(api.information, path).length > 0;
@@ -91,5 +96,5 @@ export function useCarriedInformationService() {
         return carries(apiStore.getApi(apiId), path);
     }
 
-    return { getEntriesIn, carries, getMissingWarning, getNotInApi, getUsedEntryIds, getFlowsThrough, goesAlong };
+    return { getEntriesIn, getEntryAt, carries, getMissingWarning, getNotInApi, getUsedEntryIds, getFlowsThrough, goesAlong };
 }

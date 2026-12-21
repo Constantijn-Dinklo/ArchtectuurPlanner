@@ -45,6 +45,8 @@ export interface FlowToCreate {
     source: FlowEndToCreate;
     target: FlowEndToCreate;
     connectionId?: string | null;
+    // Entries in the object that stay behind, with what is in them
+    leaveOut?: string[];
 }
 
 // The connection has to exist, its ends have to hold the ends of the flow, and it has to let the information through
@@ -156,7 +158,7 @@ export async function createFlow(user: User, flow: FlowToCreate) {
     const sent = existing ?? await insertFlow(user, flow.kind, flow.informationId, route, sourceEntryId,
         entryId ?? await getArrivalEntry(user, flow.target.resourceId, flow.target.dataSection, flow.kind, flow.informationId, parentEntryId ?? null)
     );
-    if(flow.kind === 'object') await sendContents(user, route, allows, informationPath, sourceEntryId, sent.target.entryId.toString());
+    if(flow.kind === 'object') await sendContents(user, route, (path, entryId) => allows(path) && !flow.leaveOut?.includes(entryId), informationPath, sourceEntryId, sent.target.entryId.toString());
     return sent;
 }
 
@@ -190,14 +192,14 @@ function insertFlow(user: User, kind: Kind, informationId: string, route: FlowRo
 
 // What is in the object here goes into the object there, also further down. What already arrives in it stays as it is,
 // and what the connection does not let through stays here. path: the object, in the objects it goes along with
-async function sendContents(user: User, route: FlowRoute, allows: (path: InformationPath) => boolean, path: InformationPath, sourceObjectEntryId: string, targetObjectEntryId: string) {
+async function sendContents(user: User, route: FlowRoute, allows: (path: InformationPath, entryId: string) => boolean, path: InformationPath, sourceObjectEntryId: string, targetObjectEntryId: string) {
     const source = await findResource(user, route.source.resourceId);
     if(!source) return;
     for(const child of getChildEntries(getEntries(source, route.source.dataSection), sourceObjectEntryId)) {
         const childEntryId = child.entryId.toString();
         const informationId = child.informationId.toString();
         const childPath = [...path, { kind: child.kind, informationId }];
-        if(!allows(childPath)) continue;
+        if(!allows(childPath, childEntryId)) continue;
         const target = await findResource(user, route.target.resourceId);
         if(!target) return;
         const inObject = getChildEntries(getEntries(target, route.target.dataSection), targetObjectEntryId).map((entry) => entry.entryId.toString());

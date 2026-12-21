@@ -83,7 +83,12 @@ The design (agreed 2026-12-20), built in these steps. There is no migration: the
   - Sending an object through the api only sends the parts of it the api carries
   - Removing something from the api removes the flows that went through it for that. The same field on its own and in an object are two things: one can go without the other
   - An api that carries something in an object counts as a place that has it: it cannot be removed from the definition of the object while the api still carries it there
-- [ ] 5. The tree: one collapsible tree to show information and one to pick it, instead of the separate pickers listed below
+- [x] 5. The tree: one collapsible tree to show information (`InformationTree.vue`) and one to pick it (`InformationTreePicker.vue`), instead of the separate pickers listed below:
+  - The picker is a dropdown with the source as a tree, with checkboxes and a search box; several things can be picked at once
+  - Each checkbox counts on its own: ticking an object ticks everything in it, and unticking a part then leaves that part out of the object. Ticking a part of an object that is not ticked sends that part on its own
+  - What is already there is ticked and greyed. What is new in it can be ticked, and goes in there
+  - The backend can leave parts of an object behind: `leaveOut` on a flow (entries), on an api (entries of its owner), and when putting an existing object somewhere (paths of ids in its definition)
+  - "+ Put in" (moving an entry into an object of the same data section) stays a dropdown: it moves, it does not pick new information
 
 ### The model
 
@@ -163,7 +168,6 @@ The flows from App A output to App B output are those of example 2. Then:
 ### Open points
 
 - Choosing where a field lands: when Form is already in App C input and `approval` is sent there on its own later, it arrives loose, next to Form. It can then be put in Form by hand. Still to decide: whether the picker should offer that choice when sending
-- The tree in the panel: a collapsible tree per data section with what is there, and a checkbox tree for picking (PrimeVue `Tree`)
 
 ### Questions to the user (later)
 
@@ -176,15 +180,16 @@ Until these are built, the default is used without asking.
 
 - [ ] Change how information fields and objects are handled, as above. Information is added, picked and removed in many places, each with its own pickers; check all of them when changing it:
   - Shared editors:
-    - `CarriedInformationEditor.vue`, with `CarriedInformationRows.vue`: what an api carries (in `ApisSection.vue`)
-    - `NewInformationRow.vue`: new information in a data section (in `InputSection.vue`, `OutputSection.vue`, `ContainsSection.vue`)
-    - `InformationEditor.vue`: what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`), and what an object contains (in `DataCatalogueCard.vue`)
-    - `InformationRows.vue`: the rows of a data section, with what is in each object: removing, linking again, adding to an object, and putting in or taking out (in the input, output, contains and uses sections)
-  - Pickers of their own:
+    - `InformationTree.vue`: every tree of information, and `InformationTreePicker.vue`: every picker of existing information (`informationPicking.service.ts` makes what it shows)
+    - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
+    - `NewInformationRow.vue`: new information in a data section, an object, an external element or a definition
+    - `InformationEditor.vue`: a tree with a picker, for what goes through a connection (in `ConnectedResourcesSection.vue`, part of `InformationFlowsSection.vue`) and what an object contains (in `DataCatalogueCard.vue`)
+    - `InformationRows.vue`: the tree of a data section, with removing, linking again, adding to an object, and putting in or taking out (in the input, output, contains, uses and provides sections)
+  - Using the picker:
     - `OutputSection.vue`: forwarding from the input
     - `UsesSection.vue`: what an endpoint uses from its application's output
-    - `ExternalDetails.vue`: what an external element provides (inline, not a shared editor)
-    - `EdgeConnectionsDetail.vue`: the rows of what goes through a connection, and on an api connection everything the api carries
+    - `ExternalDetails.vue`: what an external element provides, from every object and field
+    - `EdgeConnectionsDetail.vue`: the tree of what goes through a connection, and on an api connection everything the api carries
   - Elsewhere:
     - `DataCatalogueCard.vue`: what an object contains, deleting information, its source
     - `ApplicationNode.vue`, with `NodeInformationItem.vue`: dragging fields and objects on the canvas

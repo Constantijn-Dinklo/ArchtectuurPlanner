@@ -8,7 +8,7 @@
     const props = defineProps<{
         item: InformationItem;
         // Marks it, e.g. an output that goes nowhere
-        markOf?: (item: InformationItem) => { tone: 'unused' | 'not-sent', title: string } | undefined;
+        markOf?: (item: InformationItem) => { tone: 'error' | 'warning', title: string } | undefined;
         // The data section it is in, when it can be dragged
         dragIn?: { resourceId: string, dataSection: DataSection };
         nested?: boolean;
@@ -226,53 +226,53 @@
 }
 
 
-/* Outputs that are not used by any other resource */
+/* Broken (red), e.g. inputs that come from another application without an api url that sends them */
 
-.information-field.unused {
+.information-field.error {
     background: #fef2f2;
     color: #b91c1c;
 }
 
-.information-field.unused::before {
+.information-field.error::before {
     background: #ef4444;
 }
 
-.information-object.unused {
+.information-object.error {
     border-color: #fecaca;
     background: #fef2f2;
 }
 
-.information-object.unused > .information-object-row .information-object-name {
+.information-object.error > .information-object-row .information-object-name {
     color: #b91c1c;
 }
 
-.information-object.unused > .information-object-row .object-count {
+.information-object.error > .information-object-row .object-count {
     background: #fee2e2;
     color: #dc2626;
 }
 
 
-/* Inputs that come from another application without an api url that sends them */
+/* Worth a look (yellow), e.g. outputs that are not used by any other resource */
 
-.information-field.not-sent {
+.information-field.warning {
     background: #fffbeb;
     color: #b45309;
 }
 
-.information-field.not-sent::before {
+.information-field.warning::before {
     background: #f59e0b;
 }
 
-.information-object.not-sent {
+.information-object.warning {
     border-color: #fcd34d;
     background: #fffbeb;
 }
 
-.information-object.not-sent > .information-object-row .information-object-name {
+.information-object.warning > .information-object-row .information-object-name {
     color: #b45309;
 }
 
-.information-object.not-sent > .information-object-row .object-count {
+.information-object.warning > .information-object-row .object-count {
     background: #fef3c7;
     color: #d97706;
 }

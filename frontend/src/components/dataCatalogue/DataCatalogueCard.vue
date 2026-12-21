@@ -6,7 +6,10 @@
     import { useInformationObjectService, type ObjectChildToAdd } from '../../services/informationObject.service';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
-    import type { InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
+    import { useInformationPickingService } from '../../services/informationPicking.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
+    import type { Picked, TreeItem } from '../../types/informationTree.types';
+    import type { Kind } from '../../types/resource.type';
     import { SOURCE_METHODS, type SourceMethod } from '../../types/informationField.type';
     import InformationEditor from '../details/InformationEditor.vue';
     import InformationChainView from '../InformationChainView.vue';
@@ -25,6 +28,8 @@
     const informationObjectService = useInformationObjectService();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
+    const pickingService = useInformationPickingService();
+    const resourceStore = useResourceStore();
 
     const expanded = ref(false);
     const chain = computed(() => informationChainService.getChain(props.kind, props.informationId));
@@ -38,20 +43,29 @@
         .map(object => object.objectName)
         .sort((a, b) => a.localeCompare(b)));
 
-    // What an object can get: every field, and every object that does not have this one in it
-    const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
-    const fieldOptions = computed(() => [...informationFieldStore.informationFields.values()]
-        .map(field => ({ id: field.id, label: field.fieldName }))
-        .sort(byLabel));
-    const objectOptions = computed(() => [...informationObjectStore.informationObjects.values()]
-        .filter(object => !informationObjectStore.getContents([object.id]).objectIds.has(props.informationId))
-        .map(object => ({ id: object.id, label: object.objectName }))
-        .sort(byLabel));
-
-    // The definition of an object: everything it has been given anywhere
+    // The definition of an object: everything it has been given anywhere, as a tree. Only what is directly in it can be
+    // taken out here; what is further down belongs to the definition of the object it is in
     const children = computed(() => props.kind === 'object' ? informationObjectStore.getInformationObject(props.informationId)?.children ?? [] : []);
-    const childFieldIds = computed(() => children.value.filter(child => child.kind === 'field').map(child => child.id));
-    const childObjectIds = computed(() => children.value.filter(child => child.kind === 'object').map(child => child.id));
+
+    function toItem(kind: Kind, id: string, key: string, direct: boolean): TreeItem<{ id: string, direct: boolean }> {
+        const object = kind === 'object' ? informationObjectStore.getInformationObject(id) : undefined;
+        return {
+            key,
+            kind,
+            label: resourceStore.getInformationName(kind, id),
+            children: (object?.children ?? []).map(child => toItem(child.kind, child.id, `${key}/${child.id}`, false)),
+            data: { id, direct }
+        };
+    }
+
+    const items = computed(() => children.value.map(child => toItem(child.kind, child.id, child.id, true)));
+
+    // What an object can get: every field, and every object that does not have this one in it
+    const nodes = computed(() => pickingService.fromDefinitions({
+        flat: true,
+        isPresent: ([own]) => children.value.some(child => child.id === own?.informationId),
+        excludeObject: id => informationObjectStore.getContents([id]).objectIds.has(props.informationId)
+    }));
 
     async function addChild(child: ObjectChildToAdd) {
         cardError.value = '';
@@ -63,12 +77,8 @@
         }
     }
 
-    function addField(information: InformationFieldToAdd) {
-        addChild({ kind: 'field', ...('fieldName' in information ? { name: information.fieldName } : { id: information.informationFieldId }) });
-    }
-
-    function addObject(information: InformationObjectToAdd) {
-        addChild({ kind: 'object', ...('objectName' in information ? { name: information.objectName } : { id: information.informationObjectId }) });
+    async function addPicked(picked: Picked[]) {
+        for (const { node } of picked) await addChild({ kind: node.kind, id: node.informationId });
     }
 
     // Only takes it out of the definition, when no place has it in this object; the field or object itself stays
@@ -223,16 +233,15 @@
                 </h3>
                 <div class="object-fields">
                     <InformationEditor
-                        :information-field-ids="childFieldIds"
-                        :information-object-ids="childObjectIds"
-                        :field-options="fieldOptions"
-                        :object-options="objectOptions"
+                        :items="items"
+                        :nodes="nodes"
                         empty-text="Nothing in it yet"
+                        pick-placeholder="+ Add existing information…"
                         allow-new
-                        @add-field="addField"
-                        @remove-field="removeChild"
-                        @add-object="addObject"
-                        @remove-object="removeChild"
+                        :remove-title="item => item.data.direct ? 'Take it out of this object' : undefined"
+                        @add="addPicked"
+                        @remove="item => removeChild(item.data.id)"
+                        @add-new="(kind, name) => addChild({ kind, name })"
                     />
                 </div>
             </template>

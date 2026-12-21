@@ -374,19 +374,21 @@ export async function getArrivalEntry(user: User, resourceId: string, dataSectio
     return pushEntry(user, resourceId, dataSection, kind, informationId, parentEntryId);
 }
 
-// A new entry without a flow. An object is put there with everything in its definition
-async function placeInformation(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string, parentEntryId: string | null) {
+// A new entry without a flow. An object is put there with everything in its definition, except what is left out: the
+// paths of ids in it, e.g. 'address/street'
+async function placeInformation(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string, parentEntryId: string | null, leaveOut: string[] = [], at = '') {
     const entryId = await pushEntry(user, resourceId, dataSection, kind, informationId, parentEntryId);
     if(kind === 'field') return;
     const object = await InformationObject.findOne({ _id: informationId, environmentId: user.environmentId });
     for(const child of object?.children ?? []) {
-        await placeInformation(user, resourceId, dataSection, child.kind, child.id.toString(), entryId);
+        const path = `${at}${child.id.toString()}`;
+        if(!leaveOut.includes(path)) await placeInformation(user, resourceId, dataSection, child.kind, child.id.toString(), entryId, leaveOut, `${path}/`);
     }
 }
 
 // Puts the information in the data section, or in an object there (parentEntryId), when it is not in there yet. A
 // resource that only holds fields gets the fields of an object instead
-export async function addToDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string, parentEntryId: string | null = null) {
+export async function addToDataSection(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string, parentEntryId: string | null = null, leaveOut: string[] = []) {
     const resource = await findResource(user, resourceId);
     if(!resource || !hasDataSection(resource.type, dataSection)) return;
     if(parentEntryId) await defineInParent(user, resource, dataSection, parentEntryId, kind, informationId);
@@ -396,7 +398,7 @@ export async function addToDataSection(user: User, resourceId: string, dataSecti
     const entryKind = toField ? 'field' : kind;
     const present = getChildEntries(getEntries(resource, dataSection), parentEntryId);
     for(const id of ids) {
-        if(!present.some((entry) => isEntryOf(entry, entryKind, id))) await placeInformation(user, resourceId, dataSection, entryKind, id, parentEntryId);
+        if(!present.some((entry) => isEntryOf(entry, entryKind, id))) await placeInformation(user, resourceId, dataSection, entryKind, id, parentEntryId, leaveOut);
     }
 }
 
@@ -450,12 +452,14 @@ export async function syncDataSectionsWithFlows(user: User, resourceId: string) 
 // What is added by hand: a new field or object, or an existing one. An existing one that comes from another resource
 // (or from another data section of the same resource, e.g. from its input to its output) also gets the flow from there.
 // entryId: the entry that gets the flow, to link information again that is already there.
-// parentEntryId: the object in the data section it goes in; without it, it is loose
+// parentEntryId: the object in the data section it goes in; without it, it is loose.
+// leaveOut: what in an existing object stays behind. With a source the entries there, without one paths of ids in its
+// definition (placeInformation)
 export type InformationToAdd = { parentEntryId?: string | null } & (
     | { fieldName: string }
     | { objectName: string }
     | { informationFieldId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string }
-    | { informationObjectId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string }
+    | { informationObjectId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string, leaveOut?: string[] }
 );
 
 export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
@@ -484,14 +488,20 @@ export async function addInformation(user: User, resourceId: string, dataSection
                 informationId,
                 source: information.source,
                 target: { resourceId, dataSection: usedDataSection, entryId: information.entryId, parentEntryId },
-                connectionId: information.connectionId ?? null
+                connectionId: information.connectionId ?? null,
+                leaveOut: getLeaveOut(information)
             });
             return withInformation(user, await findResource(user, resourceId));
         }
     }
 
-    await addToDataSection(user, resourceId, usedDataSection, kind, informationId, parentEntryId);
+    await addToDataSection(user, resourceId, usedDataSection, kind, informationId, parentEntryId, getLeaveOut(information));
     return withInformation(user, await findResource(user, resourceId));
+}
+
+function getLeaveOut(information: InformationToAdd) {
+    const leaveOut = 'leaveOut' in information ? information.leaveOut : undefined;
+    return Array.isArray(leaveOut) ? leaveOut.filter((id): id is string => typeof id === 'string') : [];
 }
 
 export async function removeInformation(user: User, resourceId: string, dataSection: unknown, entryId: string) {

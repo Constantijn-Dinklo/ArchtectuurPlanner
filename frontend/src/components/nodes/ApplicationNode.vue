@@ -2,41 +2,30 @@
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import type { ApplicationNodeData } from '../../types/application.types';
-    import type { InformationItem } from '../../types/resource.type';
+    import type { DataSection, InformationItem } from '../../types/resource.type';
     import { useInformationDragService } from '../../services/informationDrag.service';
-    import { useOutputUsageService } from '../../services/outputUsage.service';
-    import { useInformationTransferService } from '../../services/informationTransfer.service';
-    import { useResourceStore } from '../../stores/resources/resource.store';
+    import { useInformationNotesService } from '../../services/informationNotes.service';
     import ComponentRows from './ComponentRows.vue';
     import NodeInformationItem from './NodeInformationItem.vue';
 
     const props = defineProps<NodeProps<ApplicationNodeData>>();
 
     const informationDragService = useInformationDragService();
-    const outputUsageService = useOutputUsageService();
-    const informationTransferService = useInformationTransferService();
-    const resourceStore = useResourceStore();
+    const informationNotesService = useInformationNotesService();
 
-    // A warning when the input comes from another application without an api url that sends it
-    function getInputMark(item: InformationItem) {
-        const sourceId = informationTransferService.getUnsentInputSource(props.data.resourceId, item.informationId);
-        if (!sourceId) return undefined;
-        return {
-            tone: 'not-sent' as const,
-            title: `Sent from ${resourceStore.getResource(sourceId)?.name ?? 'another application'} without an API url or other connection that carries it`
+    // The same notes as in the details. Information that is in the data section more than once shows the worst
+    function getMarkOf(dataSection: DataSection) {
+        return (item: InformationItem) => {
+            const note = informationNotesService.getWorst(item.entries.map(entry => informationNotesService.getNote(props.data.resourceId, dataSection, entry)));
+            return note ? { tone: note.tone, title: note.text } : undefined;
         };
-    }
-
-    function getOutputMark(item: InformationItem) {
-        const isUnused = item.entries.every(entry => outputUsageService.isUnusedEntry(props.data.resourceId, entry));
-        return isUnused ? { tone: 'unused' as const, title: 'Not used by any other resource' } : undefined;
     }
 
     const hasInformation = computed(() => !!props.data.inputs || !!props.data.outputs);
 
     const columns = computed(() => [
-        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], markOf: getInputMark },
-        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], markOf: getOutputMark }
+        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], markOf: getMarkOf('input') },
+        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], markOf: getMarkOf('output') }
     ]);
 
     // Dropped next to the objects: out of its object, or from the input to the output
