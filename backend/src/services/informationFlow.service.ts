@@ -1,8 +1,8 @@
+import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
-import { Types } from "mongoose";
 import { IEntry, IResource } from "../models/resource.model";
-import { carryCopiedEntries, uncarryEntries } from "./api.service";
+import { carryCopiedEntries, removeCarriedEntries } from "./api.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
@@ -52,20 +52,29 @@ export interface FlowToCreate {
     leaveOut?: string[];
 }
 
-// The connection has to exist, its ends have to hold the ends of the flow, and it has to let the information through
-// (getConnectionAllows: through an api only what the api carries). Returns what it lets through
-async function checkFlowConnection(user: User, flow: { path: InformationPath, sourceId: string, targetId: string }, connectionId: string) {
+// The connection has to exist, carry information, and its ends have to hold the ends of the flow
+async function getFlowConnection(user: User, flow: { sourceId: string, targetId: string }, connectionId: string) {
     const connection = await getConnection(user, connectionId);
     if(!connection) throw new Error("The connection of the flow does not exist");
     if(!getConnectionKindRule(connection.kind).carriesInformation) throw new Error("Choose how the information goes first");
     if(!(await getHolderIds(user, flow.sourceId)).includes(connection.source.id) || !(await getHolderIds(user, flow.targetId)).includes(connection.target.id)) {
         throw new Error("The connection does not go from the source to the target of the flow");
     }
+    return connection;
+}
+
+// It has to let the information through (getConnectionAllows: through an api only what the api carries)
+async function checkConnectionAllows(user: User, connection: Connection, path: InformationPath) {
     const allows = await getConnectionAllows(user, connection);
-    if(!allows(flow.path)) {
-        throw new Error(`This ${flow.path[flow.path.length - 1]!.kind} cannot go through this connection: add it to what the connection carries first`);
+    if(!allows(path)) {
+        throw new Error(`This ${path[path.length - 1]!.kind} cannot go through this connection: add it to what the connection carries first`);
     }
     return allows;
+}
+
+// The connection goes between the ends of the flow and lets the information through. Returns what it lets through
+async function checkFlowConnection(user: User, flow: { path: InformationPath, sourceId: string, targetId: string }, connectionId: string) {
+    return checkConnectionAllows(user, await getFlowConnection(user, flow, connectionId), flow.path);
 }
 
 // The objects that go along the same way around a flow from this entry to a place in the object targetParentId: from the
@@ -306,17 +315,17 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
     for(const child of toCopy.slice(1)) {
         paths.set(child.entryId.toString(), [...paths.get(child.parentEntryId!.toString())!, { kind: child.kind, informationId: child.informationId.toString() }]);
     }
-    const connection = throughConnectionId ? await getConnection(user, throughConnectionId) : undefined;
+    const connection = throughConnectionId
+        ? await getFlowConnection(user, { sourceId: source.resourceId, targetId: target.resourceId }, throughConnectionId)
+        : undefined;
     // Through an api the people chose it: what is copied goes in the api as well, so it may go through
-    const apiId = connection?.kind === 'api' ? connection.apiId : null;
-    const checkConnection = async () => {
-        if(!throughConnectionId) return;
-        for(const copiedPath of paths.values()) {
-            await checkFlowConnection(user, { path: copiedPath, sourceId: source.resourceId, targetId: target.resourceId }, throughConnectionId);
-        }
+    const apiId = connection && getConnectionKindRule(connection.kind).throughApiOfSource && 'apiId' in connection ? connection.apiId : null;
+    const checkCopiesMayGoThrough = async () => {
+        if(!connection) return;
+        for(const copiedPath of paths.values()) await checkConnectionAllows(user, connection, copiedPath);
     };
-    // Before anything changes when nothing is added to the connection
-    if(!apiId) await checkConnection();
+    // Before anything changes, unless what is copied is added to the api first
+    if(!apiId) await checkCopiesMayGoThrough();
 
     const copies: IEntry[] = [];
     const copyIds = new Map<string, string>();
@@ -331,7 +340,7 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
         }
         if(apiId) {
             carriedIds = await carryCopiedEntries(user, apiId, objectPath, copies);
-            await checkConnection();
+            await checkCopiesMayGoThrough();
         }
         const route: FlowRoute = {
             source: { resourceId: source.resourceId, dataSection: source.dataSection },
@@ -348,7 +357,7 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
     catch(err) {
         const copyId = copyIds.get(target.entryId);
         if(copyId) await removeEntry(user, source.resourceId, source.dataSection, copyId);
-        if(apiId && carriedIds.length) await uncarryEntries(user, apiId, carriedIds);
+        if(carriedIds.length) await removeCarriedEntries(user, apiId!, carriedIds);
         throw err;
     }
 }

@@ -5,8 +5,7 @@ import { useToast } from "primevue";
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
 import type { DataSection, Kind } from "../../types/resource.type";
-import { refreshAfterChange } from "../../services/refresh";
-import { useApiStore } from "../api.store";
+import { refreshAfterChange, refreshWithApis } from "../../services/refresh";
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
 // entryId }. It is the entry of the information itself, also when that is in an object
@@ -127,7 +126,7 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         try {
             await api.post('/informationFlows/comesFrom', request);
             // Through an api, what is copied is added to the api as well
-            await Promise.all([refreshAfterChange(), useApiStore().fetchApis()]);
+            await refreshWithApis();
         }
         catch (error: any) {
             toast.add({ severity: 'warn', summary: error.response?.data?.error ?? 'Could not say where it comes from', life: 3000 });

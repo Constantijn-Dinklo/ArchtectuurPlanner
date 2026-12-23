@@ -15,10 +15,13 @@ export async function refreshAfterChange() {
     ]);
 }
 
-// A removed resource takes its apis with it, and what is inside it (its scripts, endpoints, tables, ...)
-export async function refreshAfterDelete() {
+// A change that also changes apis: a removed resource takes its apis with it (and what is inside it: its scripts,
+// endpoints, tables, ...), and "comes from" through an api adds what is copied to the api
+export async function refreshWithApis() {
     await Promise.all([
         refreshAfterChange(),
         useApiStore().fetchApis()
     ]);
 }
+
+export const refreshAfterDelete = refreshWithApis;

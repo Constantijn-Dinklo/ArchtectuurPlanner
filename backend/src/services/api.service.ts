@@ -11,6 +11,8 @@ import { getApiConnections } from "./connection.service";
 // What an api says goes through it, as entries of its own: fields and objects, with in an object the parts of it the
 // api carries. They are a copy of what its owner had when they were added. After that they only change by hand: what
 // the owner gets later is not in the api yet, and what the owner no longer has stays, with a warning in the frontend.
+// "Comes from" through an api is by hand as well: people chose the api, so what the owner gets then is added to it
+// (carryCopiedEntries).
 // A flow through one of the connections of the api is only for information the api carries (informationFlow.service)
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
@@ -99,7 +101,7 @@ export async function carryCopiedEntries(user: User, apiId: string, objectPath: 
 }
 
 // Takes out entries that were just added (carryCopiedEntries), without touching the flows
-export async function uncarryEntries(user: User, apiId: string, entryIds: Types.ObjectId[]) {
+export async function removeCarriedEntries(user: User, apiId: string, entryIds: Types.ObjectId[]) {
     await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $pull: { information: { entryId: { $in: entryIds } } } });
 }
 
