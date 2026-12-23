@@ -44,6 +44,9 @@ export interface FlowSender {
     way?: ChosenWay;
 }
 
+// One of either, for one place
+export type FromThere = (FlowRepair & { type: 'repair' }) | (FlowSender & { type: 'sender' });
+
 export interface WhereFrom {
     repairs: FlowRepair[];
     senders: FlowSender[];
@@ -197,14 +200,24 @@ export function useFlowRepairService() {
         };
     }
 
-    // How an entry that nothing brings could come from one data section through one connection (Receives from). Without
-    // a connection, through the one that reaches it without a way to choose: a table or file through the connection of
-    // its database or file location
-    function findSender(target: DataSectionRef, entry: Entry, source: DataSectionRef, connectionId: string | null): FlowSender | undefined {
-        return getPlaces(target.resourceId, target.dataSection).flatMap(place => toSenders(place, entry)).find(sender =>
-            sender.source.resourceId === source.resourceId && sender.source.dataSection === source.dataSection &&
-            (connectionId ? sender.connectionId === connectionId : !sender.way)
+    // Where an entry that nothing brings comes from out of one data section through one connection (Receives from):
+    // linked again when it is there already (the first entry that has it, when there are more), otherwise it comes
+    // from there. Without a connection, through the one that reaches it without a way to choose: a table or file through
+    // the connection of its database or file location
+    function findFrom(target: DataSectionRef, entry: Entry, source: DataSectionRef, connectionId: string | null): FromThere | undefined {
+        const places = getPlaces(target.resourceId, target.dataSection).filter(place =>
+            place.resourceId === source.resourceId && place.dataSection === source.dataSection &&
+            (connectionId ? place.connection?.id === connectionId : true)
         );
+        const repair = places.flatMap(place => toRepairs(place, entry, target))[0];
+        if (repair) return { type: 'repair', ...repair };
+        const sender = places.flatMap(place => toSenders(place, entry)).find(sender => connectionId || !sender.way);
+        return sender && { type: 'sender', ...sender };
+    }
+
+    // Links it again or says it comes from there, whichever was found
+    function takeFrom(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FromThere) {
+        return chosen.type === 'repair' ? repair(resourceId, dataSection, entry, chosen) : comeFrom(resourceId, dataSection, entry, chosen);
     }
 
     // Links it again: the flow from there, through the connection when it comes from another resource
@@ -230,5 +243,5 @@ export function useFlowRepairService() {
         });
     }
 
-    return { getWhereFrom, findSender, repair, comeFrom };
+    return { getWhereFrom, findFrom, repair, comeFrom, takeFrom };
 }

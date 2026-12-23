@@ -266,38 +266,49 @@
         }
     }
 
-    // <-- "Comes from": what this resource already has that nothing brings, said to come from the other end -->
+    // <-- What this resource already has that nothing brings, said to come from the other end -->
 
-    // Only in Receives from: the entries here that nothing brings and that could come from the other end this way, in
-    // the objects they are in. An object that something brings is only shown for what is in it
-    function getComesFromGroup(end: ConnectionEnd): PickGroup | undefined {
+    // Only in Receives from: the entries here that nothing brings and that the other end could bring this way, in the
+    // objects they are in. When the other end has the information already, it is linked again ("link again" in the
+    // hint); otherwise the other end gets it ("comes from"). An object that something brings is only shown for what is
+    // in it
+    function getBroughtFromThereGroup(end: ConnectionEnd): PickGroup | undefined {
         const flowEnds = isIncoming.value ? getFlowEnds(end.resourceId) : undefined;
         if (!flowEnds) return undefined;
         const { target } = flowEnds;
+        // Looked up once per entry: the check and the hint both need it
+        const found = new Map<string, ReturnType<typeof getFromThere>>();
+        const fromThere = (entry: Entry) => {
+            if (!found.has(entry.entryId)) found.set(entry.entryId, getArrivingFlows(entry).length ? undefined : getFromThere(end, entry));
+            return found.get(entry.entryId);
+        };
         const nodes = pickingService.fromEntries(resourceStore.getLooseEntries(target.resourceId, target.dataSection), {
             isPresent: () => false,
-            allowsEntry: entry => !getArrivingFlows(entry).length && !!getSenderOf(end, entry),
+            allowsEntry: entry => !!fromThere(entry),
             // In an object, the object already says which one it is
-            hint: entry => entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry)
+            hint: entry => [
+                entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry),
+                fromThere(entry)?.type === 'repair' ? 'link again' : undefined
+            ].filter(Boolean).join(', ') || undefined
         });
         return { title: 'Already here, nothing brings it yet', nodes };
     }
 
-    // How an entry here comes from the data section the other end sends from, through this end's connection
-    function getSenderOf(end: ConnectionEnd, entry: Entry) {
+    // How an entry here gets brought from the data section the other end sends from, through this end's connection
+    function getFromThere(end: ConnectionEnd, entry: Entry) {
         const flowEnds = getFlowEnds(end.resourceId);
-        return flowEnds && flowRepairService.findSender(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
+        return flowEnds && flowRepairService.findFrom(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
     }
 
-    // Each picked one comes from the other end: it gets the same information, with a flow from there into the entry here
-    async function addComesFrom(index: number, picked: Picked[]) {
+    // Each picked one is brought from the other end: linked again, or it comes from there
+    async function addFromThere(index: number, picked: Picked[]) {
         const end = ends.value[index];
         const target = end && getFlowEnds(end.resourceId)?.target;
         if (!end || !target) return;
         for (const { node } of picked) {
             const entry = resourceStore.getEntry(node.entryId);
-            const sender = entry && getSenderOf(end, entry);
-            if (entry && sender) await flowRepairService.comeFrom(target.resourceId, target.dataSection, entry, sender);
+            const chosen = entry && getFromThere(end, entry);
+            if (entry && chosen) await flowRepairService.takeFrom(target.resourceId, target.dataSection, entry, chosen);
         }
     }
 
@@ -340,14 +351,14 @@
         :get-pick-nodes="getPickNodes"
         :pick-empty="texts.pickEmpty"
         :pick-title="texts.pickTitle"
-        :get-extra-group="getComesFromGroup"
+        :get-extra-group="getBroughtFromThereGroup"
         :get-part-spec="getPartSpec"
         :exclude-resource-id="resourceId"
         @connect="connect"
         @disconnect="disconnect"
         @remove-end="removeEnd"
         @add="addPicked"
-        @add-extra="addComesFrom"
+        @add-extra="addFromThere"
         @remove="(_, item) => removeItem(item)"
     >
         <template #part-settings="{ end }">

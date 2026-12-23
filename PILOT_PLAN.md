@@ -50,7 +50,7 @@ Check all of these when changing how information works:
 - Shared parts:
   - `InformationTree.vue`: every tree of information. `InformationTreePicker.vue`: every picker of existing information, with what it shows made by `informationPicking.service.ts`
   - `InformationRows.vue`: the tree of a data section, with removing, linking again, making something new in an object, and putting in or taking out. Used by the input, output, contains, uses and provides sections
-  - `InformationEditor.vue`: a tree with a picker, for what goes through a connection (`ConnectedResourcesSection.vue` in `InformationFlowsSection.vue`) and what an object contains (`DataCatalogueCard.vue`). In Receives from the picker has a second group (`PickGroup`): what is already here that nothing brings, which comes from the other end (`flowRepair.service.ts`)
+  - `InformationEditor.vue`: a tree with a picker, for what goes through a connection (`ConnectedResourcesSection.vue` in `InformationFlowsSection.vue`) and what an object contains (`DataCatalogueCard.vue`). In Receives from the picker has a second group (`PickGroup`): what is already here that nothing brings, linked again when the other end has it, otherwise it comes from there (`flowRepair.service.ts`)
   - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
   - `NewInformationRow.vue`: new information in a data section, an object, an external element or a definition
 - Using the picker: `OutputSection.vue` (forwarding from the input), `UsesSection.vue` (an endpoint), `ExternalDetails.vue` (what an external element provides)
@@ -91,7 +91,7 @@ Decided (2026-12-23):
   - Through an api: add what was copied to the api
 - [x] 2. More than one flow into an entry in the frontend: `getArrivingFlow` becomes `getArrivingFlows` (`dataSectionInformation.service.ts`). The hint says "from App A and App C", the "through an API that does not send it" error is checked per flow, the origin follows each flow. An entry with several flows can for now only be removed as a whole
 - [ ] 3. In the details: "Link again" becomes one dropdown "Where does it come from?", always a dropdown (also with one option), on an entry that nothing brings. Two groups: "Already has it" (linking again, as now) and "Could send it" (comes from), one line per place, e.g. "App A output (via api Orders)", "App A output (unknown way)"
-- [x] 4. In Receives from: the picker for what App A sends also offers what App B already has that nothing brings, in its own group
+- [x] 4. In Receives from: the picker for what App A sends also offers what App B already has that nothing brings, in its own group. When App A has it already, picking it links it again (2026-12-24)
 - [ ] 5. Tests on a throwaway database: a field, an object with an object in it, a part that already arrives (gets a second flow), a part whose object already comes from the sender, a loose part, an api connection (added to the api), an `undecided` connection (becomes the api or `unknown`)
 
 ## Rare cases to check
@@ -101,7 +101,7 @@ Cases that seldom happen and are easy to break without noticing. Check them now 
 - [ ] **Two connections the same way between the same two**: nothing in the backend (`createConnection`, `updateConnection`) refuses a second connection through the same api, or a second `unknown` or `undecided` one, from App A to App B. Two undecided ones each get their own options in the dropdown, with the same labels. The Receives from picker and the "Where does it come from?" dropdown do not offer a way that is already taken, so it only happens through the api directly
 - [ ] **"Comes from" through an undecided connection that fails half way**: the connection goes back to `undecided`. Going back is refused when a flow is left on the connection; the original error is still reported, but the connection then keeps its new way with nothing on it
 
-- [ ] **Two picks of the same information in the Receives from "comes from" group**: e.g. two loose `email` entries, or a loose `email` and an object with `email` in it. The first copies `email` into App A, after which the second has nothing to come from there and is skipped without a message
+- [ ] **Two picks of the same information in the Receives from "comes from" group**: e.g. two loose `email` entries, or a loose `email` and an object with `email` in it. The first copies `email` into App A, after which the second can neither come from there nor be linked again (App A's `email` already sends to App B) and is skipped without a message
 
 ## Questions to the user (later)
 
