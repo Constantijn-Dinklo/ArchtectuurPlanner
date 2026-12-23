@@ -486,7 +486,9 @@ export async function addInformation(user: User, resourceId: string, dataSection
                 source: information.source,
                 target: { resourceId, dataSection: usedDataSection, entryId: information.entryId, parentEntryId },
                 connectionId: information.connectionId ?? null,
-                leaveOut: getLeaveOut(information)
+                leaveOut: getLeaveOut(information),
+                // Linking an entry that is here again, through an api chosen by hand: the api gets it as well
+                addToApi: !!information.entryId
             });
             return withInformation(user, await findResource(user, resourceId));
         }

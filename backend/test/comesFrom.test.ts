@@ -416,6 +416,29 @@ describe('information that comes from somewhere it is not yet', () => {
         }));
     });
 
+    it('links an entry again through an api that does not carry it yet, and adds it to the api', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const { apiId, connectionId } = await connectThroughApi(appA, appB);
+        const sentEmail = await addEntry(appA, 'output', 'field', 'email');
+        await client.post(`/resources/${appB}/information/input/fields`, { informationField: { informationFieldId: sentEmail.informationId } }).expect(201);
+        const [email] = await getDataSection(appB, 'input');
+
+        await client.post(`/resources/${appB}/information/input/fields`, { informationField: {
+            informationFieldId: sentEmail.informationId,
+            entryId: email.entryId,
+            source: { resourceId: appA, dataSection: 'output', entryId: sentEmail.entryId },
+            connectionId
+        } }).expect(201);
+
+        expect(await getApiInformation(apiId)).toEqual([expect.objectContaining({ kind: 'field', informationId: sentEmail.informationId, parentEntryId: null })]);
+        expect(await getFlows()).toEqual([expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: sentEmail.entryId },
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            connectionId
+        })]);
+    });
+
     it('is refused for an object from a data section that only holds fields', async () => {
         const database = await addResource('database', 'Database');
         const table = await addResource('table', 'Customers', database);

@@ -3,8 +3,6 @@ import { useConnectionStore } from "../stores/connection.store";
 import { useApiStore } from "../stores/api.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { usePartService } from "./part.service";
-import { useCarriedInformationService } from "./carriedInformation.service";
-import { useFlowItemsService } from "./flowItems.service";
 import { getConnectionKindRule, type Connection, type ConnectionKind } from "../types/connection.types";
 import {
     findDataSection,
@@ -16,8 +14,7 @@ import {
     isHolder,
     isOnlyFields,
     type DataSection,
-    type Entry,
-    type InformationPath
+    type Entry
 } from "../types/resource.type";
 import { useDataSectionInformationService } from "./dataSectionInformation.service";
 
@@ -58,27 +55,16 @@ interface Place extends DataSectionRef {
 // The places are found the same three ways a flow can go:
 // - inside the resource, from the data sections it receives from (an output from its input)
 // - from its parent, from the data sections it receives from there (an endpoint from its application's output)
-// - through a connection into it, from what the other end sends, when the connection lets it through (to link
-//   again through an api, only what it carries; "comes from" adds it to the api)
+// - through a connection into it, from what the other end sends, when the connection carries information (through
+//   an api, what it does not carry yet is added to it when one is picked)
 // Only resources that are connected already are offered. Nothing is linked by itself: people choose
 export function useFlowRepairService() {
     const resourceStore = useResourceStore();
     const connectionStore = useConnectionStore();
     const apiStore = useApiStore();
     const informationFlowStore = useInformationFlowStore();
-    const { carries } = useCarriedInformationService();
-    const { getObjectsAlong } = useFlowItemsService();
     const { getHolderIds } = usePartService();
     const { getHoldingEntries, getEntryHint } = useDataSectionInformationService();
-
-    // The same rule as the backend (getConnectionAllows): nothing through a connection that carries nothing, through an
-    // api only what the api carries, otherwise anything
-    function connectionAllows(connection: Connection, path: InformationPath) {
-        const rule = getConnectionKindRule(connection.kind);
-        if (!rule.carriesInformation) return false;
-        if (!rule.throughApiOfSource) return true;
-        return 'apiId' in connection && carries(apiStore.getApi(connection.apiId), path);
-    }
 
     function describeSection(resourceId: string, dataSection: DataSection) {
         const resource = resourceStore.getResource(resourceId);
@@ -115,15 +101,13 @@ export function useFlowRepairService() {
         );
     }
 
-    // A repair per entry that has the information there: with several, the label says which one it is
+    // A repair per entry that has the information there: with several, the label says which one it is. Through a
+    // connection that carries information; through an api also what it does not carry yet: linking it adds it to the api
     function toRepairs(place: Place, entry: Entry, target: DataSectionRef): FlowRepair[] {
         const { resourceId, dataSection, connection } = place;
         const entries = getHoldingEntries(resourceId, dataSection, entry.informationId)
             .filter(({ entryId }) => !alreadySends(entryId, target, connection))
-            .filter(({ entryId }) => !connection || connectionAllows(connection, [
-                ...getObjectsAlong(entryId, entry.parentEntryId, connection.id),
-                { kind: entry.kind, informationId: entry.informationId }
-            ]));
+            .filter(() => !connection || getConnectionKindRule(connection.kind).carriesInformation);
         return entries.map((holding) => ({
             key: `${holding.entryId}:${connection?.id ?? ''}`,
             label: describePlace(place, getEntryHint(resourceId, dataSection, holding)),
@@ -195,14 +179,16 @@ export function useFlowRepairService() {
     }
 
     // Links it again: the flow from there, through the connection when it comes from another resource
-    function repair(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowRepair) {
+    async function repair(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowRepair) {
         const idKey = entry.kind === 'field' ? 'informationFieldId' : 'informationObjectId';
-        return resourceStore.addInformation(resourceId, dataSection, entry.kind, {
+        await resourceStore.addInformation(resourceId, dataSection, entry.kind, {
             [idKey]: entry.informationId,
             entryId: entry.entryId,
             source: chosen.source,
             connectionId: chosen.connectionId
         });
+        // Through an api, what it did not carry yet is added to it
+        await apiStore.fetchApis();
     }
 
     // It comes from there: the place gets the same information, with a flow from there into the entry

@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
 import { IEntry, IResource } from "../models/resource.model";
-import { carryCopiedEntries, removeCarriedEntries } from "./api.service";
+import { carryCopiedEntries, carryPath, removeCarriedEntries } from "./api.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
@@ -50,6 +50,8 @@ export interface FlowToCreate {
     connectionId?: string | null;
     // Entries in the object that stay behind, with what is in them
     leaveOut?: string[];
+    // Chosen by hand to go through an api: when the api does not carry it yet, it is added to the api
+    addToApi?: boolean;
 }
 
 // The connection has to exist, carry information, and its ends have to hold the ends of the flow
@@ -72,9 +74,12 @@ async function checkConnectionAllows(user: User, connection: Connection, path: I
     return allows;
 }
 
-// The connection goes between the ends of the flow and lets the information through. Returns what it lets through
-async function checkFlowConnection(user: User, flow: { path: InformationPath, sourceId: string, targetId: string }, connectionId: string) {
-    return checkConnectionAllows(user, await getFlowConnection(user, flow, connectionId), flow.path);
+// The connection goes between the ends of the flow and lets the information through. Returns what it lets through.
+// addToApi: through an api that does not carry it yet, it is added to the api first
+async function checkFlowConnection(user: User, flow: { path: InformationPath, sourceId: string, targetId: string }, connectionId: string, { addToApi = false } = {}) {
+    const connection = await getFlowConnection(user, flow, connectionId);
+    if(addToApi && getConnectionKindRule(connection.kind).throughApiOfSource && 'apiId' in connection) await carryPath(user, connection.apiId, flow.path);
+    return checkConnectionAllows(user, connection, flow.path);
 }
 
 // The objects that go along the same way around a flow from this entry to a place in the object targetParentId: from the
@@ -154,9 +159,6 @@ export async function createFlow(user: User, flow: FlowToCreate) {
         ...await getObjectsAlong(user, source, getParentEntryId(source, sourceEntryId), target, entryId ? getParentEntryId(target, entryId) : parentEntryId ?? null, connectionId),
         { kind: flow.kind, informationId: flow.informationId }
     ];
-    const allows = connectionId
-        ? await checkFlowConnection(user, { path: informationPath, sourceId: flow.source.resourceId, targetId: flow.target.resourceId }, connectionId)
-        : () => true;
 
     const route: FlowRoute = {
         source: { resourceId: flow.source.resourceId, dataSection: flow.source.dataSection },
@@ -173,6 +175,10 @@ export async function createFlow(user: User, flow: FlowToCreate) {
     });
     // The same information from the same place can only be sent once this way: not to a second entry as well
     if(!existing && flowsThere.length) throw new Error(`This ${flow.kind} already goes from there to the ${flow.target.dataSection} of ${target.name}`);
+
+    const allows = connectionId
+        ? await checkFlowConnection(user, { path: informationPath, sourceId: flow.source.resourceId, targetId: flow.target.resourceId }, connectionId, { addToApi: flow.addToApi })
+        : () => true;
 
     const sent = existing ?? await insertFlow(user, flow.kind, flow.informationId, route, sourceEntryId,
         entryId ?? await getArrivalEntry(user, flow.target.resourceId, flow.target.dataSection, flow.kind, flow.informationId, parentEntryId ?? null)

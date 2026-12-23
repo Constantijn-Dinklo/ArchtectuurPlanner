@@ -100,6 +100,19 @@ export async function carryCopiedEntries(user: User, apiId: string, objectPath: 
     return added.map((entry) => entry.entryId);
 }
 
+// Linking an entry again through the api, by hand: when the api does not carry the information at the end of the path
+// yet, it is added in the object around it in the api (that object has to be carried already), with everything the
+// owner has in it
+export async function carryPath(user: User, apiId: string, path: InformationPath) {
+    if((await getApiCarries(user, apiId))(path)) return;
+    const entries = [...(await getExistingApi(user, apiId)).information];
+    const objectPath = path.slice(0, -1);
+    const [object] = objectPath.length ? findByPath(entries, objectPath) : [];
+    if(objectPath.length && !object) throw new Error("The object it goes in is not in the api");
+    const { kind, informationId } = path[path.length - 1]!;
+    await addApiInformation(user, apiId, kind, informationId, object?.entryId.toString() ?? null);
+}
+
 // Takes out entries that were just added (carryCopiedEntries), without touching the flows
 export async function removeCarriedEntries(user: User, apiId: string, entryIds: Types.ObjectId[]) {
     await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $pull: { information: { entryId: { $in: entryIds } } } });
