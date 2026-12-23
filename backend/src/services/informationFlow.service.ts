@@ -276,8 +276,8 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
     const informationId = entry.informationId.toString();
 
     const { path, source: sender } = await checkFlowRoute(user, { source, target });
-    const way = path === 'connection' ? connectionId ?? null : null;
-    if(path === 'connection' && !way) throw new Error("A flow goes through one connection");
+    const throughConnectionId = path === 'connection' ? connectionId ?? null : null;
+    if(path === 'connection' && !throughConnectionId) throw new Error("A flow goes through one connection");
     if(entry.kind === 'object' && isOnlyFields(sender.type, source.dataSection)) {
         throw new Error(`${describeType(sender.type, true)} only holds fields: it cannot send an object`);
     }
@@ -285,32 +285,33 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
         throw new Error(`${sender.name} already has this ${entry.kind} in its ${source.dataSection}: link it from there instead`);
     }
 
-    // The object here it is in, when that already comes from there this way: the copy goes in the object it comes from
+    // The object here it is in, when that already comes from there through the same connection: the copy goes in the
+    // object it comes from, so its flow goes with the flow of the object. Through another connection it goes loose
     const objectFlow = entry.parentEntryId ? await InformationFlow.findOne({
         environmentId: user.environmentId,
         'target.entryId': entry.parentEntryId,
         'source.resourceId': source.resourceId,
         'source.dataSection': source.dataSection,
-        connectionId: way
+        connectionId: throughConnectionId
     }) : null;
     const sendingObjectId = objectFlow?.source.entryId.toString() ?? null;
 
     // The entries to copy, the outermost first, and what each one brings in the objects it goes along with
-    const copied = [entry, ...getEntriesWithin(targetEntries, target.entryId)];
+    const toCopy = [entry, ...getEntriesWithin(targetEntries, target.entryId)];
     const own = { kind: entry.kind, informationId };
     const paths = new Map<string, InformationPath>([[target.entryId, objectFlow ? [...await getFlowPath(user, objectFlow), own] : [own]]]);
-    for(const child of copied.slice(1)) {
+    for(const child of toCopy.slice(1)) {
         paths.set(child.entryId.toString(), [...paths.get(child.parentEntryId!.toString())!, { kind: child.kind, informationId: child.informationId.toString() }]);
     }
-    if(way) {
+    if(throughConnectionId) {
         for(const copiedPath of paths.values()) {
-            await checkFlowConnection(user, { path: copiedPath, sourceId: source.resourceId, targetId: target.resourceId }, way);
+            await checkFlowConnection(user, { path: copiedPath, sourceId: source.resourceId, targetId: target.resourceId }, throughConnectionId);
         }
     }
 
     const copyIds = new Map<string, string>();
     try {
-        for(const copiedEntry of copied) {
+        for(const copiedEntry of toCopy) {
             const entryId = copiedEntry.entryId.toString();
             const parentCopyId = copiedEntry === entry ? sendingObjectId : copyIds.get(copiedEntry.parentEntryId!.toString())!;
             copyIds.set(entryId, await pushEntry(user, source.resourceId, source.dataSection, copiedEntry.kind, copiedEntry.informationId.toString(), parentCopyId));
@@ -318,10 +319,10 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
         const route: FlowRoute = {
             source: { resourceId: source.resourceId, dataSection: source.dataSection },
             target: { resourceId: target.resourceId, dataSection: target.dataSection },
-            connectionId: way
+            connectionId: throughConnectionId
         };
         const flows = [];
-        for(const copiedEntry of copied) {
+        for(const copiedEntry of toCopy) {
             const entryId = copiedEntry.entryId.toString();
             flows.push(await insertFlow(user, copiedEntry.kind, copiedEntry.informationId.toString(), route, copyIds.get(entryId)!, entryId));
         }

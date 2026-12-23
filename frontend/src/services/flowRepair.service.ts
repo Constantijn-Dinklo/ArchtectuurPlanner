@@ -14,6 +14,7 @@ import {
     getParentDataSections,
     getSendingDataSections,
     isHolder,
+    isOnlyFields,
     type DataSection,
     type Entry,
     type InformationPath
@@ -138,7 +139,7 @@ export function useFlowRepairService() {
         const { resourceId, dataSection, connection } = place;
         if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return undefined;
         const sender = resourceStore.getResource(resourceId);
-        if (entry.kind === 'object' && (!sender || findDataSection(sender.type, dataSection)?.onlyFields)) return undefined;
+        if (entry.kind === 'object' && (!sender || isOnlyFields(sender.type, dataSection))) return undefined;
         if (connection) {
             const rule = getConnectionKindRule(connection.kind);
             if (!rule.carriesInformation || rule.throughApiOfSource) return undefined;

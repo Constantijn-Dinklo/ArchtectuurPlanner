@@ -257,7 +257,12 @@ describe('information that comes from somewhere it is not yet', () => {
                 connectionId
             }));
         }
+        // What is in the object goes with the flow of the object
+        const formFlow = flows.find((flow: any) => flow.target.entryId === form.entryId);
+        await client.delete(`/informationFlows/${formFlow.id}`).expect(200);
+        expect(await getFlows()).toEqual([]);
     });
+
     it('brings along a part that already arrives from somewhere else, with a second flow into its entry', async () => {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');
@@ -334,5 +339,4 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getDataSection(table, 'contains')).toEqual([]);
         expect(await getFlows()).toEqual([]);
     });
-
 });
