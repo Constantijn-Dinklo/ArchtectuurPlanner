@@ -58,8 +58,8 @@ interface Place extends DataSectionRef {
 // The places are found the same three ways a flow can go:
 // - inside the resource, from the data sections it receives from (an output from its input)
 // - from its parent, from the data sections it receives from there (an endpoint from its application's output)
-// - through a connection into it, from what the other end sends, when the connection lets it through (an api only
-//   what it carries)
+// - through a connection into it, from what the other end sends, when the connection lets it through (to link
+//   again through an api, only what it carries; "comes from" adds it to the api)
 // Only resources that are connected already are offered. Nothing is linked by itself: people choose
 export function useFlowRepairService() {
     const resourceStore = useResourceStore();
@@ -132,18 +132,16 @@ export function useFlowRepairService() {
         }));
     }
 
-    // A place that does not have the information yet could send it, through a connection that lets anything through
-    // (apis and connections without a chosen way come later). An object goes with everything in it, so not to a place
-    // that only holds fields. A part of an object that already comes from there goes in that object there
+    // A place that does not have the information yet could send it, through a connection that carries information.
+    // Through an api it does not matter what the api carries yet: what is copied is added to it (connections without a
+    // chosen way come later). An object goes with everything in it, so not to a place that only holds fields. A part
+    // of an object that already comes from there goes in that object there
     function toSender(place: Place, entry: Entry): FlowSender | undefined {
         const { resourceId, dataSection, connection } = place;
         if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return undefined;
         const sender = resourceStore.getResource(resourceId);
         if (entry.kind === 'object' && (!sender || isOnlyFields(sender.type, dataSection))) return undefined;
-        if (connection) {
-            const rule = getConnectionKindRule(connection.kind);
-            if (!rule.carriesInformation || rule.throughApiOfSource) return undefined;
-        }
+        if (connection && !getConnectionKindRule(connection.kind).carriesInformation) return undefined;
         return {
             key: `${resourceId}:${dataSection}:${connection?.id ?? ''}`,
             label: describePlace(place),

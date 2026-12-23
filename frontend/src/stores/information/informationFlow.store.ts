@@ -6,6 +6,7 @@ import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
 import type { DataSection, Kind } from "../../types/resource.type";
 import { refreshAfterChange } from "../../services/refresh";
+import { useApiStore } from "../api.store";
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
 // entryId }. It is the entry of the information itself, also when that is in an object
@@ -125,7 +126,8 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
     async function comeFrom(request: ComesFrom) {
         try {
             await api.post('/informationFlows/comesFrom', request);
-            await refreshAfterChange();
+            // Through an api, what is copied is added to the api as well
+            await Promise.all([refreshAfterChange(), useApiStore().fetchApis()]);
         }
         catch (error: any) {
             toast.add({ severity: 'warn', summary: error.response?.data?.error ?? 'Could not say where it comes from', life: 3000 });

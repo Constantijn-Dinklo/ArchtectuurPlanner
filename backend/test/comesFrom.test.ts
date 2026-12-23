@@ -321,6 +321,101 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
+    // An api of App A, and a connection from App A to App B through it
+    async function connectThroughApi(sourceId: string, targetId: string) {
+        const api = (await client.post('/apis', { url: '/orders', ownerId: sourceId }).expect(201)).body;
+        const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
+        await client.patch(`/connections/${connection.id}`, { kind: 'api', apiId: api.id }).expect(200);
+        return { apiId: api.id as string, connectionId: connection.id as string };
+    }
+
+    async function getApiInformation(apiId: string) {
+        const apis = (await client.get('/apis').expect(200)).body;
+        return apis.find((api: any) => api.id === apiId).information as any[];
+    }
+
+    it('adds a field to the api it comes through', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const { apiId, connectionId } = await connectThroughApi(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+
+        await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        ).expect(201);
+
+        expect(await getApiInformation(apiId)).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId, parentEntryId: null })]);
+        const output = await getDataSection(appA, 'output');
+        expect(await getFlows()).toEqual([expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            connectionId
+        })]);
+    });
+
+    it('adds an object to the api it comes through, with everything in it', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const { apiId, connectionId } = await connectThroughApi(appA, appB);
+        const form = await addEntry(appB, 'input', 'object', 'Form');
+        const email = await addEntry(appB, 'input', 'field', 'email', form.entryId);
+        const address = await addEntry(appB, 'input', 'object', 'Address', form.entryId);
+        const street = await addEntry(appB, 'input', 'field', 'street', address.entryId);
+
+        await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        ).expect(201);
+
+        const carried = await getApiInformation(apiId);
+        const carriedOf = (informationId: string) => carried.find((entry: any) => entry.informationId === informationId);
+        expect(carried).toHaveLength(4);
+        expect(carriedOf(form.informationId)).toMatchObject({ kind: 'object', parentEntryId: null });
+        expect(carriedOf(email.informationId)).toMatchObject({ kind: 'field', parentEntryId: carriedOf(form.informationId).entryId });
+        expect(carriedOf(address.informationId)).toMatchObject({ kind: 'object', parentEntryId: carriedOf(form.informationId).entryId });
+        expect(carriedOf(street.informationId)).toMatchObject({ kind: 'field', parentEntryId: carriedOf(address.informationId).entryId });
+        const flows = await getFlows();
+        expect(flows).toHaveLength(4);
+        expect(flows.every((flow: any) => flow.connectionId === connectionId)).toBe(true);
+    });
+
+    it('adds a part to the object in the api when the object already comes through it', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const { apiId, connectionId } = await connectThroughApi(appA, appB);
+        const sentForm = await addEntry(appA, 'output', 'object', 'Form');
+        await client.post(`/apis/${apiId}/information`, { kind: 'object', informationId: sentForm.informationId }).expect(201);
+        const formFlow = (await client.post('/informationFlows', {
+            kind: 'object',
+            informationId: sentForm.informationId,
+            source: { resourceId: appA, dataSection: 'output' },
+            target: { resourceId: appB, dataSection: 'input' },
+            connectionId
+        }).expect(201)).body;
+        const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.target.entryId);
+
+        await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        ).expect(201);
+
+        const carried = await getApiInformation(apiId);
+        const carriedForm = carried.find((entry: any) => entry.informationId === sentForm.informationId);
+        expect(carried).toHaveLength(2);
+        expect(carried).toContainEqual(expect.objectContaining({ kind: 'field', informationId: phone.informationId, parentEntryId: carriedForm.entryId }));
+        const sentPhone = (await getDataSection(appA, 'output')).find((entry: any) => entry.informationId === phone.informationId);
+        expect(sentPhone).toMatchObject({ parentEntryId: sentForm.entryId });
+        expect(await getFlows()).toContainEqual(expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: sentPhone.entryId },
+            target: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
+            connectionId
+        }));
+    });
+
     it('is refused for an object from a data section that only holds fields', async () => {
         const database = await addResource('database', 'Database');
         const table = await addResource('table', 'Customers', database);

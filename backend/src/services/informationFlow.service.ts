@@ -1,6 +1,8 @@
 import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
-import { IResource } from "../models/resource.model";
+import { Types } from "mongoose";
+import { IEntry, IResource } from "../models/resource.model";
+import { carryCopiedEntries, uncarryEntries } from "./api.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
@@ -299,22 +301,37 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
     // The entries to copy, the outermost first, and what each one brings in the objects it goes along with
     const toCopy = [entry, ...getEntriesWithin(targetEntries, target.entryId)];
     const own = { kind: entry.kind, informationId };
-    const paths = new Map<string, InformationPath>([[target.entryId, objectFlow ? [...await getFlowPath(user, objectFlow), own] : [own]]]);
+    const objectPath = objectFlow ? await getFlowPath(user, objectFlow) : [];
+    const paths = new Map<string, InformationPath>([[target.entryId, [...objectPath, own]]]);
     for(const child of toCopy.slice(1)) {
         paths.set(child.entryId.toString(), [...paths.get(child.parentEntryId!.toString())!, { kind: child.kind, informationId: child.informationId.toString() }]);
     }
-    if(throughConnectionId) {
+    const connection = throughConnectionId ? await getConnection(user, throughConnectionId) : undefined;
+    // Through an api the people chose it: what is copied goes in the api as well, so it may go through
+    const apiId = connection?.kind === 'api' ? connection.apiId : null;
+    const checkConnection = async () => {
+        if(!throughConnectionId) return;
         for(const copiedPath of paths.values()) {
             await checkFlowConnection(user, { path: copiedPath, sourceId: source.resourceId, targetId: target.resourceId }, throughConnectionId);
         }
-    }
+    };
+    // Before anything changes when nothing is added to the connection
+    if(!apiId) await checkConnection();
 
+    const copies: IEntry[] = [];
     const copyIds = new Map<string, string>();
+    let carriedIds: Types.ObjectId[] = [];
     try {
         for(const copiedEntry of toCopy) {
             const entryId = copiedEntry.entryId.toString();
             const parentCopyId = copiedEntry === entry ? sendingObjectId : copyIds.get(copiedEntry.parentEntryId!.toString())!;
-            copyIds.set(entryId, await pushEntry(user, source.resourceId, source.dataSection, copiedEntry.kind, copiedEntry.informationId.toString(), parentCopyId));
+            const copyId = await pushEntry(user, source.resourceId, source.dataSection, copiedEntry.kind, copiedEntry.informationId.toString(), parentCopyId);
+            copyIds.set(entryId, copyId);
+            copies.push({ entryId: new Types.ObjectId(copyId), kind: copiedEntry.kind, informationId: copiedEntry.informationId, parentEntryId: parentCopyId ? new Types.ObjectId(parentCopyId) : null });
+        }
+        if(apiId) {
+            carriedIds = await carryCopiedEntries(user, apiId, objectPath, copies);
+            await checkConnection();
         }
         const route: FlowRoute = {
             source: { resourceId: source.resourceId, dataSection: source.dataSection },
@@ -331,6 +348,7 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
     catch(err) {
         const copyId = copyIds.get(target.entryId);
         if(copyId) await removeEntry(user, source.resourceId, source.dataSection, copyId);
+        if(apiId && carriedIds.length) await uncarryEntries(user, apiId, carriedIds);
         throw err;
     }
 }

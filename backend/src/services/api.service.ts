@@ -74,6 +74,35 @@ export async function addApiInformation(user: User, apiId: string, kind: Kind, i
     );
 }
 
+// Entries the owner just got (by "comes from") go into the api as well, exactly these: the first one in the object at
+// the path in the api (loose without one), the others in the copies of the ones before them. What the api already
+// carries there stays as it is. Returns the entry ids it added, to take them out again when the rest fails
+export async function carryCopiedEntries(user: User, apiId: string, objectPath: InformationPath, copied: IEntry[]) {
+    const entries = [...(await getExistingApi(user, apiId)).information];
+    const [object] = objectPath.length ? findByPath(entries, objectPath) : [];
+    if(objectPath.length && !object) throw new Error("The object it goes in is not in the api");
+
+    const apiEntryIds = new Map<string, Types.ObjectId>();
+    const added: IEntry[] = [];
+    for(const entry of copied) {
+        const parentEntryId = entry === copied[0] ? object?.entryId ?? null : apiEntryIds.get(entry.parentEntryId!.toString())!;
+        const existing = getChildEntries(entries, parentEntryId?.toString() ?? null).find((candidate) => isEntryOf(candidate, entry.kind, entry.informationId.toString()));
+        const carried = existing ?? { entryId: new Types.ObjectId(), kind: entry.kind, informationId: entry.informationId, parentEntryId };
+        if(!existing) {
+            entries.push(carried);
+            added.push(carried);
+        }
+        apiEntryIds.set(entry.entryId.toString(), carried.entryId);
+    }
+    await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $push: { information: { $each: added } } });
+    return added.map((entry) => entry.entryId);
+}
+
+// Takes out entries that were just added (carryCopiedEntries), without touching the flows
+export async function uncarryEntries(user: User, apiId: string, entryIds: Types.ObjectId[]) {
+    await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $pull: { information: { entryId: { $in: entryIds } } } });
+}
+
 // The api no longer carries it, an object with everything in it. Then it no longer goes through its connections either
 export async function removeApiInformation(user: User, apiId: string, entryId: string) {
     const entries = [...(await getExistingApi(user, apiId)).information];
