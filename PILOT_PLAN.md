@@ -71,17 +71,27 @@ Small, and best done before passing information backwards, since that adds to ho
 
 Now the input of App B can be filled in first, and only later it turns out that App A sends it. The field or object then has to be made again in the output of App A, which gives it another id, and linking again does not connect the two. Wanted: from App B, say that App A sends it. App A then gets the same field or object (an object with what is in it), with a flow to the entry App B already has.
 
+Decided (2026-12-23):
+- **Only on entries that nothing brings.** It only adds, it never replaces a flow that is there (replacing: see Later)
+- **One step back at a time.** App A's output then has its own "Nothing brings it here", so the chain is filled in further from there
+- **Sources are not touched**, also not when the entry has "No source". Setting a source stays where it is now, not in this menu
+- **Only resources that are already connected** are offered on the entry (plus the input of the same resource for an output, the application's output for an endpoint). A new connection is made in Receives from (point 3)
+- **An object goes with everything in it**, also the parts that already arrive at App B another way. Those parts get a second flow into the entry App B already has: an entry can arrive from more than one place
+- **Through an api, the api gets everything that was copied** (the user chose it on purpose, so "only by hand" still holds). Parts the api now carries that App A does not send on are fine as a warning for now
+- **A connection without a chosen way** (`undecided`) offers App A's apis (the first fills the connection, as in Receives from) and always "unknown way", also when App A has apis: picking that makes the connection `unknown`. An `unknown` connection that is already there is offered like any other
+- **A part whose object already comes from App A** (`phone` in Form, but App A's Form has no `phone`): App A gets it in the Form entry that sends to App B, and on the api in its Form
+- **A part whose object nothing brings** (`email` in Form): App A gets it loose, with a flow into the `email` in App B's Form. For the whole object, use the menu on the object
+- **Merging two ids that are the same** (App A already has its own `email` with another id) is not part of this step: see Later
+
 - [ ] 1. Backend, one operation "comes from": given an entry that nothing brings yet (the target) and a data section of another resource (or the same resource) that can send to it, with the connection between them:
-  - Check the roles and the connection like any flow (`checkFlowEnds`, `checkFlowConnection`)
-  - Copy the entry, and for an object what is in it there, into the sending data section, with the same ids. Parts that already arrive at the target another way are left out. When the sender already has an entry of it that sends nowhere, use that one instead of making a new one
-  - Make the flows from the new entries to the entries that are already there (a flow end can already name its `entryId`)
-  - Sources are not touched: the warning moves to App A, so the chain can be filled in further backwards from there
-- [ ] 2. In the details: on an entry with "Nothing brings it here" or "No source", a button "Comes from…" offering the places that could send it: resources connected into this one, the input of the same resource for an output, the application's output for an endpoint. It is the opposite of linking again, which offers places that already have it
-- [ ] 3. In Receives from: the picker for what App A sends also offers what App B already has that nothing brings, in its own group
-- [ ] 4. Tests on a throwaway database: a field, an object with an object in it, a part that already arrives, a sender that already has it, and an api connection
-- Questions before building:
-  - Through an api connection: should the information also be added to the api, or should it only be offered when the api already carries it?
-  - Should it only be offered on entries that nothing brings, or also replace a flow that is there?
+  - Check the roles and the connection like any flow (`checkFlowEnds`, `checkFlowConnection`). An `undecided` connection is first given its way: the chosen api, or `unknown`
+  - Copy the entry, and for an object everything in it there, into the sending data section, with the same ids. For a part whose object already comes from there, into that object entry; otherwise loose
+  - Make the flows from the new entries to the entries that are already there, naming their `entryId`, also when such an entry already has a flow (do not use `getArrivalEntry`: it makes a new entry then)
+  - Through an api: add what was copied to the api
+- [ ] 2. More than one flow into an entry in the frontend: `getArrivingFlow` becomes `getArrivingFlows` (`dataSectionInformation.service.ts`). The hint says "from App A and App C", the "through an API that does not send it" error is checked per flow, the origin follows each flow. An entry with several flows can for now only be removed as a whole
+- [ ] 3. In the details: "Link again" becomes one dropdown "Where does it come from?", always a dropdown (also with one option), on an entry that nothing brings. Two groups: "Already has it" (linking again, as now) and "Could send it" (comes from), one line per place, e.g. "App A output (via api Orders)", "App A output (unknown way)"
+- [ ] 4. In Receives from: the picker for what App A sends also offers what App B already has that nothing brings, in its own group
+- [ ] 5. Tests on a throwaway database: a field, an object with an object in it, a part that already arrives (gets a second flow), a part whose object already comes from the sender, a loose part, an api connection (added to the api), an `undecided` connection (becomes the api or `unknown`)
 
 ## Questions to the user (later)
 
@@ -99,4 +109,8 @@ Until these are built, the default is used without asking.
 - [ ] **A warning about duplicate information** in one data section
 - [ ] **Tests** for the rules in the type tables: `canFlow`, `receivesFromParent`, the flow paths and the notes
 - [ ] **A resource of more than one type**: something like SharePoint is an application, but also holds files or lists
+- [ ] **Replacing a flow with "comes from"**: "this actually comes from App A, not from App C". Now it is only offered on entries that nothing brings
+- [ ] **Removing one flow of an entry that arrives from more than one place**: now the entry can only be removed as a whole
+- [ ] **Merging two fields or objects that are the same**: made twice, so with two ids. One becomes the other in every data section, flow, api and object definition
+- [ ] **How information arrives where it already is, still to be worked out**: flows go from entry to entry. `email` in App C's Form arrives with the Form from App A: two entries in App C (Form and `email` in it) and two flows. When App B also sends `email` to App C, does that go to the `email` entry in the Form (a second flow into it) or to an entry of its own? Sending forward now makes an entry of its own (`getArrivalEntry`), "comes from" will use the entry that is there. Make both directions follow one rule
 - [ ] **Connections as dependencies**: does a flow between two resources keep its `connectionId`, or is it enough that they are connected? How do two tables in one database depend on each other (a view on a table)?
