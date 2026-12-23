@@ -8,14 +8,15 @@
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { useInformationPickingService } from '../../services/informationPicking.service';
+    import { useFlowRepairService, type FlowSender } from '../../services/flowRepair.service';
     import { useApiStore } from '../../stores/api.store';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { Select } from 'primevue';
     import { useConnectionParts, type PartOption } from '../../services/connectionParts.service';
     import type { ConnectionEnd, ConnectionEndTarget } from '../../types/connectionEnd.types';
-    import type { PickNode, Picked, TreeItem } from '../../types/informationTree.types';
+    import type { PickGroup, PickNode, Picked, TreeItem } from '../../types/informationTree.types';
     import { getConnectionKindRule, type Connection, type ConnectionInput, type ConnectionKind, type PartType } from '../../types/connection.types';
-    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields } from '../../types/resource.type';
+    import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields, type Entry } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
     // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
@@ -47,7 +48,8 @@
     const connectionParts = useConnectionParts();
     const { getFlowItems } = useFlowItemsService();
     const { carries } = useCarriedInformationService();
-    const { getEntryHint } = useDataSectionInformationService();
+    const { getEntryHint, getArrivingFlows } = useDataSectionInformationService();
+    const flowRepairService = useFlowRepairService();
 
     const isIncoming = computed(() => props.direction === 'incoming');
 
@@ -157,7 +159,8 @@
                 addPlaceholder: `+ ${verb}…`,
                 emptyText: isScript.value ? 'Nothing read yet' : 'Nothing received yet',
                 informationEmptyText: isScript.value ? 'Nothing read through this yet' : 'Nothing received through this yet',
-                pickEmpty: 'This sends nothing this way'
+                pickEmpty: 'This sends nothing this way',
+                pickTitle: isScript.value ? 'What can be read' : 'What it sends'
             };
         }
         const verb = isScript.value ? 'Writes to' : 'Sends to';
@@ -166,7 +169,8 @@
             addPlaceholder: `+ ${verb}…`,
             emptyText: isScript.value ? 'Nothing written yet' : 'Nothing sent yet',
             informationEmptyText: isScript.value ? 'Nothing written through this yet' : 'Nothing sent through this yet',
-            pickEmpty: 'Nothing to send this way'
+            pickEmpty: 'Nothing to send this way',
+            pickTitle: 'What can be sent'
         };
     });
 
@@ -263,6 +267,60 @@
         }
     }
 
+    // <-- "Comes from": what this resource already has that nothing brings, said to come from the other end -->
+
+    // How an entry here could come from the data section the other end sends from, through this end: its connection.
+    // A table or file has no connection of its own: it goes through the one of its database or file location, which
+    // has its way already
+    function getSenderThrough(end: ConnectionEnd, entry: Entry, flowEnds: NonNullable<ReturnType<typeof getFlowEnds>>): FlowSender | undefined {
+        const { source, target } = flowEnds;
+        return flowRepairService.getSenders(target.resourceId, target.dataSection, entry).find(sender =>
+            sender.source.resourceId === source.resourceId && sender.source.dataSection === source.dataSection &&
+            (end.connectionId ? sender.connectionId === end.connectionId : !sender.way)
+        );
+    }
+
+    // Only in Receives from: the entries here that nothing brings and that could come from the other end this way, in
+    // the objects they are in. An object that something brings is only shown for what is in it
+    function getExtraGroup(end: ConnectionEnd): PickGroup | undefined {
+        const flowEnds = isIncoming.value ? getFlowEnds(end.resourceId) : undefined;
+        if (!flowEnds) return undefined;
+        const { resourceId, dataSection } = flowEnds.target;
+        const toNodes = (entries: Entry[], inObject: boolean): PickNode[] => {
+            const objectsFirst = [...entries].sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
+            return objectsFirst.flatMap((entry): PickNode[] => {
+                const children = toNodes(resourceStore.getChildEntries(entry.entryId), true);
+                const canComeFrom = !getArrivingFlows(entry).length && !!getSenderThrough(end, entry, flowEnds);
+                if (!canComeFrom && !children.length) return [];
+                return [{
+                    key: entry.entryId,
+                    kind: entry.kind,
+                    informationId: entry.informationId,
+                    entryId: entry.entryId,
+                    label: resourceStore.getInformationName(entry.kind, entry.informationId),
+                    // In an object, the object already says which one it is
+                    hint: inObject ? undefined : getEntryHint(resourceId, dataSection, entry),
+                    unpickable: !canComeFrom,
+                    children
+                }];
+            });
+        };
+        return { title: 'Already here, nothing brings it yet', nodes: toNodes(resourceStore.getLooseEntries(resourceId, dataSection), false) };
+    }
+
+    // Each picked one comes from the other end: it gets the same information, with a flow from there into the entry here
+    async function addComesFrom(index: number, picked: Picked[]) {
+        const end = ends.value[index];
+        const flowEnds = end && getFlowEnds(end.resourceId);
+        if (!end || !flowEnds) return;
+        const { resourceId, dataSection } = flowEnds.target;
+        for (const { node } of picked) {
+            const entry = resourceStore.getEntry(node.entryId);
+            const sender = entry && getSenderThrough(end, entry, flowEnds);
+            if (entry && sender) await flowRepairService.comeFrom(resourceId, dataSection, entry, sender);
+        }
+    }
+
     // What no longer goes: its flows, with what went along in an object
     function removeItem(item: TreeItem<string[]>) {
         informationFlowStore.removeFlows(item.data);
@@ -301,12 +359,15 @@
         :ends="ends"
         :get-pick-nodes="getPickNodes"
         :pick-empty="texts.pickEmpty"
+        :pick-title="texts.pickTitle"
+        :get-extra-group="getExtraGroup"
         :get-part-spec="getPartSpec"
         :exclude-resource-id="resourceId"
         @connect="connect"
         @disconnect="disconnect"
         @remove-end="removeEnd"
         @add="addPicked"
+        @add-extra="addComesFrom"
         @remove="(_, item) => removeItem(item)"
     >
         <template #part-settings="{ end }">

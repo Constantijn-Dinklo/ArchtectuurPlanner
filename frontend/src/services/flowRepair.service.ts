@@ -197,6 +197,11 @@ export function useFlowRepairService() {
         };
     }
 
+    // Only "Could send it", e.g. for what one connected resource could send (Receives from)
+    function getSenders(resourceId: string, dataSection: DataSection, entry: Entry): FlowSender[] {
+        return getPlaces(resourceId, dataSection).flatMap(place => toSenders(place, entry));
+    }
+
     // Links it again: the flow from there, through the connection when it comes from another resource
     async function repair(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowRepair) {
         const idKey = entry.kind === 'field' ? 'informationFieldId' : 'informationObjectId';
@@ -220,5 +225,5 @@ export function useFlowRepairService() {
         });
     }
 
-    return { getWhereFrom, repair, comeFrom };
+    return { getWhereFrom, getSenders, repair, comeFrom };
 }

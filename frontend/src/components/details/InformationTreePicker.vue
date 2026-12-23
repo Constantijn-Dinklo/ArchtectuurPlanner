@@ -1,29 +1,40 @@
 <script setup lang="ts">
     import { computed, ref } from 'vue';
     import { Popover } from 'primevue';
-    import type { PickNode, Picked } from '../../types/informationTree.types';
+    import type { PickGroup, PickNode, Picked } from '../../types/informationTree.types';
 
     // Picks information out of a tree, several at once. Each checkbox counts on its own:
     // - ticking an object ticks everything in it; unticking a part of it then leaves that part out of the object
     // - ticking a part of an object that is not ticked picks that part on its own
     // - what is already there is ticked and cannot be unticked, but what is new in it can be picked: it goes in there
+    // An extra group, below the nodes under a title of its own, is picked for something else (addExtra). An object
+    // ticked there is taken whole: what is in it is ticked along and cannot be unticked
     const props = withDefaults(defineProps<{
         nodes: PickNode[];
         placeholder?: string;
         emptyMessage?: string;
+        // The title of the nodes, shown only next to an extra group
+        title?: string;
+        extra?: PickGroup;
     }>(), {
         placeholder: '+ Add…',
-        emptyMessage: 'Nothing to pick'
+        emptyMessage: 'Nothing to pick',
+        title: 'Can be picked',
+        extra: undefined
     });
 
     const emit = defineEmits<{
         add: [picked: Picked[]];
+        addExtra: [picked: Picked[]];
     }>();
 
     const popover = ref<InstanceType<typeof Popover>>();
     const search = ref('');
     const ticked = ref(new Set<string>());
     const expanded = ref(new Set<string>());
+
+    const extraNodes = computed(() => props.extra?.nodes ?? []);
+    const hasNodes = computed(() => props.nodes.length > 0 || extraNodes.value.length > 0);
 
     function open(event: Event) {
         ticked.value = new Set();
@@ -32,13 +43,25 @@
     }
 
     const within = (node: PickNode): PickNode[] => node.children.flatMap(child => [child, ...within(child)]);
-    const canTick = (node: PickNode) => !node.present && !node.unpickable;
 
-    function toggle(node: PickNode) {
+    // In the extra group, what is in a ticked object goes along with it
+    const takenAlong = computed(() => {
+        const keys = new Set<string>();
+        const walk = (nodes: PickNode[]) => nodes.forEach(node => {
+            if (ticked.value.has(node.key)) within(node).forEach(each => keys.add(each.key));
+            else walk(node.children);
+        });
+        walk(extraNodes.value);
+        return keys;
+    });
+
+    const canTick = (node: PickNode) => !node.present && !node.unpickable && !takenAlong.value.has(node.key);
+
+    function toggle(node: PickNode, isExtra: boolean) {
         if (!canTick(node)) return;
         const next = new Set(ticked.value);
         const on = !next.has(node.key);
-        for (const each of [node, ...within(node)].filter(canTick)) {
+        for (const each of (isExtra ? [node] : [node, ...within(node)].filter(canTick))) {
             if (on) next.add(each.key);
             else next.delete(each.key);
         }
@@ -46,7 +69,7 @@
     }
 
     function isTicked(node: PickNode) {
-        return !!node.present || ticked.value.has(node.key);
+        return !!node.present || ticked.value.has(node.key) || takenAlong.value.has(node.key);
     }
 
     // What was picked, from the ticks: each ticked one whose object is not ticked is picked, with what in it is not ticked
@@ -72,9 +95,23 @@
         return result;
     });
 
+    // In the extra group each ticked one whose object is not ticked, whole
+    const pickedExtra = computed(() => {
+        const result: Picked[] = [];
+        const walk = (nodes: PickNode[]) => nodes.forEach(node => {
+            if (ticked.value.has(node.key)) result.push({ node, leaveOut: [] });
+            else walk(node.children);
+        });
+        walk(extraNodes.value);
+        return result;
+    });
+
+    const pickedCount = computed(() => picked.value.length + pickedExtra.value.length);
+
     function add() {
-        if (!picked.value.length) return;
-        emit('add', picked.value);
+        if (!pickedCount.value) return;
+        if (picked.value.length) emit('add', picked.value);
+        if (pickedExtra.value.length) emit('addExtra', pickedExtra.value);
         popover.value?.hide();
     }
 
@@ -87,22 +124,33 @@
         node: PickNode;
         depth: number;
         open: boolean;
+        isExtra: boolean;
     }
 
     // The visible rows: opened objects show what is in them; while searching everything that matches is open
-    const rows = computed(() => {
+    function toRows(nodes: PickNode[], isExtra: boolean) {
         const text = search.value.trim().toLowerCase();
         const result: Row[] = [];
-        const add = (nodes: PickNode[], depth: number) => {
-            for (const node of nodes) {
+        const add = (level: PickNode[], depth: number) => {
+            for (const node of level) {
                 if (text && !matches(node, text)) continue;
                 const isOpen = !!text || expanded.value.has(node.key);
-                result.push({ node, depth, open: isOpen });
+                result.push({ node, depth, open: isOpen, isExtra });
                 if (isOpen) add(node.children, depth + 1);
             }
         };
-        add(props.nodes, 0);
+        add(nodes, 0);
         return result;
+    }
+
+    // The nodes, and the extra group when it has something. A title only when there are both
+    const groups = computed(() => {
+        const main = { key: 'nodes', title: undefined as string | undefined, rows: toRows(props.nodes, false), empty: props.nodes.length ? 'Nothing found' : props.emptyMessage };
+        if (!extraNodes.value.length) return [main];
+        return [
+            { ...main, title: props.title },
+            { key: 'extra', title: props.extra?.title, rows: toRows(extraNodes.value, true), empty: 'Nothing found' }
+        ];
     });
 
     function toggleOpen(node: PickNode) {
@@ -114,8 +162,8 @@
 </script>
 
 <template>
-    <button type="button" class="tree-picker-trigger" :disabled="!nodes.length" :title="nodes.length ? undefined : emptyMessage" @click="open">
-        <span>{{ nodes.length ? placeholder : emptyMessage }}</span>
+    <button type="button" class="tree-picker-trigger" :disabled="!hasNodes" :title="hasNodes ? undefined : emptyMessage" @click="open">
+        <span>{{ hasNodes ? placeholder : emptyMessage }}</span>
         <i class="pi pi-chevron-down" />
     </button>
 
@@ -124,44 +172,47 @@
             <input v-model="search" type="text" class="detail-input tree-picker-search" placeholder="Search" />
 
             <div class="tree-picker-rows">
-                <div v-if="!rows.length" class="detail-empty">Nothing found</div>
-                <div
-                    v-for="row in rows"
-                    :key="row.node.key"
-                    class="tree-picker-row"
-                    :class="{ present: row.node.present, unpickable: row.node.unpickable }"
-                    :style="{ paddingLeft: `${4 + row.depth * 16}px` }"
-                >
-                    <button
-                        v-if="row.node.children.length"
-                        type="button"
-                        class="tree-picker-open"
-                        :title="row.open ? 'Close' : 'Open'"
-                        @click="toggleOpen(row.node)"
+                <template v-for="group in groups" :key="group.key">
+                    <div v-if="group.title" class="tree-picker-group">{{ group.title }}</div>
+                    <div v-if="!group.rows.length" class="detail-empty">{{ group.empty }}</div>
+                    <div
+                        v-for="row in group.rows"
+                        :key="row.node.key"
+                        class="tree-picker-row"
+                        :class="{ present: row.node.present, unpickable: row.node.unpickable }"
+                        :style="{ paddingLeft: `${4 + row.depth * 16}px` }"
                     >
-                        <i class="pi pi-chevron-right" :class="{ expanded: row.open }" />
-                    </button>
-                    <span v-else class="tree-picker-open" />
+                        <button
+                            v-if="row.node.children.length"
+                            type="button"
+                            class="tree-picker-open"
+                            :title="row.open ? 'Close' : 'Open'"
+                            @click="toggleOpen(row.node)"
+                        >
+                            <i class="pi pi-chevron-right" :class="{ expanded: row.open }" />
+                        </button>
+                        <span v-else class="tree-picker-open" />
 
-                    <label class="tree-picker-label">
-                        <input
-                            v-if="!row.node.unpickable"
-                            type="checkbox"
-                            :checked="isTicked(row.node)"
-                            :disabled="!canTick(row.node)"
-                            @change="toggle(row.node)"
-                        />
-                        <span v-if="row.node.kind === 'object'" class="object-icon">▱</span>
-                        <span>{{ row.node.label }}</span>
-                        <span v-if="row.node.hint" class="tree-picker-hint">{{ row.node.hint }}</span>
-                        <span v-if="row.node.present" class="tree-picker-hint">already there</span>
-                    </label>
-                </div>
+                        <label class="tree-picker-label">
+                            <input
+                                v-if="!row.node.unpickable"
+                                type="checkbox"
+                                :checked="isTicked(row.node)"
+                                :disabled="!canTick(row.node)"
+                                @change="toggle(row.node, row.isExtra)"
+                            />
+                            <span v-if="row.node.kind === 'object'" class="object-icon">▱</span>
+                            <span>{{ row.node.label }}</span>
+                            <span v-if="row.node.hint" class="tree-picker-hint">{{ row.node.hint }}</span>
+                            <span v-if="row.node.present" class="tree-picker-hint">already there</span>
+                        </label>
+                    </div>
+                </template>
             </div>
 
             <div class="tree-picker-footer">
-                <button type="button" class="tree-picker-add" :disabled="!picked.length" @click="add">
-                    Add{{ picked.length ? ` ${picked.length}` : '' }}
+                <button type="button" class="tree-picker-add" :disabled="!pickedCount" @click="add">
+                    Add{{ pickedCount ? ` ${pickedCount}` : '' }}
                 </button>
             </div>
         </div>
@@ -216,6 +267,15 @@
 .tree-picker-rows {
     max-height: 320px;
     overflow-y: auto;
+}
+
+/* The title of a group, when there is more than one */
+.tree-picker-group {
+    padding: 6px 4px 2px;
+
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
 }
 
 .tree-picker-row {

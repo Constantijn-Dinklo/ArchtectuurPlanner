@@ -11,7 +11,7 @@
     import { getConnectionKindInfo } from '../../types/connection.types';
     import { CONNECTION_END_TYPES, FILE_TYPES, type FileType } from '../../types/resource.type';
     import type { ConnectionEnd, ConnectionEndTarget, InformationOption } from '../../types/connectionEnd.types';
-    import type { PickNode, Picked, TreeItem } from '../../types/informationTree.types';
+    import type { PickGroup, PickNode, Picked, TreeItem } from '../../types/informationTree.types';
     import ExpandableDetailRow from './ExpandableDetailRow.vue';
     import InformationEditor from './InformationEditor.vue';
 
@@ -34,10 +34,16 @@
         // What can be picked to go through a part
         getPickNodes: (end: ConnectionEnd) => PickNode[];
         pickEmpty?: string;
+        // The title of what can be picked, next to an extra group
+        pickTitle?: string;
+        // A group of its own in the picker of a part, picked for something else (addExtra)
+        getExtraGroup?: (end: ConnectionEnd) => PickGroup | undefined;
         // The resource itself, which cannot be picked
         excludeResourceId?: string;
     }>(), {
         pickEmpty: undefined,
+        pickTitle: undefined,
+        getExtraGroup: undefined,
         excludeResourceId: undefined
     });
 
@@ -48,6 +54,7 @@
         // index: the position of the end in ends
         removeEnd: [index: number];
         add: [index: number, picked: Picked[]];
+        addExtra: [index: number, picked: Picked[]];
         remove: [index: number, item: TreeItem<string[]>];
     }>();
 
@@ -188,8 +195,11 @@
                     :nodes="getPickNodes(part.end)"
                     :empty-text="informationEmptyText"
                     :pick-empty="pickEmpty"
+                    :pick-title="pickTitle"
+                    :extra="getExtraGroup?.(part.end)"
                     :remove-title="item => item.data.length ? 'Remove: this no longer goes through it' : undefined"
                     @add="picked => emit('add', part.index, picked)"
+                    @add-extra="picked => emit('addExtra', part.index, picked)"
                     @remove="item => emit('remove', part.index, item)"
                 />
             </ExpandableDetailRow>

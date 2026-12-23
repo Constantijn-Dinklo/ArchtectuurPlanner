@@ -40,6 +40,13 @@ export interface PickNode {
     children: PickNode[];
 }
 
+// A group of its own in the picker, for picking that does something else, e.g. what is already here that nothing brings.
+// Ticking an object there takes it whole: what is in it cannot be left out
+export interface PickGroup {
+    title: string;
+    nodes: PickNode[];
+}
+
 // What was picked: a field, or an object without what was left out of it. into: the object it goes in, when that is
 // already there; otherwise it goes on its own
 export interface Picked {
