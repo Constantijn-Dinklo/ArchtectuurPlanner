@@ -131,15 +131,14 @@ export function useFlowRepairService() {
         }));
     }
 
-    // A place that does not have the information yet could send it, for now only a field, through a connection that lets
-    // anything through (apis and connections without a chosen way come later)
+    // A place that does not have the information yet could send it, through a connection that lets anything through
+    // (apis and connections without a chosen way come later). An object goes with everything in it, so not to a place
+    // that only holds fields. A part of an object that already comes from there goes in that object there
     function toSender(place: Place, entry: Entry): FlowSender | undefined {
         const { resourceId, dataSection, connection } = place;
-        if (entry.kind !== 'field' || getHoldingEntries(resourceId, dataSection, entry.informationId).length) return undefined;
-        // A part of an object that already comes from there would have to go in that object there: not yet
-        if (entry.parentEntryId && informationFlowStore.getFlowsIntoEntry(entry.parentEntryId).some(flow =>
-            flow.source.resourceId === resourceId && flow.source.dataSection === dataSection
-        )) return undefined;
+        if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return undefined;
+        const sender = resourceStore.getResource(resourceId);
+        if (entry.kind === 'object' && (!sender || findDataSection(sender.type, dataSection)?.onlyFields)) return undefined;
         if (connection) {
             const rule = getConnectionKindRule(connection.kind);
             if (!rule.carriesInformation || rule.throughApiOfSource) return undefined;

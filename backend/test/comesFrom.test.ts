@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 
-// From App B, say that a field it has (that nothing brings yet) comes from somewhere it is not yet
-describe('a field that comes from somewhere it is not yet', () => {
+// From App B, say that a field or object it has (that nothing brings yet) comes from somewhere it is not yet
+describe('information that comes from somewhere it is not yet', () => {
     let client: TestClient;
     let viewId: string;
 
@@ -29,6 +29,20 @@ describe('a field that comes from somewhere it is not yet', () => {
         const field = informationFields.find((candidate: any) => candidate.fieldName === fieldName);
         const entry = getResource(resources, resourceId).information[dataSection].find((candidate: any) => candidate.informationId === field.id);
         return { fieldId: field.id as string, entryId: entry.entryId as string };
+    }
+
+    // A new field or object that nothing brings, loose or in the entry of an object
+    async function addEntry(resourceId: string, dataSection: string, kind: 'field' | 'object', name: string, parentEntryId?: string) {
+        const body = kind === 'field'
+            ? { informationField: { fieldName: name, parentEntryId } }
+            : { informationObject: { objectName: name, parentEntryId } };
+        await client.post(`/resources/${resourceId}/information/${dataSection}/${kind}s`, body).expect(201);
+        const { resources, informationFields, informationObjects } = (await client.get('/resources').expect(200)).body;
+        const information = (kind === 'field' ? informationFields : informationObjects)
+            .find((candidate: any) => (candidate.fieldName ?? candidate.objectName) === name);
+        const entry = getResource(resources, resourceId).information[dataSection]
+            .find((candidate: any) => candidate.informationId === information.id);
+        return { informationId: information.id as string, entryId: entry.entryId as string };
     }
 
     function getResource(resources: any[], resourceId: string) {
@@ -174,33 +188,151 @@ describe('a field that comes from somewhere it is not yet', () => {
         expect(await getFlows()).toEqual([]);
     });
 
-    // Until objects come along (#5): it would have to go in the Form that App A already sends, not loose
-    it('is refused for a part of an object that already comes from the sender', async () => {
+    it('puts a part of an object that already comes from the sender in the object there, with a flow inside the one of the object', async () => {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');
         const connectionId = await connect(appA, appB);
-        await client.post(`/resources/${appA}/information/output/objects`, { informationObject: { objectName: 'Form' } }).expect(201);
-        const { informationObjects: [form] } = (await client.get('/resources').expect(200)).body;
-        const sent = (await client.post('/informationFlows', {
+        const sentForm = await addEntry(appA, 'output', 'object', 'Form');
+        const formFlow = (await client.post('/informationFlows', {
             kind: 'object',
-            informationId: form.id,
+            informationId: sentForm.informationId,
             source: { resourceId: appA, dataSection: 'output' },
             target: { resourceId: appB, dataSection: 'input' },
             connectionId
         }).expect(201)).body;
-        await client.post(`/resources/${appB}/information/input/fields`, {
-            informationField: { fieldName: 'phone', parentEntryId: sent.target.entryId }
-        }).expect(201);
-        const phone = (await getDataSection(appB, 'input')).find((entry: any) => entry.parentEntryId === sent.target.entryId);
+        const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.target.entryId);
 
-        const refused = await comesFrom(
+        await comesFrom(
             { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
             { resourceId: appA, dataSection: 'output' },
             connectionId
+        ).expect(201);
+
+        const output = await getDataSection(appA, 'output');
+        const sentPhone = output.find((entry: any) => entry.informationId === phone.informationId);
+        expect(output).toHaveLength(2);
+        expect(sentPhone).toMatchObject({ kind: 'field', parentEntryId: sentForm.entryId });
+        expect(await getFlows()).toContainEqual(expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: sentPhone.entryId },
+            target: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
+            connectionId
+        }));
+        // It goes with the flow of the object
+        await client.delete(`/informationFlows/${formFlow.id}`).expect(200);
+        expect(await getFlows()).toEqual([]);
+    });
+
+    it('copies an object with everything in it, also further down, with a flow into each entry that was there', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const connectionId = await connect(appA, appB);
+        const form = await addEntry(appB, 'input', 'object', 'Form');
+        const email = await addEntry(appB, 'input', 'field', 'email', form.entryId);
+        const address = await addEntry(appB, 'input', 'object', 'Address', form.entryId);
+        const street = await addEntry(appB, 'input', 'field', 'street', address.entryId);
+
+        await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        ).expect(201);
+
+        const output = await getDataSection(appA, 'output');
+        const copyOf = (informationId: string) => output.find((entry: any) => entry.informationId === informationId);
+        expect(output).toHaveLength(4);
+        expect(copyOf(form.informationId)).toMatchObject({ kind: 'object', parentEntryId: null });
+        expect(copyOf(email.informationId)).toMatchObject({ kind: 'field', parentEntryId: copyOf(form.informationId).entryId });
+        expect(copyOf(address.informationId)).toMatchObject({ kind: 'object', parentEntryId: copyOf(form.informationId).entryId });
+        expect(copyOf(street.informationId)).toMatchObject({ kind: 'field', parentEntryId: copyOf(address.informationId).entryId });
+        // Nothing new in App B
+        expect(await getDataSection(appB, 'input')).toHaveLength(4);
+
+        const flows = await getFlows();
+        expect(flows).toHaveLength(4);
+        for(const { informationId, entryId } of [form, email, address, street]) {
+            expect(flows).toContainEqual(expect.objectContaining({
+                informationId,
+                source: { resourceId: appA, dataSection: 'output', entryId: copyOf(informationId).entryId },
+                target: { resourceId: appB, dataSection: 'input', entryId },
+                connectionId
+            }));
+        }
+    });
+    it('brings along a part that already arrives from somewhere else, with a second flow into its entry', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const appC = await addResource('application', 'App C');
+        const fromA = await connect(appA, appB);
+        const fromC = await connect(appC, appB);
+        const form = await addEntry(appB, 'input', 'object', 'Form');
+        const sentEmail = await addEntry(appC, 'output', 'field', 'email');
+        const emailFlow = (await client.post('/informationFlows', {
+            kind: 'field',
+            informationId: sentEmail.informationId,
+            source: { resourceId: appC, dataSection: 'output' },
+            target: { resourceId: appB, dataSection: 'input', parentEntryId: form.entryId },
+            connectionId: fromC
+        }).expect(201)).body;
+
+        await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            fromA
+        ).expect(201);
+
+        const output = await getDataSection(appA, 'output');
+        const copiedForm = output.find((entry: any) => entry.informationId === form.informationId);
+        const copiedEmail = output.find((entry: any) => entry.informationId === sentEmail.informationId);
+        expect(copiedEmail).toMatchObject({ kind: 'field', parentEntryId: copiedForm.entryId });
+        expect(await getDataSection(appB, 'input')).toHaveLength(2);
+        const intoEmail = (await getFlows()).filter((flow: any) => flow.target.entryId === emailFlow.target.entryId);
+        expect(intoEmail).toHaveLength(2);
+        expect(intoEmail).toContainEqual(expect.objectContaining({ source: emailFlow.source, connectionId: fromC }));
+        expect(intoEmail).toContainEqual(expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: copiedEmail.entryId },
+            connectionId: fromA
+        }));
+    });
+
+    it('sends a part on its own when nothing brings the object it is in', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const connectionId = await connect(appA, appB);
+        const form = await addEntry(appB, 'input', 'object', 'Form');
+        const email = await addEntry(appB, 'input', 'field', 'email', form.entryId);
+
+        await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        ).expect(201);
+
+        const output = await getDataSection(appA, 'output');
+        expect(output).toEqual([expect.objectContaining({ kind: 'field', informationId: email.informationId, parentEntryId: null })]);
+        expect(await getFlows()).toEqual([expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            connectionId
+        })]);
+    });
+
+    it('is refused for an object from a data section that only holds fields', async () => {
+        const database = await addResource('database', 'Database');
+        const table = await addResource('table', 'Customers', database);
+        const appB = await addResource('application', 'App B');
+        const connectionId = await connect(database, appB);
+        const form = await addEntry(appB, 'input', 'object', 'Form');
+        await addEntry(appB, 'input', 'field', 'email', form.entryId);
+
+        const refused = await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+            { resourceId: table, dataSection: 'contains' },
+            connectionId
         ).expect(400);
 
-        expect(refused.body.error).toMatch(/object it is in already comes from there/);
-        expect(await getDataSection(appA, 'output')).toHaveLength(1);
-        expect(await getFlows()).toHaveLength(1);
+        expect(refused.body.error).toMatch(/only holds fields/);
+        expect(await getDataSection(table, 'contains')).toEqual([]);
+        expect(await getFlows()).toEqual([]);
     });
+
 });

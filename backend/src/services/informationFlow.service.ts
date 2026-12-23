@@ -261,49 +261,75 @@ export interface ComesFrom {
 
 // "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
 // it yet, and could send it there (the source): of another resource through the connection, of the same resource, or
-// of its parent. The information is put there loose with the same id, and a flow goes from it into the entry that is
-// already there. One step back: what nothing brings is now there. Sources are not touched
+// of its parent. The information is put there with the same id, an object with everything in it here, also what
+// already arrives here another way. A flow goes from each new entry into the entry that is already here: what already
+// arrives gets a second flow. It goes in the object there that already sends the object it is in here, otherwise
+// loose. One step back: what nothing brings is now there. Sources are not touched
 export async function addComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
     const targetResource = await findResource(user, target.resourceId);
-    const entry = targetResource && getEntries(targetResource, target.dataSection).find((candidate) => candidate.entryId.toString() === target.entryId);
+    const targetEntries = targetResource ? getEntries(targetResource, target.dataSection) : [];
+    const entry = targetEntries.find((candidate) => candidate.entryId.toString() === target.entryId);
     if(!entry) throw new Error("This information is no longer there");
-    if(entry.kind !== 'field') throw new Error("Only a field can be said to come from somewhere yet");
     if(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId })) {
         throw new Error("Something already brings it here: it cannot come from somewhere else as well");
     }
     const informationId = entry.informationId.toString();
-    // There it would have to go in the object that already sends to it (#5), not loose
-    if(entry.parentEntryId && await InformationFlow.exists({
-        environmentId: user.environmentId,
-        'target.entryId': entry.parentEntryId,
-        'source.resourceId': source.resourceId,
-        'source.dataSection': source.dataSection
-    })) {
-        throw new Error("The object it is in already comes from there: it cannot come from there on its own yet");
-    }
 
     const { path, source: sender } = await checkFlowRoute(user, { source, target });
-    const route = { path: [{ kind: entry.kind, informationId }], sourceId: source.resourceId, targetId: target.resourceId };
-    if(path === 'connection') {
-        if(!connectionId) throw new Error("A flow goes through one connection");
-        await checkFlowConnection(user, route, connectionId);
+    const way = path === 'connection' ? connectionId ?? null : null;
+    if(path === 'connection' && !way) throw new Error("A flow goes through one connection");
+    if(entry.kind === 'object' && isOnlyFields(sender.type, source.dataSection)) {
+        throw new Error(`${describeType(sender.type, true)} only holds fields: it cannot send an object`);
     }
     if(findHoldingEntry(sender, source.dataSection, entry.kind, informationId)) {
         throw new Error(`${sender.name} already has this ${entry.kind} in its ${source.dataSection}: link it from there instead`);
     }
 
-    const copyId = await pushEntry(user, source.resourceId, source.dataSection, entry.kind, informationId, null);
+    // The object here it is in, when that already comes from there this way: the copy goes in the object it comes from
+    const objectFlow = entry.parentEntryId ? await InformationFlow.findOne({
+        environmentId: user.environmentId,
+        'target.entryId': entry.parentEntryId,
+        'source.resourceId': source.resourceId,
+        'source.dataSection': source.dataSection,
+        connectionId: way
+    }) : null;
+    const sendingObjectId = objectFlow?.source.entryId.toString() ?? null;
+
+    // The entries to copy, the outermost first, and what each one brings in the objects it goes along with
+    const copied = [entry, ...getEntriesWithin(targetEntries, target.entryId)];
+    const own = { kind: entry.kind, informationId };
+    const paths = new Map<string, InformationPath>([[target.entryId, objectFlow ? [...await getFlowPath(user, objectFlow), own] : [own]]]);
+    for(const child of copied.slice(1)) {
+        paths.set(child.entryId.toString(), [...paths.get(child.parentEntryId!.toString())!, { kind: child.kind, informationId: child.informationId.toString() }]);
+    }
+    if(way) {
+        for(const copiedPath of paths.values()) {
+            await checkFlowConnection(user, { path: copiedPath, sourceId: source.resourceId, targetId: target.resourceId }, way);
+        }
+    }
+
+    const copyIds = new Map<string, string>();
     try {
-        return await createFlow(user, {
-            kind: entry.kind,
-            informationId,
-            source: { ...source, entryId: copyId },
-            target,
-            connectionId: path === 'connection' ? connectionId : null
-        });
+        for(const copiedEntry of copied) {
+            const entryId = copiedEntry.entryId.toString();
+            const parentCopyId = copiedEntry === entry ? sendingObjectId : copyIds.get(copiedEntry.parentEntryId!.toString())!;
+            copyIds.set(entryId, await pushEntry(user, source.resourceId, source.dataSection, copiedEntry.kind, copiedEntry.informationId.toString(), parentCopyId));
+        }
+        const route: FlowRoute = {
+            source: { resourceId: source.resourceId, dataSection: source.dataSection },
+            target: { resourceId: target.resourceId, dataSection: target.dataSection },
+            connectionId: way
+        };
+        const flows = [];
+        for(const copiedEntry of copied) {
+            const entryId = copiedEntry.entryId.toString();
+            flows.push(await insertFlow(user, copiedEntry.kind, copiedEntry.informationId.toString(), route, copyIds.get(entryId)!, entryId));
+        }
+        return flows[0]!;
     }
     catch(err) {
-        await removeEntry(user, source.resourceId, source.dataSection, copyId);
+        const copyId = copyIds.get(target.entryId);
+        if(copyId) await removeEntry(user, source.resourceId, source.dataSection, copyId);
         throw err;
     }
 }
