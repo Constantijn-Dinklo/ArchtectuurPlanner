@@ -23,9 +23,9 @@ export function useDataSectionInformationService() {
     const informationFlowStore = useInformationFlowStore();
     const pickingService = useInformationPickingService();
 
-    // The flow that brings this entry its information, if there is one
-    function getArrivingFlow(entry: Entry): InformationFlow | undefined {
-        return informationFlowStore.getFlowsIntoEntry(entry.entryId)[0];
+    // The flows that bring this entry its information: none, one, or more when it arrives from more than one place
+    function getArrivingFlows(entry: Entry): InformationFlow[] {
+        return informationFlowStore.getFlowsIntoEntry(entry.entryId);
     }
 
     // What is loose in the data section, split in what arrived through a flow and what is there without one. What is in an
@@ -33,8 +33,8 @@ export function useDataSectionInformationService() {
     function getSplit(resourceId: string, dataSection: DataSection) {
         const entries = resourceStore.getLooseEntries(resourceId, dataSection);
         return {
-            arrived: entries.filter(entry => getArrivingFlow(entry)),
-            withoutFlow: entries.filter(entry => !getArrivingFlow(entry))
+            arrived: entries.filter(entry => getArrivingFlows(entry).length),
+            withoutFlow: entries.filter(entry => !getArrivingFlows(entry).length)
         };
     }
 
@@ -43,13 +43,24 @@ export function useDataSectionInformationService() {
         return resourceStore.getEntries(resourceId, dataSection).filter(entry => entry.informationId === informationId);
     }
 
-    // Where the information of an entry came from: the resource that sent it, also when it was forwarded inside this one
+    // The resources that sent the information of an entry, also when it was forwarded inside this one, each once
+    function getSenders(entry: Entry, seen = new Set<string>()): string[] {
+        if (seen.has(entry.entryId)) return [];
+        seen.add(entry.entryId);
+        const senders = getArrivingFlows(entry).flatMap(flow => {
+            if (flow.source.resourceId !== flow.target.resourceId) return [resourceStore.getResource(flow.source.resourceId)?.name ?? 'Unknown'];
+            const source = resourceStore.getEntry(flow.source.entryId);
+            return source ? getSenders(source, seen) : [];
+        });
+        return [...new Set(senders)];
+    }
+
+    // Where the information of an entry came from, e.g. "from App A and App C"
     function getOrigin(entry: Entry): string {
-        const flow = getArrivingFlow(entry);
-        if (!flow) return 'without a flow';
-        if (flow.source.resourceId !== flow.target.resourceId) return `from ${resourceStore.getResource(flow.source.resourceId)?.name ?? 'Unknown'}`;
-        const source = resourceStore.getEntry(flow.source.entryId);
-        return source ? getOrigin(source) : 'without a flow';
+        const senders = getSenders(entry);
+        if (!senders.length) return 'without a flow';
+        const last = senders.pop()!;
+        return senders.length ? `from ${senders.join(', ')} and ${last}` : `from ${last}`;
     }
 
     // What sets an entry apart: the object it is in, or where a loose one came from
@@ -108,7 +119,7 @@ export function useDataSectionInformationService() {
     // it comes from, so only the first place in a chain can warn. There it is fine when the resource is the source of
     // the information; without a source it warns that it has none, otherwise it is an error that nothing brings it here
     function getMissingFlowNote(resourceId: string, entry: Entry): RowNote | undefined {
-        if (getArrivingFlow(entry)) return undefined;
+        if (getArrivingFlows(entry).length) return undefined;
         const source = entry.kind === 'field'
             ? informationFieldStore.getInformationField(entry.informationId)?.source
             : informationObjectStore.getInformationObject(entry.informationId)?.source;
@@ -118,5 +129,5 @@ export function useDataSectionInformationService() {
         return { text: `Nothing brings it here from ${sourceName}`, tone: 'error' };
     }
 
-    return { getArrivingFlow, getSplit, getHoldingEntries, getEntryHint, getPickNodes, addPicked, getMissingFlowNote };
+    return { getArrivingFlows, getSplit, getHoldingEntries, getEntryHint, getPickNodes, addPicked, getMissingFlowNote };
 }

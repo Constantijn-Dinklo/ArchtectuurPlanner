@@ -40,9 +40,10 @@
     // What a row needs to act on its entry
     interface Row {
         entry: Entry;
-        flow?: InformationFlow;
-        // What came along in an object came the same way as the object
-        viaFlow?: InformationFlow;
+        // The flows that bring it here; more than one when it arrives from more than one place
+        flows: InformationFlow[];
+        // The connections it comes through. What came along in an object came the same way as the object
+        viaFlows: InformationFlow[];
         // Where information without a flow can be linked from again
         repairs: FlowRepair[];
     }
@@ -63,7 +64,7 @@
     }
 
     function toItem(entry: Entry, inObject: boolean): TreeItem<Row> {
-        const flow = dataSectionInformationService.getArrivingFlow(entry);
+        const flows = dataSectionInformationService.getArrivingFlows(entry);
         return {
             key: entry.entryId,
             kind: entry.kind,
@@ -71,13 +72,13 @@
             // In an object, the object already says which one it is
             hint: inObject ? undefined : dataSectionInformationService.getEntryHint(props.resourceId, props.dataSection, entry),
             note: getNote(entry),
-            marker: flow ? '↳' : undefined,
+            marker: flows.length ? '↳' : undefined,
             children: resourceStore.getChildEntries(entry.entryId).map(child => toItem(child, true)),
             data: {
                 entry,
-                flow,
-                viaFlow: flow?.connectionId && !getCarryingFlow(flow) ? flow : undefined,
-                repairs: flow ? [] : flowRepairService.getRepairs(props.resourceId, props.dataSection, entry)
+                flows,
+                viaFlows: flows.filter(flow => flow.connectionId && !getCarryingFlow(flow)),
+                repairs: flows.length ? [] : flowRepairService.getRepairs(props.resourceId, props.dataSection, entry)
             }
         };
     }
@@ -85,7 +86,7 @@
     const items = computed(() => props.entries.map(entry => toItem(entry, !!entry.parentEntryId)));
 
     function getRemoveTitle(item: TreeItem<Row>) {
-        if (!props.removable || (props.keepArrived && item.data.flow)) return undefined;
+        if (!props.removable || (props.keepArrived && item.data.flows.length)) return undefined;
         return item.kind === 'object' ? 'Remove, with everything in it' : 'Remove';
     }
 
@@ -127,7 +128,7 @@
         @remove="item => resourceStore.removeInformation(resourceId, dataSection, item.data.entry.entryId)"
     >
         <template #extra="{ item }">
-            <ViaConnection v-if="item.data.viaFlow" :flow="item.data.viaFlow" @click.stop />
+            <ViaConnection v-for="flow in item.data.viaFlows" :key="flow.id" :flow="flow" @click.stop />
 
             <button
                 v-if="item.data.repairs.length === 1"
