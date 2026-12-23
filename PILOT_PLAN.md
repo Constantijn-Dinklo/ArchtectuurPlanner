@@ -79,7 +79,7 @@ Decided (2026-12-23):
 - **An object goes with everything in it**, also the parts that already arrive at App B another way. Those parts get a second flow into the entry App B already has: an entry can arrive from more than one place
 - **Through an api, the api gets everything that was copied** (the user chose it on purpose, so "only by hand" still holds). Parts the api now carries that App A does not send on are fine as a warning for now
 - **Linking again through an api adds to the api as well** (2026-12-23): App A already has `email` and is connected to App B through an api that does not carry it yet. "Already has it" offers it, and picking it adds `email` to the api (`carryPath`), in the object around it there. Only when linking an entry that is already there: Receives from and sending forward still refuse what the api does not carry
-- **A connection without a chosen way** (`undecided`) offers App A's apis (the first fills the connection, as in Receives from) and always "unknown way", also when App A has apis: picking that makes the connection `unknown`. An `unknown` connection that is already there is offered like any other
+- **A connection without a chosen way** (`undecided`) offers App A's apis (the first fills the connection, as in Receives from) and always "unknown way", also when App A has apis: picking that makes the connection `unknown`. An `unknown` connection that is already there is offered like any other. It saves a step: without it the way has to be chosen in Receives from first, and only then is App A offered on the entry
 - **A part whose object already comes from App A** (`phone` in Form, but App A's Form has no `phone`): App A gets it in the Form entry that sends to App B, and on the api in its Form
 - **A part whose object nothing brings** (`email` in Form): App A gets it loose, with a flow into the `email` in App B's Form. For the whole object, use the menu on the object
 - **Merging two ids that are the same** (App A already has its own `email` with another id) is not part of this step: see Later
@@ -93,6 +93,13 @@ Decided (2026-12-23):
 - [ ] 3. In the details: "Link again" becomes one dropdown "Where does it come from?", always a dropdown (also with one option), on an entry that nothing brings. Two groups: "Already has it" (linking again, as now) and "Could send it" (comes from), one line per place, e.g. "App A output (via api Orders)", "App A output (unknown way)"
 - [ ] 4. In Receives from: the picker for what App A sends also offers what App B already has that nothing brings, in its own group
 - [ ] 5. Tests on a throwaway database: a field, an object with an object in it, a part that already arrives (gets a second flow), a part whose object already comes from the sender, a loose part, an api connection (added to the api), an `undecided` connection (becomes the api or `unknown`)
+
+## Rare cases to check
+
+Cases that seldom happen and are easy to break without noticing. Check them now and then, by hand or with a test.
+
+- [ ] **Two connections the same way between the same two**: nothing in the backend (`createConnection`, `updateConnection`) refuses a second connection through the same api, or a second `unknown` or `undecided` one, from App A to App B. Two undecided ones each get their own options in the dropdown, with the same labels. The Receives from picker and the "Where does it come from?" dropdown do not offer a way that is already taken, so it only happens through the api directly
+- [ ] **"Comes from" through an undecided connection that fails half way**: the connection goes back to `undecided`. Going back is refused when a flow is left on the connection; the original error is still reported, but the connection then keeps its new way with nothing on it
 
 ## Questions to the user (later)
 
