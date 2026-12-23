@@ -8,7 +8,7 @@
     import { usePartService } from '../../services/part.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { useInformationPickingService } from '../../services/informationPicking.service';
-    import { useFlowRepairService, type FlowSender } from '../../services/flowRepair.service';
+    import { useFlowRepairService } from '../../services/flowRepair.service';
     import { useApiStore } from '../../stores/api.store';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { Select } from 'primevue';
@@ -169,8 +169,7 @@
             addPlaceholder: `+ ${verb}…`,
             emptyText: isScript.value ? 'Nothing written yet' : 'Nothing sent yet',
             informationEmptyText: isScript.value ? 'Nothing written through this yet' : 'Nothing sent through this yet',
-            pickEmpty: 'Nothing to send this way',
-            pickTitle: 'What can be sent'
+            pickEmpty: 'Nothing to send this way'
         };
     });
 
@@ -269,55 +268,36 @@
 
     // <-- "Comes from": what this resource already has that nothing brings, said to come from the other end -->
 
-    // How an entry here could come from the data section the other end sends from, through this end: its connection.
-    // A table or file has no connection of its own: it goes through the one of its database or file location, which
-    // has its way already
-    function getSenderThrough(end: ConnectionEnd, entry: Entry, flowEnds: NonNullable<ReturnType<typeof getFlowEnds>>): FlowSender | undefined {
-        const { source, target } = flowEnds;
-        return flowRepairService.getSenders(target.resourceId, target.dataSection, entry).find(sender =>
-            sender.source.resourceId === source.resourceId && sender.source.dataSection === source.dataSection &&
-            (end.connectionId ? sender.connectionId === end.connectionId : !sender.way)
-        );
-    }
-
     // Only in Receives from: the entries here that nothing brings and that could come from the other end this way, in
     // the objects they are in. An object that something brings is only shown for what is in it
-    function getExtraGroup(end: ConnectionEnd): PickGroup | undefined {
+    function getComesFromGroup(end: ConnectionEnd): PickGroup | undefined {
         const flowEnds = isIncoming.value ? getFlowEnds(end.resourceId) : undefined;
         if (!flowEnds) return undefined;
-        const { resourceId, dataSection } = flowEnds.target;
-        const toNodes = (entries: Entry[], inObject: boolean): PickNode[] => {
-            const objectsFirst = [...entries].sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
-            return objectsFirst.flatMap((entry): PickNode[] => {
-                const children = toNodes(resourceStore.getChildEntries(entry.entryId), true);
-                const canComeFrom = !getArrivingFlows(entry).length && !!getSenderThrough(end, entry, flowEnds);
-                if (!canComeFrom && !children.length) return [];
-                return [{
-                    key: entry.entryId,
-                    kind: entry.kind,
-                    informationId: entry.informationId,
-                    entryId: entry.entryId,
-                    label: resourceStore.getInformationName(entry.kind, entry.informationId),
-                    // In an object, the object already says which one it is
-                    hint: inObject ? undefined : getEntryHint(resourceId, dataSection, entry),
-                    unpickable: !canComeFrom,
-                    children
-                }];
-            });
-        };
-        return { title: 'Already here, nothing brings it yet', nodes: toNodes(resourceStore.getLooseEntries(resourceId, dataSection), false) };
+        const { target } = flowEnds;
+        const nodes = pickingService.fromEntries(resourceStore.getLooseEntries(target.resourceId, target.dataSection), {
+            isPresent: () => false,
+            allowsEntry: entry => !getArrivingFlows(entry).length && !!getSenderOf(end, entry),
+            // In an object, the object already says which one it is
+            hint: entry => entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry)
+        });
+        return { title: 'Already here, nothing brings it yet', nodes };
+    }
+
+    // How an entry here comes from the data section the other end sends from, through this end's connection
+    function getSenderOf(end: ConnectionEnd, entry: Entry) {
+        const flowEnds = getFlowEnds(end.resourceId);
+        return flowEnds && flowRepairService.findSender(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
     }
 
     // Each picked one comes from the other end: it gets the same information, with a flow from there into the entry here
     async function addComesFrom(index: number, picked: Picked[]) {
         const end = ends.value[index];
-        const flowEnds = end && getFlowEnds(end.resourceId);
-        if (!end || !flowEnds) return;
-        const { resourceId, dataSection } = flowEnds.target;
+        const target = end && getFlowEnds(end.resourceId)?.target;
+        if (!end || !target) return;
         for (const { node } of picked) {
             const entry = resourceStore.getEntry(node.entryId);
-            const sender = entry && getSenderThrough(end, entry, flowEnds);
-            if (entry && sender) await flowRepairService.comeFrom(resourceId, dataSection, entry, sender);
+            const sender = entry && getSenderOf(end, entry);
+            if (entry && sender) await flowRepairService.comeFrom(target.resourceId, target.dataSection, entry, sender);
         }
     }
 
@@ -360,7 +340,7 @@
         :get-pick-nodes="getPickNodes"
         :pick-empty="texts.pickEmpty"
         :pick-title="texts.pickTitle"
-        :get-extra-group="getExtraGroup"
+        :get-extra-group="getComesFromGroup"
         :get-part-spec="getPartSpec"
         :exclude-resource-id="resourceId"
         @connect="connect"

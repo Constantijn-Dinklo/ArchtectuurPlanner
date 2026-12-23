@@ -197,9 +197,14 @@ export function useFlowRepairService() {
         };
     }
 
-    // Only "Could send it", e.g. for what one connected resource could send (Receives from)
-    function getSenders(resourceId: string, dataSection: DataSection, entry: Entry): FlowSender[] {
-        return getPlaces(resourceId, dataSection).flatMap(place => toSenders(place, entry));
+    // How an entry that nothing brings could come from one data section through one connection (Receives from). Without
+    // a connection, through the one that reaches it without a way to choose: a table or file through the connection of
+    // its database or file location
+    function findSender(target: DataSectionRef, entry: Entry, source: DataSectionRef, connectionId: string | null): FlowSender | undefined {
+        return getPlaces(target.resourceId, target.dataSection).flatMap(place => toSenders(place, entry)).find(sender =>
+            sender.source.resourceId === source.resourceId && sender.source.dataSection === source.dataSection &&
+            (connectionId ? sender.connectionId === connectionId : !sender.way)
+        );
     }
 
     // Links it again: the flow from there, through the connection when it comes from another resource
@@ -225,5 +230,5 @@ export function useFlowRepairService() {
         });
     }
 
-    return { getWhereFrom, getSenders, repair, comeFrom };
+    return { getWhereFrom, findSender, repair, comeFrom };
 }

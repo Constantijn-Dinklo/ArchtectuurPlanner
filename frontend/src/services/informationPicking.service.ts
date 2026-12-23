@@ -10,6 +10,8 @@ interface EntryPickOptions {
     isPresent: (entry: Entry, path: InformationPath) => boolean;
     // Whether it may go there, e.g. through an api only what the api carries. By default anything
     allows?: (path: InformationPath) => boolean;
+    // Whether this entry may be picked, e.g. only what nothing brings yet. By default any
+    allowsEntry?: (entry: Entry) => boolean;
     // Only fields can go there (the columns of a table): objects only show what is in them
     fieldsOnly?: boolean;
     // What sets an entry apart from the same information elsewhere there
@@ -42,7 +44,7 @@ export function useInformationPickingService() {
             const own = { kind: entry.kind, informationId: entry.informationId };
             const path = [...around, own];
             const children = fromEntries(resourceStore.getChildEntries(entry.entryId), options, path);
-            const mayGo = allows(path) || allows([own]);
+            const mayGo = (allows(path) || allows([own])) && (options.allowsEntry?.(entry) ?? true);
             if (!mayGo && !children.length) return [];
             return [{
                 key: entry.entryId,

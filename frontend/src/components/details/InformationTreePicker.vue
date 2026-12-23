@@ -44,16 +44,19 @@
 
     const within = (node: PickNode): PickNode[] => node.children.flatMap(child => [child, ...within(child)]);
 
-    // In the extra group, what is in a ticked object goes along with it
-    const takenAlong = computed(() => {
-        const keys = new Set<string>();
+    // In the extra group what is ticked whole: each ticked one whose object is not ticked
+    const tickedExtra = computed(() => {
+        const tops: PickNode[] = [];
         const walk = (nodes: PickNode[]) => nodes.forEach(node => {
-            if (ticked.value.has(node.key)) within(node).forEach(each => keys.add(each.key));
+            if (ticked.value.has(node.key)) tops.push(node);
             else walk(node.children);
         });
         walk(extraNodes.value);
-        return keys;
+        return tops;
     });
+
+    // What is in those goes along with them
+    const takenAlong = computed(() => new Set(tickedExtra.value.flatMap(within).map(node => node.key)));
 
     const canTick = (node: PickNode) => !node.present && !node.unpickable && !takenAlong.value.has(node.key);
 
@@ -95,16 +98,7 @@
         return result;
     });
 
-    // In the extra group each ticked one whose object is not ticked, whole
-    const pickedExtra = computed(() => {
-        const result: Picked[] = [];
-        const walk = (nodes: PickNode[]) => nodes.forEach(node => {
-            if (ticked.value.has(node.key)) result.push({ node, leaveOut: [] });
-            else walk(node.children);
-        });
-        walk(extraNodes.value);
-        return result;
-    });
+    const pickedExtra = computed((): Picked[] => tickedExtra.value.map(node => ({ node, leaveOut: [] })));
 
     const pickedCount = computed(() => picked.value.length + pickedExtra.value.length);
 
