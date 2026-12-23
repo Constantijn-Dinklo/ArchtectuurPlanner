@@ -173,4 +173,34 @@ describe('a field that comes from somewhere it is not yet', () => {
         expect(await getDataSection(appA, 'output')).toEqual([]);
         expect(await getFlows()).toEqual([]);
     });
+
+    // Until objects come along (#5): it would have to go in the Form that App A already sends, not loose
+    it('is refused for a part of an object that already comes from the sender', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const connectionId = await connect(appA, appB);
+        await client.post(`/resources/${appA}/information/output/objects`, { informationObject: { objectName: 'Form' } }).expect(201);
+        const { informationObjects: [form] } = (await client.get('/resources').expect(200)).body;
+        const sent = (await client.post('/informationFlows', {
+            kind: 'object',
+            informationId: form.id,
+            source: { resourceId: appA, dataSection: 'output' },
+            target: { resourceId: appB, dataSection: 'input' },
+            connectionId
+        }).expect(201)).body;
+        await client.post(`/resources/${appB}/information/input/fields`, {
+            informationField: { fieldName: 'phone', parentEntryId: sent.target.entryId }
+        }).expect(201);
+        const phone = (await getDataSection(appB, 'input')).find((entry: any) => entry.parentEntryId === sent.target.entryId);
+
+        const refused = await comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        ).expect(400);
+
+        expect(refused.body.error).toMatch(/object it is in already comes from there/);
+        expect(await getDataSection(appA, 'output')).toHaveLength(1);
+        expect(await getFlows()).toHaveLength(1);
+    });
 });

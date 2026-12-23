@@ -122,9 +122,9 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         await refreshAfterChange();
     }
 
-    async function comesFrom(comesFrom: ComesFrom) {
+    async function comeFrom(request: ComesFrom) {
         try {
-            await api.post('/informationFlows/comesFrom', comesFrom);
+            await api.post('/informationFlows/comesFrom', request);
             await refreshAfterChange();
         }
         catch (error: any) {
@@ -143,5 +143,5 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         }
     }
 
-    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, comesFrom, removeFlows };
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, comeFrom, removeFlows };
 });

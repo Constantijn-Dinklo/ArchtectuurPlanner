@@ -99,6 +99,8 @@ export function useFlowRepairService() {
         return connection.description ? `${way}: ${connection.description}` : way;
     }
 
+    // The data section, which entry there when it has more than one, and the way from there, e.g.
+    // "App A output (unknown way)"
     function describePlace({ resourceId, dataSection, connection }: Place, hint?: string) {
         const way = connection ? ` (${describeWay(connection)})` : '';
         return `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${way}`;
@@ -134,6 +136,10 @@ export function useFlowRepairService() {
     function toSender(place: Place, entry: Entry): FlowSender | undefined {
         const { resourceId, dataSection, connection } = place;
         if (entry.kind !== 'field' || getHoldingEntries(resourceId, dataSection, entry.informationId).length) return undefined;
+        // A part of an object that already comes from there would have to go in that object there: not yet
+        if (entry.parentEntryId && informationFlowStore.getFlowsIntoEntry(entry.parentEntryId).some(flow =>
+            flow.source.resourceId === resourceId && flow.source.dataSection === dataSection
+        )) return undefined;
         if (connection) {
             const rule = getConnectionKindRule(connection.kind);
             if (!rule.carriesInformation || rule.throughApiOfSource) return undefined;
@@ -180,6 +186,7 @@ export function useFlowRepairService() {
         return places;
     }
 
+    // Both groups for an entry that nothing brings
     function getWhereFrom(resourceId: string, dataSection: DataSection, entry: Entry): WhereFrom {
         const places = getPlaces(resourceId, dataSection);
         const target = { resourceId, dataSection };
@@ -202,7 +209,7 @@ export function useFlowRepairService() {
 
     // It comes from there: the place gets the same information, with a flow from there into the entry
     function comeFrom(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowSender) {
-        return informationFlowStore.comesFrom({
+        return informationFlowStore.comeFrom({
             target: { resourceId, dataSection, entryId: entry.entryId },
             source: chosen.source,
             connectionId: chosen.connectionId

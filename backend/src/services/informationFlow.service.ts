@@ -253,16 +253,16 @@ export async function addInformationFlow(user: UserJwtPayload, flow: FlowToCreat
     return createFlow(user, { ...flow, connectionId });
 }
 
-// "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
-// it yet, and could send it there (the source): of another resource through the connection, of the same resource, or
-// of its parent. The information is put there with the same id, and a flow goes from it into the entry that is already
-// there. One step back: what nothing brings is now there. Sources are not touched
 export interface ComesFrom {
     target: { resourceId: string, dataSection: DataSection, entryId: string };
     source: { resourceId: string, dataSection: DataSection };
     connectionId?: string | null;
 }
 
+// "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
+// it yet, and could send it there (the source): of another resource through the connection, of the same resource, or
+// of its parent. The information is put there loose with the same id, and a flow goes from it into the entry that is
+// already there. One step back: what nothing brings is now there. Sources are not touched
 export async function addComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
     const targetResource = await findResource(user, target.resourceId);
     const entry = targetResource && getEntries(targetResource, target.dataSection).find((candidate) => candidate.entryId.toString() === target.entryId);
@@ -272,6 +272,15 @@ export async function addComesFrom(user: User, { target, source, connectionId }:
         throw new Error("Something already brings it here: it cannot come from somewhere else as well");
     }
     const informationId = entry.informationId.toString();
+    // There it would have to go in the object that already sends to it (#5), not loose
+    if(entry.parentEntryId && await InformationFlow.exists({
+        environmentId: user.environmentId,
+        'target.entryId': entry.parentEntryId,
+        'source.resourceId': source.resourceId,
+        'source.dataSection': source.dataSection
+    })) {
+        throw new Error("The object it is in already comes from there: it cannot come from there on its own yet");
+    }
 
     const { path, source: sender } = await checkFlowRoute(user, { source, target });
     const route = { path: [{ kind: entry.kind, informationId }], sourceId: source.resourceId, targetId: target.resourceId };
