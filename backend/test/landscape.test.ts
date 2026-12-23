@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { logIn, TestClient } from './helpers/login';
+import { logInToFreshEnvironment, TestClient } from './helpers/login';
 
 describe('a small landscape', () => {
     let client: TestClient;
 
     beforeEach(async () => {
-        client = await logIn();
+        client = await logInToFreshEnvironment();
     });
 
     it('reads back two applications, the connection between them and a field in an output', async () => {

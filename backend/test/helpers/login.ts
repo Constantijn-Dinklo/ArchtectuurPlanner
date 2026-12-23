@@ -22,7 +22,7 @@ export interface TestClient {
 // Adds a test user to a fresh environment and logs it in. There is no public signup, so the user and its organisation
 // are made directly; everything after that goes through the routes. The login cookie is secure, which a cookie jar does
 // not send over plain http, so it is passed on by hand
-export async function logIn(): Promise<TestClient> {
+export async function logInToFreshEnvironment(): Promise<TestClient> {
     const organisation = await Organisation.create({ name: 'Test organisation' });
     await User.create({
         email: EMAIL,
