@@ -6,7 +6,7 @@
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { useInformationNotesService } from '../../services/informationNotes.service';
     import { useFlowItemsService } from '../../services/flowItems.service';
-    import { useFlowRepairService, type FlowRepair } from '../../services/flowRepair.service';
+    import { useFlowRepairService, type FlowRepair, type FlowSender } from '../../services/flowRepair.service';
     import type { InformationFlow } from '../../stores/information/informationFlow.store';
     import type { DataSection, Entry } from '../../types/resource.type';
     import type { RowNote, TreeItem } from '../../types/informationTree.types';
@@ -45,8 +45,17 @@
         // The flows through a connection that bring it here, except what came along in an object: that came the same way
         // as the object
         viaFlows: InformationFlow[];
-        // Where information without a flow can be linked from again
-        repairs: FlowRepair[];
+        // Where information without a flow can come from: in two groups, without the empty one
+        whereFrom: WhereFromGroup[];
+    }
+
+    // One option of "Where does it come from?": link it again from where it already is, or say it comes from a place that
+    // does not have it yet
+    type WhereFromOption = ({ type: 'repair' } & FlowRepair) | ({ type: 'sender' } & FlowSender);
+
+    interface WhereFromGroup {
+        label: string;
+        items: WhereFromOption[];
     }
 
     const resourceStore = useResourceStore();
@@ -79,9 +88,23 @@
                 entry,
                 flows,
                 viaFlows: flows.filter(flow => flow.connectionId && !getCarryingFlow(flow)),
-                repairs: flows.length ? [] : flowRepairService.getRepairs(props.resourceId, props.dataSection, entry)
+                whereFrom: flows.length ? [] : getWhereFrom(entry)
             }
         };
+    }
+
+    function getWhereFrom(entry: Entry): WhereFromGroup[] {
+        const { repairs, senders } = flowRepairService.getWhereFrom(props.resourceId, props.dataSection, entry);
+        return [
+            { label: 'Already has it', items: repairs.map(repair => ({ type: 'repair' as const, ...repair })) },
+            { label: 'Could send it', items: senders.map(sender => ({ type: 'sender' as const, ...sender })) }
+        ].filter(group => group.items.length);
+    }
+
+    // Picking an option never happens by itself: it is always a choice in the dropdown, also when there is one
+    function chooseWhereFrom(entry: Entry, chosen: WhereFromOption | undefined) {
+        if (chosen?.type === 'repair') flowRepairService.repair(props.resourceId, props.dataSection, entry, chosen);
+        else if (chosen?.type === 'sender') flowRepairService.comeFrom(props.resourceId, props.dataSection, entry, chosen);
     }
 
     const items = computed(() => props.entries.map(entry => toItem(entry, !!entry.parentEntryId)));
@@ -137,26 +160,18 @@
                 @click.stop
             />
 
-            <button
-                v-if="item.data.repairs.length === 1"
-                type="button"
-                class="repair-button"
-                :title="`Link it again from ${item.data.repairs[0]!.label}`"
-                @click.stop="flowRepairService.repair(resourceId, dataSection, item.data.entry, item.data.repairs[0]!)"
-            >
-                <i class="pi pi-link" />
-                {{ item.data.repairs[0]!.label }}
-            </button>
             <Select
-                v-else-if="item.data.repairs.length > 1"
+                v-if="item.data.whereFrom.length"
                 :model-value="undefined"
-                :options="item.data.repairs"
+                :options="item.data.whereFrom"
                 option-label="label"
-                placeholder="Link from…"
+                option-group-label="label"
+                option-group-children="items"
+                placeholder="Where does it come from?"
                 size="small"
                 class="repair-select"
                 @click.stop
-                @change="event => event.value && flowRepairService.repair(resourceId, dataSection, item.data.entry, event.value)"
+                @change="event => chooseWhereFrom(item.data.entry, event.value)"
             />
         </template>
 
@@ -197,33 +212,6 @@
 </template>
 
 <style scoped>
-.repair-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 50%;
-    overflow: hidden;
-
-    padding: 1px 6px;
-    border: 1px solid #bfdbfe;
-    border-radius: 999px;
-    background: #eff6ff;
-
-    color: #1d4ed8;
-    font-size: 10px;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    cursor: pointer;
-}
-
-.repair-button:hover {
-    background: #dbeafe;
-}
-
-.repair-button .pi {
-    font-size: 9px;
-}
-
 .repair-select {
     max-width: 45%;
     font-size: 10px;

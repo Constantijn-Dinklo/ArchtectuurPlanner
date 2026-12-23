@@ -1,5 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
+import { useToast } from "primevue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
@@ -42,8 +43,18 @@ export interface FlowToAdd {
     leaveOut?: string[];
 }
 
+// "Comes from": an entry that nothing brings yet gets its information from a data section that does not have it yet.
+// That data section gets the same information, with a flow from there into the entry. connectionId: the connection
+// it goes through, when it comes from another resource
+export interface ComesFrom {
+    target: FlowEnd;
+    source: { resourceId: string; dataSection: DataSection };
+    connectionId: string | null;
+}
+
 export const useInformationFlowStore = defineStore('informationFlow', () => {
     const flows = ref<InformationFlow[]>([]);
+    const toast = useToast();
 
     const fetchInformationFlows = shareRequest(async () => {
         const res = await api.get<InformationFlow[]>('/informationFlows');
@@ -111,6 +122,16 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         await refreshAfterChange();
     }
 
+    async function comesFrom(comesFrom: ComesFrom) {
+        try {
+            await api.post('/informationFlows/comesFrom', comesFrom);
+            await refreshAfterChange();
+        }
+        catch (error: any) {
+            toast.add({ severity: 'warn', summary: error.response?.data?.error ?? 'Could not say where it comes from', life: 3000 });
+        }
+    }
+
     async function removeFlows(flowIds: string[]) {
         try {
             for (const flowId of flowIds) {
@@ -122,5 +143,5 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         }
     }
 
-    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, removeFlows };
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, comesFrom, removeFlows };
 });
