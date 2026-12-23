@@ -3,7 +3,8 @@ import { EntrySchema, IEntry } from './resource.model';
 
 export interface IApi extends Document {
     environmentId: Types.ObjectId;
-    applicationId: Types.ObjectId | null;
+    // The application or external element that publishes it
+    ownerId: Types.ObjectId;
     
     url: string;
     hasAuthentication: boolean;
@@ -19,7 +20,7 @@ const ApiSchema = new Schema<IApi>({
         required: true,
         index: true
     },
-    applicationId: {
+    ownerId: {
         type: Schema.Types.ObjectId,
         required: true,
         ref: 'Resource'

@@ -51,7 +51,7 @@
   const newKindOptions = computed(() => getKindOptions(getType(newSourceId.value), getType(newTargetId.value)));
   const needsApi = (kind: ConnectionKind) => !!getConnectionKindRule(kind).throughApiOfSource;
 
-  const newSourceApis = computed(() => newSourceId.value ? apiStore.getApplicationApis(newSourceId.value) : []);
+  const newSourceApis = computed(() => newSourceId.value ? apiStore.getOwnerApis(newSourceId.value) : []);
   const canAdd = computed(() =>
     !!newSourceId.value && !!newTargetId.value && newSourceId.value !== newTargetId.value &&
     newKindOptions.value.some(option => option.kind === newKind.value) &&
@@ -219,9 +219,9 @@
               @change="changeApi(data, ($event.target as HTMLSelectElement).value)"
             >
               <option value="" disabled>
-                {{ apiStore.getApplicationApis(data.source.id).length ? 'Choose the API' : 'The source has no APIs' }}
+                {{ apiStore.getOwnerApis(data.source.id).length ? 'Choose the API' : 'The source has no APIs' }}
               </option>
-              <option v-for="api in apiStore.getApplicationApis(data.source.id)" :key="api.id" :value="api.id">
+              <option v-for="api in apiStore.getOwnerApis(data.source.id)" :key="api.id" :value="api.id">
                 {{ api.url }}
               </option>
             </select>

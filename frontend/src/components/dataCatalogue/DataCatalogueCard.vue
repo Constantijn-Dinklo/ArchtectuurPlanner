@@ -194,7 +194,7 @@
                 <div class="card-property">
                     <span class="property-label">Source</span>
                     <Select
-                        :model-value="information?.source?.componentId ?? information?.source?.resourceId ?? null"
+                        :model-value="information?.source?.resourceId ?? null"
                         :options="sourceOptions"
                         option-group-label="label"
                         option-group-children="items"

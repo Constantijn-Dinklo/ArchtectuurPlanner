@@ -31,9 +31,6 @@ import { createFlow, FlowEndToCreate } from "./informationFlow.service";
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
-// The view node types of the canvas: a resource inside another one (a script, a file, a table) is a component there
-const OWN_VIEW_NODE_TYPES: ResourceType[] = ['application', 'database', 'fileLocation', 'server', 'external'];
-
 // <-- Reading -->
 
 export async function findResource(user: User, resourceId: string) {
@@ -194,7 +191,6 @@ export async function createResource(user: User, body: any) {
         environmentId: user.environmentId,
         viewId: body.viewId ?? parentNode?.viewId,
         entityId: resource._id,
-        entityType: OWN_VIEW_NODE_TYPES.includes(type) ? type : 'component',
         position: parentNode
             ? { x: parentNode.position.x + (siblings - 1) * 170, y: parentNode.position.y + 160 }
             : { x: Math.random() * 400, y: Math.random() * 400 }
@@ -289,7 +285,7 @@ export async function deleteResource(user: UserJwtPayload, resourceId: string) {
 export async function removeResourceFlows(user: User, resourceIds: string[]) {
     if(!resourceIds.length) return;
 
-    await Api.deleteMany({ environmentId: user.environmentId, applicationId: { $in: resourceIds } });
+    await Api.deleteMany({ environmentId: user.environmentId, ownerId: { $in: resourceIds } });
     await deletePartConnections(user, resourceIds);
 
     const touchingResources = {
@@ -305,7 +301,7 @@ export async function removeResourceFlows(user: User, resourceIds: string[]) {
 
     const sourcedHere = {
         environmentId: user.environmentId,
-        $or: [{ 'source.resourceId': { $in: resourceIds } }, { 'source.componentId': { $in: resourceIds } }]
+        'source.resourceId': { $in: resourceIds }
     };
     await InformationField.updateMany(sourcedHere, { $set: { source: null } });
     await InformationObject.updateMany(sourcedHere, { $set: { source: null } });

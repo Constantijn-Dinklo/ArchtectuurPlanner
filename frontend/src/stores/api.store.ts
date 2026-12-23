@@ -8,7 +8,8 @@ import type { Entry, Kind } from "../types/resource.type";
 
 export interface Api {
     id: string;
-    applicationId: string;
+    // The application or external element that publishes it
+    ownerId: string;
     url: string;
     hasAuthentication: boolean;
     // What is sent through this api, as entries of its own: in an object the parts of it the api carries
@@ -27,12 +28,12 @@ export const useApiStore = defineStore('api', () => {
         apis.value = data;
     }
 
-    async function commitApi(applicationId: string, url: string){
+    async function commitApi(ownerId: string, url: string){
         if(!url) { return; }
 
         const res = await api.post('/apis', {
             url: url,
-            applicationId: applicationId
+            ownerId
         });
         apis.value.push(res.data);
         return res.data as Api;
@@ -101,9 +102,9 @@ export const useApiStore = defineStore('api', () => {
         return apis.value.find((api) => api.id === id);
     }
 
-    function getApplicationApis(applicationId: string) {
-        return apis.value.filter((api) => api.applicationId === applicationId);
+    function getOwnerApis(ownerId: string) {
+        return apis.value.filter((api) => api.ownerId === ownerId);
     }
 
-    return { apis, fetchApis, commitApi, updateApi, deleteApi, getApi, getApplicationApis, addInformation, removeInformation }
+    return { apis, fetchApis, commitApi, updateApi, deleteApi, getApi, getOwnerApis, addInformation, removeInformation }
 })

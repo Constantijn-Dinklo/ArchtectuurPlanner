@@ -56,7 +56,7 @@ export function useInformationSourceService() {
     // other ways. Only the kinds that fit the two ends and carry information ('not chosen yet' is no way)
     function getApiMethodOptions(sourceId: string, targetId: string): MethodOption[] {
         if (!canGoThroughApi(sourceId, targetId)) return [];
-        return apiStore.getApplicationApis(sourceId).map(api => ({
+        return apiStore.getOwnerApis(sourceId).map(api => ({
             key: `api:${api.id}`, kind: 'api' as const, apiId: api.id, label: api.url, icon: getConnectionKindInfo('api').icon
         }));
     }

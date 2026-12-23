@@ -64,7 +64,7 @@
 
     // What the owner sends on: the data sections it sends from. What the api carries at the same place is there
     const nodes = computed(() => {
-        const owner = resourceStore.getResource(props.api.applicationId);
+        const owner = resourceStore.getResource(props.api.ownerId);
         if (!owner) return [];
         return getSendingDataSections(owner.type).flatMap(dataSection => pickingService.fromEntries(resourceStore.getLooseEntries(owner, dataSection), {
             isPresent: (_, path) => !!getEntryAt(props.api, path)

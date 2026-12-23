@@ -54,14 +54,14 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Sets the source of the field: the resource or file it originates from, which also gets the field.
+// Sets the source of the field: the resource it originates from, which also gets the field.
 // { resourceId: null } removes the source
 router.patch('/:id/source', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
     try {
-        const { resourceId, componentId } = req.body;
-        const informationField = await setInformationFieldSource(user, req.params.id as string, resourceId ? { resourceId, componentId } : null);
+        const { resourceId } = req.body;
+        const informationField = await setInformationFieldSource(user, req.params.id as string, resourceId ? { resourceId } : null);
         res.json(informationField);
     }
     catch(err: any) {

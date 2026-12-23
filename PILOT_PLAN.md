@@ -61,10 +61,10 @@ Check all of these when changing how information works:
 
 Small, and best done before passing information backwards, since that adds to how sources and entries are used. The environment is cleared afterwards.
 
-- [ ] Remove `models/information/resourceField.model.ts`: nothing uses it
-- [ ] Remove `entityType` from `ViewNode`: it is written when a resource is made, but never read, and its values are from before scripts, tables and endpoints were their own types (`'component'`)
-- [ ] Make the source of a field or object only `{ resourceId }`: `resourceType` can be looked up, and `componentId` is from before files were resources (a file is stored as its file location plus the file). Touches `informationSource.service.ts`, the source routes, the data catalogue, the information chain and the "Nothing brings it here" note
-- [ ] `Api.applicationId` is the owner, which can also be an external element: rename it to `ownerId`, and make its type match `required` (now `ObjectId | null`)
+- [x] Remove `models/information/resourceField.model.ts`: nothing uses it
+- [x] Remove `entityType` from `ViewNode`: it is written when a resource is made, but never read, and its values are from before scripts, tables and endpoints were their own types (`'component'`)
+- [x] Make the source of a field or object only `{ resourceId }`: `resourceType` can be looked up, and `componentId` is from before files were resources (a file is stored as its file location plus the file). Touches `informationSource.service.ts`, the source routes, the data catalogue, the information chain and the "Nothing brings it here" note
+- [x] `Api.applicationId` is the owner, which can also be an external element: renamed to `ownerId` (and `getApplicationApis` to `getOwnerApis`), its type matches `required` (was `ObjectId | null`)
 - Kept on purpose: `createdBy` on an environment and `addedBy` on a member are written but never read; they say who did it, which will be wanted for permissions
 
 ## Step 10: Passing information backwards

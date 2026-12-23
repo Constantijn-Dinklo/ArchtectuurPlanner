@@ -1,10 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import api from "../../helpers/axios";
-import type { CanvasEntityType } from "../../types/levelOfDetail";
-
-// A node shows a resource, or a component inside a resource
-export type ViewNodeType = CanvasEntityType;
 
 export interface View {
     id: string;
@@ -16,8 +12,7 @@ export interface ViewNode {
     viewId: string;
 
     entityId: string;
-    entityType: ViewNodeType;
-    
+
     position: {
         x: number;
         y: number;

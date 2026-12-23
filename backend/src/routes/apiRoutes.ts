@@ -29,7 +29,7 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
         const apiBody = {
             environmentId: user.environmentId,
             url: req.body.url,
-            applicationId: req.body.applicationId,
+            ownerId: req.body.ownerId,
             hasAuthentication: false
         }
 

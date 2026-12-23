@@ -64,14 +64,14 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Sets the source of the object: the resource or file it originates from, which also gets the object.
+// Sets the source of the object: the resource it originates from, which also gets the object.
 // { resourceId: null } removes the source
 router.patch('/:id/source', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
     try {
-        const { resourceId, componentId } = req.body;
-        const informationObject = await setInformationObjectSource(user, req.params.id as string, resourceId ? { resourceId, componentId } : null);
+        const { resourceId } = req.body;
+        const informationObject = await setInformationObjectSource(user, req.params.id as string, resourceId ? { resourceId } : null);
         res.json(informationObject);
     }
     catch(err: any) {

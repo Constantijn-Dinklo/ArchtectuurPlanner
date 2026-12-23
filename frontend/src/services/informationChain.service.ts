@@ -224,10 +224,9 @@ export function useInformationChainService() {
 
     // ---- The source ----
 
-    // An application has the information to send on at its output, and a file is a step of its own
+    // An application has the information to send on at its output; anything else is its own step (a file is a row in its file location)
     function getSourceStep(source: InformationSource, informationId: string): ChainStep {
-        if (source.componentId) return { resourceId: source.resourceId, componentId: source.componentId };
-        if (source.resourceType !== 'application') return { resourceId: source.resourceId };
+        if (resourceStore.getResource(source.resourceId)?.type !== 'application') return getPartStep(source.resourceId);
         // When it is there more than once, it starts at the one that nothing brings
         const entries = resourceStore.getEntries(source.resourceId, 'output').filter(entry => entry.informationId === informationId);
         const entry = entries.find(candidate => !informationFlowStore.getFlowsIntoEntry(candidate.entryId).length) ?? entries[0];
@@ -529,15 +528,15 @@ export function useInformationChainService() {
         const breaks: ChainBreak[] = [];
         const noun = kind === 'field' ? 'field' : 'object';
         const sourceId = sourceRef?.resourceId ?? null;
-        const sourcePartId = sourceRef ? sourceRef.componentId ?? sourceRef.resourceId : undefined;
 
-        // The source: set, still in the architecture, and holding the information
+        // The source: set, still in the architecture, and holding the information. An application also has what its scripts have
         const source = sourceId ? resourceStore.getResource(sourceId) : undefined;
         if (!source) {
             breaks.push({ kind: 'noSource', severity: 'warning', message: `No source is set for this ${noun}` });
         }
         else if (!holders.some(holder =>
-            (holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) && holder.role !== 'endpoint'
+            (getHolderPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
+            holder.role !== 'endpoint'
         )) {
             breaks.push({ kind: 'sourceNotHeld', severity: 'error', message: `The source, ${source.name}, does not have this ${noun}` });
         }
@@ -547,7 +546,7 @@ export function useInformationChainService() {
         // details pages (getMissingFlowNote)
         for (const holder of holders) {
             const partId = getHolderPartId(holder);
-            if (partId === sourcePartId) continue;
+            if (partId === sourceId) continue;
             const type = resourceStore.getResource(partId)?.type;
             if (!type) continue;
             const rule = getDataSectionRule(type, holder.dataSection);

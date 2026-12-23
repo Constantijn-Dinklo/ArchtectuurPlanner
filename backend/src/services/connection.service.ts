@@ -130,7 +130,7 @@ async function checkConnection(user: User, input: ConnectionInput) {
     if(getConnectionKindRule(input.kind).throughApiOfSource) {
         const apiId = 'apiId' in input ? input.apiId : undefined;
         const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
-        if(!api || api.applicationId?.toString() !== input.source.id) {
+        if(!api || api.ownerId.toString() !== input.source.id) {
             throw new Error("The api of an api connection belongs to its source");
         }
     }

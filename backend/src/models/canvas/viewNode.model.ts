@@ -1,14 +1,9 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 
-const VIEW_NODE_TYPES = ['application', 'database', 'fileLocation', 'server', 'external', 'component'] as const;
-
-export type ViewNodeType = typeof VIEW_NODE_TYPES[number];
-
 export interface IViewNode extends Document {
     environmentId: Types.ObjectId;
     viewId: Types.ObjectId;
     entityId: Types.ObjectId;
-    entityType: ViewNodeType,
     position: {
         x: number;
         y: number;   
@@ -30,11 +25,6 @@ const ViewNodeSchema = new Schema<IViewNode>({
     entityId: {
         type: Schema.Types.ObjectId,
         required: true,
-    },
-    entityType: {
-        type: Schema.Types.String,
-        required: true,
-        enum: VIEW_NODE_TYPES
     },
     position:{
         x: {

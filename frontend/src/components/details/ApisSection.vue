@@ -18,7 +18,7 @@
     const resourceStore = useResourceStore();
     const { getEntriesIn, getMissingWarning } = useCarriedInformationService();
 
-    const apis = computed(() => apiStore.getApplicationApis(props.resourceId));
+    const apis = computed(() => apiStore.getOwnerApis(props.resourceId));
 
     // An api url that no api connection uses is shown in a warning colour
     function isApiUsed(apiId: string) {

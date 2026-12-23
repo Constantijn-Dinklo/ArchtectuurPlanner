@@ -5,30 +5,25 @@ import { IInformationSource, SOURCE_METHODS, SOURCE_RESOURCE_TYPES, SourceMethod
 import { getSendingDataSections } from "../types/resource.type";
 import { addToDataSection, findResource, getDataSectionsIds } from "./resource.service";
 
-// What the client picks as a source: a resource, or a file in a file location. null removes the source
-export type SourceTarget = { resourceId: string, componentId?: string | null } | null;
+// What the client picks as a source: the resource. null removes the source
+export type SourceTarget = { resourceId: string } | null;
 
-// Information lives in the resources that hold information. The type is looked up here, so the client only says which
-// one it is. A database or file location has that through its tables and files.
-// Until the source is only an id, a file is stored as its file location plus the file as componentId
+// Information lives in the resources that hold information: a database or file location has that through its tables and files
 async function resolveSource(user: UserJwtPayload, target: SourceTarget): Promise<IInformationSource | null> {
     if(!target) return null;
 
-    const resource = await findResource(user, target.componentId ?? target.resourceId);
-    if(resource?.type === 'file') {
-        return { resourceId: resource.parentId as any, resourceType: 'fileLocation', componentId: resource._id as any };
-    }
+    const resource = await findResource(user, target.resourceId);
     if(!resource || !SOURCE_RESOURCE_TYPES.includes(resource.type as SourceResourceType)) {
         throw new Error("The source must be an application, external element, table or file");
     }
-    return { resourceId: resource._id as any, resourceType: resource.type as SourceResourceType, componentId: null };
+    return { resourceId: resource._id as any };
 }
 
 // The source is a place the information lives, so it gets the information, in the first data section of its type that sends it
 // on: an application outputs it, an external element provides it, a table has a column for it and a file contains it.
 // What is already there, also in an object, stays as it is, and a place keeps the information when the source changes later
 async function addSourceLocation(user: UserJwtPayload, source: IInformationSource, kind: 'field' | 'object', informationId: string) {
-    const resourceId = (source.componentId ?? source.resourceId).toString();
+    const resourceId = source.resourceId.toString();
     const resource = await findResource(user, resourceId);
     const dataSection = resource && getSendingDataSections(resource.type)[0];
     if(!resource || !dataSection || getDataSectionsIds(resource, [dataSection], kind).includes(informationId)) return;

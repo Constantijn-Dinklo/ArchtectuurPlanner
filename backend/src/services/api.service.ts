@@ -28,11 +28,11 @@ export async function getApiCarries(user: User, apiId: string) {
     return (path: InformationPath) => findByPath(entries, path).length > 0;
 }
 
-// An api belongs to an application or to an external element (its applicationId is the id of the owner). Only what the
+// An api belongs to an application or to an external element (its ownerId). Only what the
 // owner sends on can be added to it: what is in its sending data sections (the output of an application, what an
 // external element provides), loose or in an object there
 async function getSendable(user: User, api: IApi) {
-    const owner = api.applicationId ? await findResource(user, api.applicationId.toString()) : null;
+    const owner = await findResource(user, api.ownerId.toString());
     if(!owner) throw new Error("Owner of the api not found");
     return {
         entries: getSendingDataSections(owner.type).flatMap((dataSection) => getEntries(owner, dataSection)),

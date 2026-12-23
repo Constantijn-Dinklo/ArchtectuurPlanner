@@ -39,7 +39,7 @@ function isApiUsed(apiId: string) {
 }
 
 function getUnusedApiCount(applicationId: string) {
-    return apiStore.getApplicationApis(applicationId).filter(api => !isApiUsed(api.id)).length;
+    return apiStore.getOwnerApis(applicationId).filter(api => !isApiUsed(api.id)).length;
 }
 const tempUrl = ref<string | null>(null);
 
@@ -123,7 +123,7 @@ function deleteApi(id: string) {
                 <li v-for="application in applications" :key="application.id">
                     <div class="sidebar-item">
                         <button
-                            v-if="apiStore.getApplicationApis(application.id).length"
+                            v-if="apiStore.getOwnerApis(application.id).length"
                             type="button"
                             class="sidebar-expand-button"
                             :class="{ expanded: expandedApplications.has(application.id) }"
@@ -167,11 +167,11 @@ function deleteApi(id: string) {
                     </div>
 
                     <ul
-                        v-if="(expandedApplications.has(application.id) && apiStore.getApplicationApis(application.id).length) || tempApplicationId === application.id"
+                        v-if="(expandedApplications.has(application.id) && apiStore.getOwnerApis(application.id).length) || tempApplicationId === application.id"
                         class="sidebar-sublist"
                     >
                         <li
-                            v-for="api in expandedApplications.has(application.id) ? apiStore.getApplicationApis(application.id) : []"
+                            v-for="api in expandedApplications.has(application.id) ? apiStore.getOwnerApis(application.id) : []"
                             :key="api.id"
                             class="sidebar-item"
                             :class="{ warning: !isApiUsed(api.id) }"

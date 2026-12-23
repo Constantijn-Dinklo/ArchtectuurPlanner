@@ -1,4 +1,4 @@
-import type { DataSection, ResourceType } from "./resource.type";
+import type { DataSection } from "./resource.type";
 
 
 export type AddInformationFieldRequest =
@@ -17,15 +17,13 @@ export type AddInformationFieldRequest =
 
 // The resource a piece of information originates from. Every InformationField and InformationObject has at most
 // one source; it is never set automatically, and information without a source is shown with a warning.
-// A file is its file location plus the file as componentId
+// Its type is looked up from the resource
 export interface InformationSource {
     resourceId: string;
-    resourceType: ResourceType;
-    componentId?: string | null;
 }
 
-// What can be picked as a source: a resource, or a file in a file location
-export type SourceTarget = Pick<InformationSource, 'resourceId' | 'componentId'>;
+// What can be picked as a source: the resource
+export type SourceTarget = InformationSource;
 
 // How a piece of information comes into being at its source
 export type SourceMethod = 'input' | 'computed' | 'imported' | 'generated' | 'other';

@@ -113,8 +113,8 @@ export function useDataSectionInformationService() {
             ? informationFieldStore.getInformationField(entry.informationId)?.source
             : informationObjectStore.getInformationObject(entry.informationId)?.source;
         if (!source) return { text: 'No source: choose where it comes from in the data catalogue', tone: 'warning' };
-        if ((source.componentId ?? source.resourceId) === resourceId) return undefined;
-        const sourceName = resourceStore.getResource(source.componentId ?? source.resourceId)?.name ?? 'its source';
+        if (source.resourceId === resourceId) return undefined;
+        const sourceName = resourceStore.getResource(source.resourceId)?.name ?? 'its source';
         return { text: `Nothing brings it here from ${sourceName}`, tone: 'error' };
     }
 

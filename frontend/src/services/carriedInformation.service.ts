@@ -46,14 +46,14 @@ export function useCarriedInformationService() {
     // <-- Compared with what its owner sends on now -->
 
     function getSendable(api: Api) {
-        const owner = resourceStore.getResource(api.applicationId);
+        const owner = resourceStore.getResource(api.ownerId);
         return owner ? getSendingDataSections(owner.type).flatMap(dataSection => resourceStore.getEntries(owner, dataSection)) : [];
     }
 
     // A warning for what the owner no longer has, so nothing brings it to the api
     function getMissingWarning(api: Api, entry: Entry): string | undefined {
         if (findByPath(getSendable(api), getPathOf(api, entry)).length) return undefined;
-        const owner = resourceStore.getResource(api.applicationId);
+        const owner = resourceStore.getResource(api.ownerId);
         const section = owner && getSendingDataSection(owner.type);
         const label = section && findDataSection(owner.type, section)?.label.toLowerCase();
         return `${owner?.name ?? 'The resource'} no longer has this in its ${label ?? 'output'}, so nothing brings it to this API`;

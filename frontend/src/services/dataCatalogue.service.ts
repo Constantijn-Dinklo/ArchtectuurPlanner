@@ -60,12 +60,7 @@ export function useDataCatalogueService() {
             },
             {
                 label: 'Files',
-                items: resourceStore.getByType('file')
-                    .map(file => ({
-                        id: file.id,
-                        name: `${getParentName(file.parentId)} › ${file.name}`,
-                        target: { resourceId: file.parentId ?? file.id, componentId: file.id }
-                    }))
+                items: resourceStore.getByType('file').map(file => toResourceOption(file.id, `${getParentName(file.parentId)} › ${file.name}`))
             }
         ]
             .map(group => ({ ...group, items: group.items.sort((a, b) => a.name.localeCompare(b.name)) }))
