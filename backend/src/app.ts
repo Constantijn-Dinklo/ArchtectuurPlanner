@@ -5,7 +5,6 @@ import helmet from 'helmet';
 
 import { getAllowedOrigins } from './config/cors';
 import { getTrustProxy } from './config/rateLimit';
-import connectDB from './config/db';
 import { authenticateToken, requireEnvironment } from './middelware';
 import environmentRoutes from './routes/environmentRoutes';
 
@@ -21,10 +20,8 @@ import connectionRoutes from './routes/connectionRoutes';
 
 import viewRoutes from './routes/canvas/viewRoutes';
 
+// The app without the database connection and the server start (server.ts), so tests can use it in-process
 const app = express();
-
-// ✅ Connect to the database
-connectDB();
 
 // ✅ Middleware
 // The real IP address of a user is needed for the login and signup limits (config/rateLimit.ts)

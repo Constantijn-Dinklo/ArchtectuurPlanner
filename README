@@ -14,6 +14,12 @@ npm run dev
 cd backend
 npm run dev
 
+## Test backend
+The tests call the backend in-process against an in-memory MongoDB, so no running server, database or `.env` is needed. The first run downloads MongoDB once.
+
+cd backend
+npm test
+
 ## Build frontend
 The build needs the address of the backend in `VITE_API_URL`: copy `frontend/.env.example` to `frontend/.env.production` and fill it in, or set it in the environment of the build.
 
