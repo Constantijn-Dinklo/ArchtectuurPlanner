@@ -2,7 +2,7 @@ import express, { Router, Response } from "express";
 
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
+import { addComesFrom, addInformationFlow, removeInformationFlow, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
@@ -59,7 +59,16 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Says where an entry that nothing brings yet comes from: the sender gets the same information, with a flow from there
+// The way chosen for a connection that has none yet: { kind: 'api', apiId } or { kind: 'unknown' }
+function getWay(value: any): ChosenWay | null {
+    if(value === undefined || value === null) return null;
+    if(value?.kind === 'unknown') return { kind: 'unknown' };
+    if(value?.kind === 'api' && typeof value.apiId === 'string') return { kind: 'api', apiId: value.apiId };
+    throw new Error("The way is an api of the sender, or unknown");
+}
+
+// Says where an entry that nothing brings yet comes from: the sender gets the same information, with a flow from there.
+// A connection of which the way is not chosen yet is given the way first
 router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const target = getEnd(req.body.target);
@@ -68,7 +77,8 @@ router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
         const flow = await addComesFrom(getUser(req), {
             target: { resourceId: target.resourceId, dataSection: target.dataSection, entryId: target.entryId },
             source: { resourceId, dataSection },
-            connectionId: typeof req.body.connectionId === 'string' ? req.body.connectionId : null
+            connectionId: typeof req.body.connectionId === 'string' ? req.body.connectionId : null,
+            way: getWay(req.body.way)
         });
         res.status(201).json(flow);
     }

@@ -1,7 +1,7 @@
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useApiStore } from "../stores/api.store";
-import { useInformationFlowStore } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type ChosenWay } from "../stores/information/informationFlow.store";
 import { usePartService } from "./part.service";
 import { getConnectionKindRule, type Connection, type ConnectionKind } from "../types/connection.types";
 import {
@@ -27,7 +27,8 @@ interface DataSectionRef {
 // - "Already has it": a data section that holds the information and may send it here. Picking one links it again: the
 //   flow from the entry there (FlowRepair)
 // - "Could send it": a data section that does not hold it yet, but could send it here. Picking one says it comes from
-//   there: it gets the same information, with a flow from there into the entry ("comes from", FlowSender)
+//   there: it gets the same information, with a flow from there into the entry ("comes from", FlowSender). Through a
+//   connection of which the way is not chosen yet, the option also chooses the way: an api of the sender, or unknown
 export interface FlowRepair {
     key: string;
     label: string;
@@ -40,6 +41,7 @@ export interface FlowSender {
     label: string;
     source: DataSectionRef;
     connectionId: string | null;
+    way?: ChosenWay;
 }
 
 export interface WhereFrom {
@@ -72,24 +74,28 @@ export function useFlowRepairService() {
         return `${resource?.name ?? 'Unknown'} ${label.toLowerCase()}`;
     }
 
-    // How it gets here from there, e.g. "via API /orders", "unknown way"
-    function describeWay(connection: Connection) {
+    function describeApi(apiId: string) {
+        return `via API ${apiStore.getApi(apiId)?.url ?? ''}`.trim();
+    }
+
+    // How it gets here from there, e.g. "via API /orders", "unknown way". chosen: the way an undecided connection gets
+    function describeWay(connection: Connection, chosen?: ChosenWay) {
         const ways: Record<ConnectionKind, string> = {
-            api: `via API ${'apiId' in connection ? apiStore.getApi(connection.apiId)?.url ?? '' : ''}`.trim(),
+            api: 'apiId' in connection ? describeApi(connection.apiId) : 'via API',
             database: 'via the database',
             file: 'via a file',
             manual: 'by hand',
             unknown: 'unknown way',
             undecided: 'way not chosen yet'
         };
-        const way = ways[connection.kind];
+        const way = chosen?.kind === 'api' ? describeApi(chosen.apiId) : ways[chosen?.kind ?? connection.kind];
         return connection.description ? `${way}: ${connection.description}` : way;
     }
 
     // The data section, which entry there when it has more than one, and the way from there, e.g.
     // "App A output (unknown way)"
-    function describePlace({ resourceId, dataSection, connection }: Place, hint?: string) {
-        const way = connection ? ` (${describeWay(connection)})` : '';
+    function describePlace({ resourceId, dataSection, connection }: Place, hint?: string, chosen?: ChosenWay) {
+        const way = connection ? ` (${describeWay(connection, chosen)})` : '';
         return `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${way}`;
     }
 
@@ -116,22 +122,26 @@ export function useFlowRepairService() {
         }));
     }
 
-    // A place that does not have the information yet could send it, through a connection that carries information.
-    // Through an api it does not matter what the api carries yet: what is copied is added to it (connections without a
-    // chosen way come later). An object goes with everything in it, so not to a place that only holds fields. A part
-    // of an object that already comes from there goes in that object there
-    function toSender(place: Place, entry: Entry): FlowSender | undefined {
+    // A place that does not have the information yet could send it. Through an api it does not matter what the api
+    // carries yet: what is copied is added to it. Through a connection that carries nothing yet (undecided), one option
+    // per api of the sender and always one for an unknown way: picking it chooses the way first. An object goes with
+    // everything in it, so not to a place that only holds fields. A part of an object that already comes from there
+    // goes in that object there
+    function toSenders(place: Place, entry: Entry): FlowSender[] {
         const { resourceId, dataSection, connection } = place;
-        if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return undefined;
+        if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return [];
         const sender = resourceStore.getResource(resourceId);
-        if (entry.kind === 'object' && (!sender || isOnlyFields(sender.type, dataSection))) return undefined;
-        if (connection && !getConnectionKindRule(connection.kind).carriesInformation) return undefined;
-        return {
-            key: `${resourceId}:${dataSection}:${connection?.id ?? ''}`,
-            label: describePlace(place),
+        if (entry.kind === 'object' && (!sender || isOnlyFields(sender.type, dataSection))) return [];
+        const toSender = (way?: ChosenWay): FlowSender => ({
+            key: `${resourceId}:${dataSection}:${connection?.id ?? ''}:${way?.kind === 'api' ? way.apiId : way?.kind ?? ''}`,
+            label: describePlace(place, undefined, way),
             source: { resourceId, dataSection },
-            connectionId: connection?.id ?? null
-        };
+            connectionId: connection?.id ?? null,
+            way
+        });
+        if (!connection || getConnectionKindRule(connection.kind).carriesInformation) return [toSender()];
+        const apiWays = apiStore.getOwnerApis(connection.source.id).map((api): ChosenWay => ({ kind: 'api', apiId: api.id }));
+        return [...apiWays, { kind: 'unknown' as const }].map(toSender);
     }
 
     // The resources a connection from this part reaches information from: the part itself when it holds information,
@@ -174,7 +184,7 @@ export function useFlowRepairService() {
         const target = { resourceId, dataSection };
         return {
             repairs: places.flatMap(place => toRepairs(place, entry, target)),
-            senders: places.map(place => toSender(place, entry)).filter((sender): sender is FlowSender => !!sender)
+            senders: places.flatMap(place => toSenders(place, entry))
         };
     }
 
@@ -196,7 +206,8 @@ export function useFlowRepairService() {
         return informationFlowStore.comeFrom({
             target: { resourceId, dataSection, entryId: entry.entryId },
             source: chosen.source,
-            connectionId: chosen.connectionId
+            connectionId: chosen.connectionId,
+            way: chosen.way
         });
     }
 

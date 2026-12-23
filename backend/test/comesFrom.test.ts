@@ -439,6 +439,103 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
+    // Two applications connected without the way chosen yet
+    async function connectUndecided(sourceId: string, targetId: string) {
+        const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
+        expect(connection.kind).toBe('undecided');
+        return connection.id as string;
+    }
+
+    async function getConnection(connectionId: string) {
+        const connections = (await client.get('/connections').expect(200)).body as any[];
+        return connections.find((connection: any) => connection.id === connectionId);
+    }
+
+    it('fills an undecided connection with the chosen api, and adds what is copied to the api', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
+        const connectionId = await connectUndecided(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+
+        await client.post('/informationFlows/comesFrom', {
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            source: { resourceId: appA, dataSection: 'output' },
+            connectionId,
+            way: { kind: 'api', apiId: api.id }
+        }).expect(201);
+
+        expect(await getConnection(connectionId)).toMatchObject({ kind: 'api', apiId: api.id });
+        expect(await getApiInformation(api.id)).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId, parentEntryId: null })]);
+        const output = await getDataSection(appA, 'output');
+        expect(await getFlows()).toEqual([expect.objectContaining({
+            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            connectionId
+        })]);
+    });
+
+    it('makes an undecided connection unknown, also when the sender has apis', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
+        const connectionId = await connectUndecided(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+
+        await client.post('/informationFlows/comesFrom', {
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            source: { resourceId: appA, dataSection: 'output' },
+            connectionId,
+            way: { kind: 'unknown' }
+        }).expect(201);
+
+        expect(await getConnection(connectionId)).toMatchObject({ kind: 'unknown' });
+        expect(await getApiInformation(api.id)).toEqual([]);
+        expect(await getDataSection(appA, 'output')).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId })]);
+        expect(await getFlows()).toEqual([expect.objectContaining({
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            connectionId
+        })]);
+    });
+
+    it('refuses a way for a connection that already has one', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const { connectionId } = await connectThroughApi(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+
+        const refused = await client.post('/informationFlows/comesFrom', {
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            source: { resourceId: appA, dataSection: 'output' },
+            connectionId,
+            way: { kind: 'unknown' }
+        }).expect(400);
+
+        expect(refused.body.error).toMatch(/already chosen/);
+        expect(await getConnection(connectionId)).toMatchObject({ kind: 'api' });
+        expect(await getDataSection(appA, 'output')).toEqual([]);
+        expect(await getFlows()).toEqual([]);
+    });
+
+    it('leaves the connection undecided when the information cannot come from there', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const connectionId = await connectUndecided(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+
+        // An input does not send
+        await client.post('/informationFlows/comesFrom', {
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            source: { resourceId: appA, dataSection: 'input' },
+            connectionId,
+            way: { kind: 'unknown' }
+        }).expect(400);
+
+        expect(await getConnection(connectionId)).toMatchObject({ kind: 'undecided' });
+        expect(await getDataSection(appA, 'input')).toEqual([]);
+        expect(await getFlows()).toEqual([]);
+    });
+
     it('is refused for an object from a data section that only holds fields', async () => {
         const database = await addResource('database', 'Database');
         const table = await addResource('table', 'Customers', database);

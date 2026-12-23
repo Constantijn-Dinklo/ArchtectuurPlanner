@@ -6,7 +6,7 @@ import { carryCopiedEntries, carryPath, removeCarriedEntries } from "./api.servi
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
-import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds } from "./connection.service";
+import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
 import { Kind } from "../types/information.type";
 
@@ -54,14 +54,20 @@ export interface FlowToCreate {
     addToApi?: boolean;
 }
 
-// The connection has to exist, carry information, and its ends have to hold the ends of the flow
-async function getFlowConnection(user: User, flow: { sourceId: string, targetId: string }, connectionId: string) {
+// The connection has to exist, and its ends have to hold the ends of the flow
+async function getConnectionBetween(user: User, flow: { sourceId: string, targetId: string }, connectionId: string) {
     const connection = await getConnection(user, connectionId);
     if(!connection) throw new Error("The connection of the flow does not exist");
-    if(!getConnectionKindRule(connection.kind).carriesInformation) throw new Error("Choose how the information goes first");
     if(!(await getHolderIds(user, flow.sourceId)).includes(connection.source.id) || !(await getHolderIds(user, flow.targetId)).includes(connection.target.id)) {
         throw new Error("The connection does not go from the source to the target of the flow");
     }
+    return connection;
+}
+
+// The connection goes between the ends of the flow (getConnectionBetween), and carries information
+async function getFlowConnection(user: User, flow: { sourceId: string, targetId: string }, connectionId: string) {
+    const connection = await getConnectionBetween(user, flow, connectionId);
+    if(!getConnectionKindRule(connection.kind).carriesInformation) throw new Error("Choose how the information goes first");
     return connection;
 }
 
@@ -270,10 +276,36 @@ export async function addInformationFlow(user: UserJwtPayload, flow: FlowToCreat
     return createFlow(user, { ...flow, connectionId });
 }
 
+// The way "comes from" gives a connection of which the way is not chosen yet (undecided): one of the sender's apis, or
+// unknown
+export type ChosenWay = { kind: 'api', apiId: string } | { kind: 'unknown' };
+
 export interface ComesFrom {
     target: { resourceId: string, dataSection: DataSection, entryId: string };
     source: { resourceId: string, dataSection: DataSection };
     connectionId?: string | null;
+    // Only for a connection that carries nothing yet
+    way?: ChosenWay | null;
+}
+
+// "Comes from" (copyComesFrom). Through a connection of which the way is not chosen yet, the chosen way fills it first,
+// the same way choosing an api in Receives from does; when the information then cannot come from there, the connection
+// goes back to not chosen. A way is refused for a connection that already has one
+export async function addComesFrom(user: User, comesFrom: ComesFrom) {
+    const { way, connectionId, source, target } = comesFrom;
+    if(!way) return copyComesFrom(user, comesFrom);
+    if(!connectionId) throw new Error("A way is only chosen for a connection");
+    const connection = await getConnectionBetween(user, { sourceId: source.resourceId, targetId: target.resourceId }, connectionId);
+    if(getConnectionKindRule(connection.kind).carriesInformation) throw new Error("The way of this connection is already chosen");
+
+    await updateConnection(user, connectionId, way);
+    try {
+        return await copyComesFrom(user, comesFrom);
+    }
+    catch(err) {
+        await updateConnection(user, connectionId, { kind: connection.kind });
+        throw err;
+    }
 }
 
 // "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
@@ -282,7 +314,7 @@ export interface ComesFrom {
 // already arrives here another way. A flow goes from each new entry into the entry that is already here: what already
 // arrives gets a second flow. It goes in the object there that already sends the object it is in here, otherwise
 // loose. One step back: what nothing brings is now there. Sources are not touched
-export async function addComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
+async function copyComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
     const targetResource = await findResource(user, target.resourceId);
     const targetEntries = targetResource ? getEntries(targetResource, target.dataSection) : [];
     const entry = targetEntries.find((candidate) => candidate.entryId.toString() === target.entryId);

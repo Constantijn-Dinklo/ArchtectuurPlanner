@@ -45,12 +45,16 @@ export interface FlowToAdd {
 
 // "Comes from": an entry that nothing brings yet gets its information from a data section that does not have it yet.
 // That data section gets the same information, with a flow from there into the entry. connectionId: the connection
-// it goes through, when it comes from another resource
+// it goes through, when it comes from another resource. way: for a connection of which the way is not chosen yet, the
+// way it is given first: one of the sender's apis, or unknown
 export interface ComesFrom {
     target: FlowEnd;
     source: { resourceId: string; dataSection: DataSection };
     connectionId: string | null;
+    way?: ChosenWay;
 }
+
+export type ChosenWay = { kind: 'api'; apiId: string } | { kind: 'unknown' };
 
 export const useInformationFlowStore = defineStore('informationFlow', () => {
     const flows = ref<InformationFlow[]>([]);
