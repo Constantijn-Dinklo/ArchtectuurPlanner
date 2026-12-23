@@ -2,7 +2,7 @@ import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
 import { IResource } from "../models/resource.model";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
-import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
+import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -94,9 +94,9 @@ export async function getFlowPath(user: User, flow: IInformationFlow): Promise<I
     ), own];
 }
 
-// The flow goes between the two data sections it names. They have to allow it (the role table), and the source has to
-// have the information in its data section. Returns the path the flow takes, the entry it leaves from and the target
-async function checkFlowEnds(user: User, flow: FlowToCreate) {
+// The two data sections a flow goes between have to allow it (the role table). Returns the path the flow takes, and its
+// two resources
+async function checkFlowRoute(user: User, flow: Pick<FlowToCreate, 'source' | 'target'>) {
     const isInside = flow.source.resourceId === flow.target.resourceId;
     const source = await findResource(user, flow.source.resourceId);
     const target = isInside ? source : await findResource(user, flow.target.resourceId);
@@ -109,6 +109,13 @@ async function checkFlowEnds(user: User, flow: FlowToCreate) {
     if(!canFlow(source.type, flow.source.dataSection, target.type, flow.target.dataSection, path)) {
         throw new Error(`Information cannot go from the ${flow.source.dataSection} of ${source.name} to the ${flow.target.dataSection} of ${target.name}`);
     }
+    return { path, source, target };
+}
+
+// The flow goes between the two data sections it names. They have to allow it (checkFlowRoute), and the source has to
+// have the information in its data section. Returns the path the flow takes, the entry it leaves from and the target
+async function checkFlowEnds(user: User, flow: FlowToCreate) {
+    const { path, source, target } = await checkFlowRoute(user, flow);
     const sourceEntry = findHoldingEntry(source, flow.source.dataSection, flow.kind, flow.informationId, flow.source.entryId);
     if(!sourceEntry) {
         throw new Error(`${source.name} does not have this ${flow.kind} in its ${flow.source.dataSection}, so it cannot send it`);
@@ -244,6 +251,52 @@ export async function addInformationFlow(user: UserJwtPayload, flow: FlowToCreat
     }
 
     return createFlow(user, { ...flow, connectionId });
+}
+
+// "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
+// it yet, and could send it there (the source): of another resource through the connection, of the same resource, or
+// of its parent. The information is put there with the same id, and a flow goes from it into the entry that is already
+// there. One step back: what nothing brings is now there. Sources are not touched
+export interface ComesFrom {
+    target: { resourceId: string, dataSection: DataSection, entryId: string };
+    source: { resourceId: string, dataSection: DataSection };
+    connectionId?: string | null;
+}
+
+export async function addComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
+    const targetResource = await findResource(user, target.resourceId);
+    const entry = targetResource && getEntries(targetResource, target.dataSection).find((candidate) => candidate.entryId.toString() === target.entryId);
+    if(!entry) throw new Error("This information is no longer there");
+    if(entry.kind !== 'field') throw new Error("Only a field can be said to come from somewhere yet");
+    if(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId })) {
+        throw new Error("Something already brings it here: it cannot come from somewhere else as well");
+    }
+    const informationId = entry.informationId.toString();
+
+    const { path, source: sender } = await checkFlowRoute(user, { source, target });
+    const route = { path: [{ kind: entry.kind, informationId }], sourceId: source.resourceId, targetId: target.resourceId };
+    if(path === 'connection') {
+        if(!connectionId) throw new Error("A flow goes through one connection");
+        await checkFlowConnection(user, route, connectionId);
+    }
+    if(findHoldingEntry(sender, source.dataSection, entry.kind, informationId)) {
+        throw new Error(`${sender.name} already has this ${entry.kind} in its ${source.dataSection}: link it from there instead`);
+    }
+
+    const copyId = await pushEntry(user, source.resourceId, source.dataSection, entry.kind, informationId, null);
+    try {
+        return await createFlow(user, {
+            kind: entry.kind,
+            informationId,
+            source: { ...source, entryId: copyId },
+            target,
+            connectionId: path === 'connection' ? connectionId : null
+        });
+    }
+    catch(err) {
+        await removeEntry(user, source.resourceId, source.dataSection, copyId);
+        throw err;
+    }
 }
 
 // Moves the flow to another connection between the same two; an object with what is in it

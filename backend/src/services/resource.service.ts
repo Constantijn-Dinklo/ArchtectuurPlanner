@@ -324,7 +324,8 @@ function checkDataSection(resource: IResource, dataSection: unknown, kind: Kind)
     return dataSection as DataSection;
 }
 
-async function pushEntry(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string, parentEntryId: string | null) {
+// A new entry without a flow, of the information alone (nothing in an object comes along)
+export async function pushEntry(user: User, resourceId: string, dataSection: DataSection, kind: Kind, informationId: string, parentEntryId: string | null) {
     const entryId = new Types.ObjectId();
     const entry = {
         entryId,

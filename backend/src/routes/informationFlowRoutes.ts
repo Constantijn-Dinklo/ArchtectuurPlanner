@@ -2,7 +2,7 @@ import express, { Router, Response } from "express";
 
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
+import { addComesFrom, addInformationFlow, removeInformationFlow, setFlowConnection } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
@@ -51,6 +51,24 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
             target: getEnd(req.body.target),
             connectionId: req.body.connectionId ?? null,
             leaveOut: getLeaveOut(req.body.leaveOut)
+        });
+        res.status(201).json(flow);
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Says where an entry that nothing brings yet comes from: the sender gets the same information, with a flow from there
+router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const target = getEnd(req.body.target);
+        if(!target.entryId) throw new Error("Choose the information it is about");
+        const { resourceId, dataSection } = getEnd(req.body.source);
+        const flow = await addComesFrom(getUser(req), {
+            target: { resourceId: target.resourceId, dataSection: target.dataSection, entryId: target.entryId },
+            source: { resourceId, dataSection },
+            connectionId: typeof req.body.connectionId === 'string' ? req.body.connectionId : null
         });
         res.status(201).json(flow);
     }
