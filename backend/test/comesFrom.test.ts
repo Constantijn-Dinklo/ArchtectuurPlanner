@@ -517,6 +517,41 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getFlows()).toEqual([]);
     });
 
+    it('refuses a way when it does not come through a connection', async () => {
+        const appB = await addResource('application', 'App B');
+        const email = await addField(appB, 'output', 'email');
+
+        const refused = await client.post('/informationFlows/comesFrom', {
+            target: { resourceId: appB, dataSection: 'output', entryId: email.entryId },
+            source: { resourceId: appB, dataSection: 'input' },
+            way: { kind: 'unknown' }
+        }).expect(400);
+
+        expect(refused.body.error).toMatch(/only chosen for a connection/);
+        expect(await getDataSection(appB, 'input')).toEqual([]);
+        expect(await getFlows()).toEqual([]);
+    });
+
+    it('refuses an api of another application as the way, and leaves the connection undecided', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const apiOfB = (await client.post('/apis', { url: '/customers', ownerId: appB }).expect(201)).body;
+        const connectionId = await connectUndecided(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+
+        const refused = await client.post('/informationFlows/comesFrom', {
+            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            source: { resourceId: appA, dataSection: 'output' },
+            connectionId,
+            way: { kind: 'api', apiId: apiOfB.id }
+        }).expect(400);
+
+        expect(refused.body.error).toMatch(/belongs to its source/);
+        expect(await getConnection(connectionId)).toMatchObject({ kind: 'undecided' });
+        expect(await getDataSection(appA, 'output')).toEqual([]);
+        expect(await getFlows()).toEqual([]);
+    });
+
     it('leaves the connection undecided when the information cannot come from there', async () => {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');

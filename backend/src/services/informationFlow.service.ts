@@ -288,33 +288,34 @@ export interface ComesFrom {
     way?: ChosenWay | null;
 }
 
-// "Comes from" (copyComesFrom). Through a connection of which the way is not chosen yet, the chosen way fills it first,
-// the same way choosing an api in Receives from does; when the information then cannot come from there, the connection
-// goes back to not chosen. A way is refused for a connection that already has one
+// "Comes from" (copyComesFrom). Everything about the entry and the sender is checked first. Then, through a connection of
+// which the way is not chosen yet, the chosen way fills it, the same way choosing an api in Receives from does; when the
+// information then still cannot come from there, the connection goes back to not chosen. A way is refused for a
+// connection that already has one, and where no connection is gone through
 export async function addComesFrom(user: User, comesFrom: ComesFrom) {
-    const { way, connectionId, source, target } = comesFrom;
-    if(!way) return copyComesFrom(user, comesFrom);
+    const checked = await checkComesFrom(user, comesFrom);
+    const { way, source, target } = comesFrom;
+    if(!way) return copyComesFrom(user, comesFrom, checked);
+    const connectionId = checked.throughConnectionId;
     if(!connectionId) throw new Error("A way is only chosen for a connection");
     const connection = await getConnectionBetween(user, { sourceId: source.resourceId, targetId: target.resourceId }, connectionId);
     if(getConnectionKindRule(connection.kind).carriesInformation) throw new Error("The way of this connection is already chosen");
 
     await updateConnection(user, connectionId, way);
     try {
-        return await copyComesFrom(user, comesFrom);
+        return await copyComesFrom(user, comesFrom, checked);
     }
     catch(err) {
-        await updateConnection(user, connectionId, { kind: connection.kind });
+        // What went wrong is what people need to know, also when going back fails
+        await updateConnection(user, connectionId, { kind: connection.kind }).catch(() => undefined);
         throw err;
     }
 }
 
-// "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
-// it yet, and could send it there (the source): of another resource through the connection, of the same resource, or
-// of its parent. The information is put there with the same id, an object with everything in it here, also what
-// already arrives here another way. A flow goes from each new entry into the entry that is already here: what already
-// arrives gets a second flow. It goes in the object there that already sends the object it is in here, otherwise
-// loose. One step back: what nothing brings is now there. Sources are not touched
-async function copyComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
+// The entry is still there and nothing brings it yet, the information may go from the sender's data section into it,
+// and the sender does not have it yet. Returns the entry, the entries of its data section, and the connection it goes
+// through (none inside one resource or from its parent)
+async function checkComesFrom(user: User, { target, source, connectionId }: ComesFrom) {
     const targetResource = await findResource(user, target.resourceId);
     const targetEntries = targetResource ? getEntries(targetResource, target.dataSection) : [];
     const entry = targetEntries.find((candidate) => candidate.entryId.toString() === target.entryId);
@@ -333,6 +334,17 @@ async function copyComesFrom(user: User, { target, source, connectionId }: Comes
     if(findHoldingEntry(sender, source.dataSection, entry.kind, informationId)) {
         throw new Error(`${sender.name} already has this ${entry.kind} in its ${source.dataSection}: link it from there instead`);
     }
+    return { entry, targetEntries, throughConnectionId };
+}
+
+// "Comes from": an entry that nothing brings yet (the target) gets its information from a data section that does not have
+// it yet, and could send it there (the source): of another resource through the connection, of the same resource, or
+// of its parent. The information is put there with the same id, an object with everything in it here, also what
+// already arrives here another way. A flow goes from each new entry into the entry that is already here: what already
+// arrives gets a second flow. It goes in the object there that already sends the object it is in here, otherwise
+// loose. One step back: what nothing brings is now there. Sources are not touched
+async function copyComesFrom(user: User, { target, source }: ComesFrom, { entry, targetEntries, throughConnectionId }: Awaited<ReturnType<typeof checkComesFrom>>) {
+    const informationId = entry.informationId.toString();
 
     // The object here it is in, when that already comes from there through the same connection: the copy goes in the
     // object it comes from, so its flow goes with the flow of the object. Through another connection it goes loose

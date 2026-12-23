@@ -129,7 +129,7 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
     async function comeFrom(request: ComesFrom) {
         try {
             await api.post('/informationFlows/comesFrom', request);
-            // Through an api, what is copied is added to the api as well
+            // Through an api, what is copied is added to the api as well; a connection without a way gets the chosen one
             await refreshWithApis();
         }
         catch (error: any) {
