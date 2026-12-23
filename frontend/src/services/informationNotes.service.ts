@@ -20,9 +20,9 @@ export function useInformationNotesService() {
         const missingFlow = dataSectionInformationService.getMissingFlowNote(resourceId, entry);
         if (missingFlow) return missingFlow;
         // Each flow on its own, so a broken one is not hidden behind one that is fine
-        const flow = dataSectionInformationService.getArrivingFlows(entry).find(flow => !informationTransferService.isSentByApi(flow));
-        if (flow) {
-            const sourceName = resourceStore.getResource(flow.source.resourceId)?.name ?? 'another part';
+        const unsentFlow = dataSectionInformationService.getArrivingFlows(entry).find(flow => !informationTransferService.isSentByApi(flow));
+        if (unsentFlow) {
+            const sourceName = resourceStore.getResource(unsentFlow.source.resourceId)?.name ?? 'another part';
             return { text: `Sent from ${sourceName} through an API that does not send it`, tone: 'error' };
         }
         if (dataSection === 'output' && outputUsageService.isUnusedEntry(resourceId, entry)) {

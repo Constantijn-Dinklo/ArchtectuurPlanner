@@ -3,20 +3,25 @@
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { useConnectionStore } from '../../stores/connection.store';
     import { useInformationSourceService } from '../../services/informationSource.service';
+    import { useResourceStore } from '../../stores/resources/resource.store';
 
     // Shows through which connection the information of a flow comes into the target, with a choice when there
-    // are several connections between the two. A connection of which nobody knows how it works yet gets a warning
+    // are several connections between the two. A connection of which nobody knows how it works yet gets a warning.
+    // showSender: name where it comes from as well, for information that arrives from more than one place
     const props = defineProps<{
         flow: InformationFlow;
+        showSender?: boolean;
     }>();
 
     const informationFlowStore = useInformationFlowStore();
     const connectionStore = useConnectionStore();
     const informationSourceService = useInformationSourceService();
+    const resourceStore = useResourceStore();
 
     const connection = computed(() => connectionStore.getConnection(props.flow.connectionId));
     const isUnknown = computed(() => connection.value?.kind === 'unknown');
     const label = computed(() => informationSourceService.describeFlowRoute(props.flow));
+    const prefix = computed(() => props.showSender ? `${resourceStore.getResource(props.flow.source.resourceId)?.name ?? 'Unknown'} ` : '');
 
     // A script decides itself what it carries, so its flows cannot move
     const candidates = computed(() =>
@@ -43,7 +48,7 @@
             :key="candidate.id"
             :value="candidate.id"
         >
-            via {{ informationSourceService.describeConnection(candidate) }}
+            {{ prefix }}via {{ informationSourceService.describeConnection(candidate) }}
         </option>
     </select>
 
@@ -54,7 +59,7 @@
         :title="isUnknown ? 'It is not known yet how this information gets here' : `Comes through ${label}`"
     >
         <i v-if="isUnknown" class="pi pi-exclamation-triangle" />
-        via {{ label }}
+        {{ prefix }}via {{ label }}
     </span>
 </template>
 

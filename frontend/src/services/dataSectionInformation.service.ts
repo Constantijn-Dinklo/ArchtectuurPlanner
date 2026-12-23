@@ -43,24 +43,22 @@ export function useDataSectionInformationService() {
         return resourceStore.getEntries(resourceId, dataSection).filter(entry => entry.informationId === informationId);
     }
 
-    // The resources that sent the information of an entry, also when it was forwarded inside this one, each once
-    function getSenders(entry: Entry, seen = new Set<string>()): string[] {
+    // The ids of the resources that sent the information of an entry, also when it was forwarded inside this one
+    function getSenderIds(entry: Entry, seen = new Set<string>()): string[] {
         if (seen.has(entry.entryId)) return [];
         seen.add(entry.entryId);
-        const senders = getArrivingFlows(entry).flatMap(flow => {
-            if (flow.source.resourceId !== flow.target.resourceId) return [resourceStore.getResource(flow.source.resourceId)?.name ?? 'Unknown'];
+        return getArrivingFlows(entry).flatMap(flow => {
+            if (flow.source.resourceId !== flow.target.resourceId) return [flow.source.resourceId];
             const source = resourceStore.getEntry(flow.source.entryId);
-            return source ? getSenders(source, seen) : [];
+            return source ? getSenderIds(source, seen) : [];
         });
-        return [...new Set(senders)];
     }
 
-    // Where the information of an entry came from, e.g. "from App A and App C"
+    // Where the information of an entry came from, e.g. "from App A and App C": each sender once
     function getOrigin(entry: Entry): string {
-        const senders = getSenders(entry);
-        if (!senders.length) return 'without a flow';
-        const last = senders.pop()!;
-        return senders.length ? `from ${senders.join(', ')} and ${last}` : `from ${last}`;
+        const names = [...new Set(getSenderIds(entry))].map(id => resourceStore.getResource(id)?.name ?? 'Unknown');
+        if (!names.length) return 'without a flow';
+        return `from ${[names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and ')}`;
     }
 
     // What sets an entry apart: the object it is in, or where a loose one came from

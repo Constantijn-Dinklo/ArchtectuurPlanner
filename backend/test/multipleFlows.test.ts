@@ -43,14 +43,18 @@ describe('an entry that arrives from more than one place', () => {
         return resources.find((resource: any) => resource.id === resourceId).information.input;
     }
 
+    // The resources the flows into an entry come from
+    async function getSendersInto(entryId: string) {
+        const flows = (await client.get('/informationFlows').expect(200)).body;
+        return flows.filter((flow: any) => flow.target.entryId === entryId).map((flow: any) => flow.source.resourceId);
+    }
+
     it('has one entry that both flows go into', async () => {
         const { appA, appB, appC, first } = await sendEmailFromTwoPlaces();
 
         const input = await getInput(appB);
         expect(input).toHaveLength(1);
-        const flows = (await client.get('/informationFlows').expect(200)).body;
-        const into = flows.filter((flow: any) => flow.target.entryId === input[0].entryId);
-        expect(into.map((flow: any) => flow.source.resourceId).sort()).toEqual([appA, appC].sort());
+        expect((await getSendersInto(input[0].entryId)).sort()).toEqual([appA, appC].sort());
         expect(first.target.entryId).toBe(input[0].entryId);
     });
 
@@ -61,7 +65,6 @@ describe('an entry that arrives from more than one place', () => {
 
         const input = await getInput(appB);
         expect(input).toHaveLength(1);
-        const flows = (await client.get('/informationFlows').expect(200)).body;
-        expect(flows.filter((flow: any) => flow.target.entryId === input[0].entryId).map((flow: any) => flow.source.resourceId)).toEqual([appC]);
+        expect(await getSendersInto(input[0].entryId)).toEqual([appC]);
     });
 });

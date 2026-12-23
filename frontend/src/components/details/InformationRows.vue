@@ -42,7 +42,8 @@
         entry: Entry;
         // The flows that bring it here; more than one when it arrives from more than one place
         flows: InformationFlow[];
-        // The connections it comes through. What came along in an object came the same way as the object
+        // The flows through a connection that bring it here, except what came along in an object: that came the same way
+        // as the object
         viaFlows: InformationFlow[];
         // Where information without a flow can be linked from again
         repairs: FlowRepair[];
@@ -128,7 +129,13 @@
         @remove="item => resourceStore.removeInformation(resourceId, dataSection, item.data.entry.entryId)"
     >
         <template #extra="{ item }">
-            <ViaConnection v-for="flow in item.data.viaFlows" :key="flow.id" :flow="flow" @click.stop />
+            <ViaConnection
+                v-for="flow in item.data.viaFlows"
+                :key="flow.id"
+                :flow="flow"
+                :show-sender="item.data.viaFlows.length > 1"
+                @click.stop
+            />
 
             <button
                 v-if="item.data.repairs.length === 1"
