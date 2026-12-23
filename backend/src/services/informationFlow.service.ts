@@ -2,7 +2,7 @@ import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
 import { IResource } from "../models/resource.model";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
-import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, removeEntryWithoutFlow, InformationPath } from "./resource.service";
+import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -25,7 +25,8 @@ import { Kind } from "../types/information.type";
 //
 // Only resources that hold information (holders) are the ends of flows. A flow gives the target the information: it
 // arrives at an entry in the data section the flow goes into (getArrivalEntry). When the last flow that brings it is
-// removed by hand, an input goes as well; what a table or file contains stays.
+// removed by hand, an input goes as well; what a table or file contains stays. When a flow goes because its api no
+// longer carries the information, the entry stays without a flow, so the gap shows where it was received.
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
@@ -264,13 +265,18 @@ export async function setFlowConnection(user: User, flowId: string, connectionId
     return flow;
 }
 
-// An object no longer goes there, with everything that went along in it
-export async function removeInformationFlow(user: User, flowId: string) {
+// An object no longer goes there, with everything that went along in it. keepEntries: what it brought stays where it
+// arrived, except in what holds exactly what the flows bring (what an external element receives)
+export async function removeInformationFlow(user: User, flowId: string, { keepEntries = false } = {}) {
     const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return { status: 404, message: "Flow not found" };
     const flows = [flow, ...await getContentFlows(user, flow)];
     await InformationFlow.deleteMany({ _id: { $in: flows.map((removed) => removed._id) } });
 
+    if(keepEntries) {
+        await syncDataSectionsWithFlows(user, flow.target.resourceId.toString());
+        return { status: 200, message: "Flow removed" };
+    }
     // What is in an object first: the object itself stays when something in it still arrives another way
     for(const { target: { resourceId, dataSection, entryId } } of flows.reverse()) {
         await removeEntryWithoutFlow(user, resourceId.toString(), dataSection, entryId.toString());
@@ -278,14 +284,15 @@ export async function removeInformationFlow(user: User, flowId: string) {
     return { status: 200, message: "Flow removed" };
 }
 
-// Removes the flows through the connection for information it no longer lets through (what its api stopped carrying)
+// Removes the flows through the connection for information it no longer lets through (what its api stopped carrying).
+// What they brought stays where it arrived, without a flow
 export async function removeFlowsNotAllowed(user: User, connection: Connection) {
     const allows = await getConnectionAllows(user, connection);
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId: connection.id });
     const notAllowed: string[] = [];
     for(const flow of flows) if(!allows(await getFlowPath(user, flow))) notAllowed.push(flow._id.toString());
     for(const flowId of notAllowed) {
-        await removeInformationFlow(user, flowId);
+        await removeInformationFlow(user, flowId, { keepEntries: true });
     }
 }
 
