@@ -118,8 +118,8 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         if(flow) Object.assign(flow, res.data);
     }
 
-    // Adding or removing a flow by hand also changes the receiver (the inputs of an application, the columns of
-    // a table, what an external element receives) and can make a connection: refreshAfterChange reloads those
+    // Adding a flow by hand also changes the receiver (the inputs of an application, the columns of a table, what an
+    // external element receives) and can make a connection: refreshAfterChange reloads those
     // Information one resource receives from another. Without a connection it goes through one between the two
     async function addFlow(flow: FlowToAdd) {
         await api.post('/informationFlows', flow);

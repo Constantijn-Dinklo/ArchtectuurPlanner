@@ -281,23 +281,20 @@ export async function deleteResource(user: UserJwtPayload, resourceId: string) {
 }
 
 // The resources were removed: so are their apis, connections and flows. Information that had one of
-// them as its source has no source anymore. What external elements receive follows the flows that are left
+// them as its source has no source anymore. The entries at the other ends of the flows stay
 export async function removeResourceFlows(user: User, resourceIds: string[]) {
     if(!resourceIds.length) return;
 
     await Api.deleteMany({ environmentId: user.environmentId, ownerId: { $in: resourceIds } });
     await deletePartConnections(user, resourceIds);
 
-    const touchingResources = {
+    await InformationFlow.deleteMany({
         environmentId: user.environmentId,
         $or: [
             { 'source.resourceId': { $in: resourceIds } },
             { 'target.resourceId': { $in: resourceIds } }
         ]
-    };
-    const targetIds = new Set((await InformationFlow.distinct('target.resourceId', touchingResources)).map((id) => String(id)));
-
-    await InformationFlow.deleteMany(touchingResources);
+    });
 
     const sourcedHere = {
         environmentId: user.environmentId,
@@ -305,10 +302,6 @@ export async function removeResourceFlows(user: User, resourceIds: string[]) {
     };
     await InformationField.updateMany(sourcedHere, { $set: { source: null } });
     await InformationObject.updateMany(sourcedHere, { $set: { source: null } });
-
-    for(const targetId of targetIds) {
-        if(!resourceIds.includes(targetId)) await syncDataSectionsWithFlows(user, targetId);
-    }
 }
 
 // <-- The information in the data sections of a resource -->
@@ -418,32 +411,6 @@ export async function removeEntry(user: User, resourceId: string, dataSection: D
         environmentId: user.environmentId,
         $or: [{ 'source.entryId': { $in: entryIds } }, { 'target.entryId': { $in: entryIds } }]
     });
-}
-
-// A flow stopped arriving at the entry. Without any other flow the entry goes as well, in a data section that does not
-// keep information nothing brings (removedWithLastFlow, followsFlows). An object stays while something in it still arrives
-export async function removeEntryWithoutFlow(user: User, resourceId: string, dataSection: DataSection, entryId: string) {
-    const resource = await findResource(user, resourceId);
-    if(!resource) return;
-    const rule = getDataSectionRule(resource.type, dataSection);
-    if(!rule.removedWithLastFlow && !rule.followsFlows) return;
-    const entries = getEntries(resource, dataSection);
-    const entry = entries.find((candidate) => candidate.entryId.toString() === entryId);
-    if(!entry || await hasArrivingFlow(user, [entry, ...getEntriesWithin(entries, entryId)])) return;
-    await removeEntry(user, resourceId, dataSection, entryId);
-    // Nobody can remove an object by hand where everything follows the flows: it goes with the last thing in it
-    if(rule.followsFlows && entry.parentEntryId) await removeEntryWithoutFlow(user, resourceId, dataSection, entry.parentEntryId.toString());
-}
-
-// A data section that follows the flows (what an external element receives) holds exactly what they bring
-export async function syncDataSectionsWithFlows(user: User, resourceId: string) {
-    const resource = await findResource(user, resourceId);
-    if(!resource) return;
-    for(const dataSection of getDataSectionNames(resource.type).filter((name) => getDataSectionRule(resource.type, name).followsFlows)) {
-        for(const entry of getEntries(resource, dataSection)) {
-            await removeEntryWithoutFlow(user, resourceId, dataSection, entry.entryId.toString());
-        }
-    }
 }
 
 // What is added by hand: a new field or object, or an existing one. An existing one that comes from another resource

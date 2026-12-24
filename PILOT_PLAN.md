@@ -26,7 +26,8 @@ Work through the steps in order and tick items off as they are done. Finished st
 - **A flow connects an entry in one data section to an entry of the same field or object in another**: `{ kind, informationId, source: { resourceId, dataSection, entryId }, target: { ... }, connectionId }`. Fields and objects share one flow table. `connectionId` is null inside one resource (input to output) and between an application and its endpoints
 - **Sending an object also sends what is in it**: a flow for the object and one for each part, as far as the connection lets it through. Parts can be left out when picking (`leaveOut`, only used while the flows are made). Sending it again sends only what is new
 - **Sending a field only sends that field**: `name` from Form arrives loose, without a flow of Form
-- **Removing an object also removes what is in it**, with the flows. An object whose flow is removed stays while something in it still arrives another way
+- **Removing a flow leaves the data sections alone**, however it goes (by hand, with its connection, because its api no longer carries it, or with the resource at the other end). For an object the flows of what is in it go too. The entries on both sides stay
+- **Removing an entry removes its flows** into it and out of it, and stops there: the entries at the other ends stay. Removing an object entry by hand still removes what is in it, with the flows
 - **A connection records that one resource depends on another.** A flow between two resources goes through one
 - **Information without a flow can be linked again** from where it could come from (`flowRepair.service.ts`); nothing is linked by itself
 
@@ -120,7 +121,6 @@ Until these are built, the default is used without asking.
 - [ ] **Tests** for the rules in the type tables: `canFlow`, `receivesFromParent`, the flow paths and the notes
 - [ ] **A resource of more than one type**: something like SharePoint is an application, but also holds files or lists
 - [ ] **Replacing a flow with "comes from"**: "this actually comes from App A, not from App C". Now it is only offered on entries that nothing brings
-- [ ] **Removing a flow does not touch the data sections**: the entry stays where it arrived, without a flow, and shows the gap. Only what an external element receives follows its flows exactly (`followsFlows`). Now this holds when an api no longer carries the information (`removeFlowsNotAllowed`), but removing a flow by hand or deleting a connection still removes an input or uses entry that nothing brings any more (`removedWithLastFlow`). Make keeping the entry the rule for every removal, and drop `removedWithLastFlow`
 - [ ] **Removing one flow of an entry that arrives from more than one place**: now the entry can only be removed as a whole
 - [ ] **Merging two fields or objects that are the same**: made twice, so with two ids. One becomes the other in every data section, flow, api and object definition
 - [ ] **How information arrives where it already is, still to be worked out**: flows go from entry to entry. `email` in App C's Form arrives with the Form from App A: two entries in App C (Form and `email` in it) and two flows. When App B also sends `email` to App C, does that go to the `email` entry in the Form (a second flow into it) or to an entry of its own? Sending forward now makes an entry of its own (`getArrivalEntry`), "comes from" will use the entry that is there. Make both directions follow one rule

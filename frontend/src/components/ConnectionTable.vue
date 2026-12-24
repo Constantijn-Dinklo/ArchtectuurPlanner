@@ -99,7 +99,7 @@
     if (description !== connection.description) connectionStore.updateConnection(connection.id, { description });
   }
 
-  // Deleting a connection also removes everything that goes through it
+  // Deleting a connection also removes the flows through it
   const menu = ref();
   const selectedRow = ref<Connection>();
   const menuItems = ref([

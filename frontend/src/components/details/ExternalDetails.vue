@@ -21,7 +21,7 @@
 
     const external = computed(() => resourceStore.getResource(props.externalId));
 
-    // What it provides is set by hand; what it receives follows the flows to it (Receives from)
+    // What it provides is set by hand; what it receives only comes in through flows (Receives from)
     const provided = computed(() => resourceStore.getLooseEntries(external.value, 'provides'));
 
     function addProvided(kind: Kind, information: object) {

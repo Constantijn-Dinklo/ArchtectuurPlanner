@@ -104,7 +104,7 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
-    // Everything that goes through the connection goes with it
+    // The flows through the connection go with it
     function deleteConnection(id: string) {
         return withErrorToast(async () => {
             await api.delete(`/connections/${id}`);

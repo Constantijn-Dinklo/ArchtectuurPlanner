@@ -19,9 +19,8 @@ interface DataRoleRule {
     // The roles of its parent it receives from without a connection: a child that is part of its parent is connected
     // to it by being inside it (an endpoint uses what its application outputs)
     receivesFromParent?: readonly DataRole[];
-    // An input goes when the last flow that brings it is removed
-    removedWithLastFlow?: boolean;
-    // What an external element receives is exactly what the flows to it bring, so it is never changed by hand
+    // Closed for changes by hand. Only a flow puts something in what an external element receives. It stays there when
+    // the flow goes, as it does everywhere
     followsFlows?: boolean;
     // Information that arrives from several places is stored once (one column of a table, written by two scripts).
     // Elsewhere every flow that arrives has an entry of its own
@@ -29,12 +28,12 @@ interface DataRoleRule {
 }
 
 export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
-    input: { sends: false, receives: true, removedWithLastFlow: true },
+    input: { sends: false, receives: true },
     output: { sends: true, receives: false, receivesInsideFrom: ['input'] },
     contains: { sends: true, receives: true, oneEntryPerInformation: true },
     provides: { sends: true, receives: false },
     receives: { sends: false, receives: true, followsFlows: true },
-    uses: { sends: false, receives: false, receivesFromParent: ['output'], removedWithLastFlow: true }
+    uses: { sends: false, receives: false, receivesFromParent: ['output'] }
 };
 
 // A data section is known by its resource and its name: { resourceId, dataSection }. Its information is stored in the

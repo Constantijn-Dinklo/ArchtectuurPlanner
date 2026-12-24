@@ -4,7 +4,7 @@ import InformationFlow, { IInformationFlow } from "../models/information/informa
 import { IEntry, IResource } from "../models/resource.model";
 import { carryCopiedEntries, carryPath, removeCarriedEntries } from "./api.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
-import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, removeEntryWithoutFlow, syncDataSectionsWithFlows, InformationPath } from "./resource.service";
+import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -26,9 +26,8 @@ import { Kind } from "../types/information.type";
 // is sent on its own arrives loose, also when it is in an object here.
 //
 // Only resources that hold information (holders) are the ends of flows. A flow gives the target the information: it
-// arrives at an entry in the data section the flow goes into (getArrivalEntry). When the last flow that brings it is
-// removed by hand, an input goes as well; what a table or file contains stays. When a flow goes because its api no
-// longer carries the information, the entry stays without a flow, so the gap shows where it was received.
+// arrives at an entry in the data section the flow goes into (getArrivalEntry). Removing a flow leaves
+// the data sections alone, however it goes: the entry stays without a flow, so the gap shows where it was received.
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
@@ -431,22 +430,14 @@ export async function setFlowConnection(user: User, flowId: string, connectionId
     return flow;
 }
 
-// An object no longer goes there, with everything that went along in it. keepEntries: what it brought stays where it
-// arrived, except in what holds exactly what the flows bring (what an external element receives)
-export async function removeInformationFlow(user: User, flowId: string, { keepEntries = false } = {}) {
+// Only the flow goes, for an object with the flows of everything that went along in it. The entries at both ends stay:
+// the one it arrived at shows that nothing brings it any more
+export async function removeInformationFlow(user: User, flowId: string) {
     const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return { status: 404, message: "Flow not found" };
     const flows = [flow, ...await getContentFlows(user, flow)];
     await InformationFlow.deleteMany({ _id: { $in: flows.map((removed) => removed._id) } });
 
-    if(keepEntries) {
-        await syncDataSectionsWithFlows(user, flow.target.resourceId.toString());
-        return { status: 200, message: "Flow removed" };
-    }
-    // What is in an object first: the object itself stays when something in it still arrives another way
-    for(const { target: { resourceId, dataSection, entryId } } of flows.reverse()) {
-        await removeEntryWithoutFlow(user, resourceId.toString(), dataSection, entryId.toString());
-    }
     return { status: 200, message: "Flow removed" };
 }
 
@@ -458,11 +449,11 @@ export async function removeFlowsNotAllowed(user: User, connection: Connection) 
     const notAllowed: string[] = [];
     for(const flow of flows) if(!allows(await getFlowPath(user, flow))) notAllowed.push(flow._id.toString());
     for(const flowId of notAllowed) {
-        await removeInformationFlow(user, flowId, { keepEntries: true });
+        await removeInformationFlow(user, flowId);
     }
 }
 
-// A connection goes with everything that goes through it
+// A connection goes with the flows through it. What they brought stays where it arrived
 export async function deleteConnectionWithFlows(user: UserJwtPayload, connectionId: string) {
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
     for(const flow of flows) await removeInformationFlow(user, flow._id.toString());

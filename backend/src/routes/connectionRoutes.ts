@@ -57,7 +57,7 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Everything that goes through the connection goes with it
+// The flows through the connection go with it
 router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const deleted = await deleteConnectionWithFlows(getUser(req), req.params.id as string);
