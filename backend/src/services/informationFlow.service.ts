@@ -26,8 +26,8 @@ import { Kind } from "../types/information.type";
 // is sent on its own arrives loose, also when it is in an object here.
 //
 // Only resources that hold information (holders) are the ends of flows. A flow gives the target the information: it
-// arrives at an entry in the data section the flow goes into (getArrivalEntry). Removing a flow leaves
-// the data sections alone, however it goes: the entry stays without a flow, so the gap shows where it was received.
+// arrives at an entry in the data section the flow goes into (getArrivalEntry). Removing a flow leaves the
+// data sections alone, however it goes: the entry stays without a flow, so the gap shows where it was received.
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
@@ -242,22 +242,19 @@ async function sendContents(user: User, route: FlowRoute, allows: (path: Informa
 }
 
 // The flows of what is in an object, that go along with the flow of the object: from inside it here to inside it there,
-// through the same connection. The ones furthest down come last
+// through the same connection
 async function getContentFlows(user: User, flow: IInformationFlow) {
     if(flow.kind !== 'object') return [];
     const getWithin = async ({ resourceId, dataSection, entryId }: IInformationFlow['source']) => {
         const resource = await findResource(user, resourceId.toString());
         return resource ? getEntriesWithin(getEntries(resource, dataSection), entryId.toString()).map((entry) => entry.entryId) : [];
     };
-    const targetEntryIds = await getWithin(flow.target);
-    const flows = await InformationFlow.find({
+    return InformationFlow.find({
         environmentId: user.environmentId,
         connectionId: flow.connectionId,
         'source.entryId': { $in: await getWithin(flow.source) },
-        'target.entryId': { $in: targetEntryIds }
+        'target.entryId': { $in: await getWithin(flow.target) }
     });
-    const getPosition = (content: IInformationFlow) => targetEntryIds.findIndex((id) => id.equals(content.target.entryId));
-    return flows.sort((a, b) => getPosition(a) - getPosition(b));
 }
 
 // Information one resource receives from another, added by hand. Without a chosen connection it goes through a
@@ -437,7 +434,6 @@ export async function removeInformationFlow(user: User, flowId: string) {
     if(!flow) return { status: 404, message: "Flow not found" };
     const flows = [flow, ...await getContentFlows(user, flow)];
     await InformationFlow.deleteMany({ _id: { $in: flows.map((removed) => removed._id) } });
-
     return { status: 200, message: "Flow removed" };
 }
 
@@ -455,7 +451,6 @@ export async function removeFlowsNotAllowed(user: User, connection: Connection) 
 
 // A connection goes with the flows through it. What they brought stays where it arrived
 export async function deleteConnectionWithFlows(user: UserJwtPayload, connectionId: string) {
-    const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
-    for(const flow of flows) await removeInformationFlow(user, flow._id.toString());
+    await InformationFlow.deleteMany({ environmentId: user.environmentId, connectionId });
     return deleteConnection(user, connectionId);
 }

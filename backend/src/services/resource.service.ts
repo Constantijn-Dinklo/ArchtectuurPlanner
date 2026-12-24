@@ -333,8 +333,8 @@ export async function pushEntry(user: User, resourceId: string, dataSection: Dat
     return entryId.toString();
 }
 
-async function hasArrivingFlow(user: User, entries: IEntry[]) {
-    return !!(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': { $in: entries.map((entry) => entry.entryId) } }));
+async function hasArrivingFlow(user: User, entry: IEntry) {
+    return !!(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId }));
 }
 
 function getParentObjectEntry(resource: IResource, dataSection: DataSection, parentEntryId: string) {
@@ -359,7 +359,7 @@ export async function getArrivalEntry(user: User, resourceId: string, dataSectio
     if(parentEntryId) await defineInParent(user, resource, dataSection, parentEntryId, kind, informationId);
     const storedOnce = getDataSectionRule(resource.type, dataSection).oneEntryPerInformation;
     for(const entry of getChildEntries(getEntries(resource, dataSection), parentEntryId).filter((candidate) => isEntryOf(candidate, kind, informationId))) {
-        if(storedOnce || !(await hasArrivingFlow(user, [entry]))) return entry.entryId.toString();
+        if(storedOnce || !(await hasArrivingFlow(user, entry))) return entry.entryId.toString();
     }
     return pushEntry(user, resourceId, dataSection, kind, informationId, parentEntryId);
 }
@@ -429,7 +429,10 @@ export type InformationToAdd = { parentEntryId?: string | null } & (
 export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
     const usedDataSection = checkDataSection(resource, dataSection, kind);
-    if(getDataSectionRule(resource.type, usedDataSection).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    // Linking an entry that is there again only adds a flow, so that is also possible where nothing changes by hand
+    const isLinkingAgain = 'source' in information && !!information.source
+        && getEntries(resource, usedDataSection).some((entry) => entry.entryId.toString() === information.entryId);
+    if(getDataSectionRule(resource.type, usedDataSection).followsFlows && !isLinkingAgain) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
     const parentEntryId = information.parentEntryId ?? null;
     if(parentEntryId) getParentObjectEntry(resource, usedDataSection, parentEntryId);
