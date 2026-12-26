@@ -53,7 +53,11 @@ RightSidebar.vue
     │   │       │       └── InformationEditor.vue
     │   │       ├── InformationFlowsSection.vue  (outgoing)
     │   │       │   └── … (same as above)
-    │   │       └── (inline "Provides" objects/fields + Select pickers)
+    │   │       ├── InformationRows.vue  ("Receives": received, and without a flow)
+    │   │       │   └── ViaConnection.vue
+    │   │       ├── InformationRows.vue  ("Provides")
+    │   │       ├── InformationTreePicker.vue
+    │   │       └── NewInformationRow.vue
     │   │
     │   ├── [table]
     │   │   └── TableDetails.vue
