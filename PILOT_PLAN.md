@@ -1,6 +1,8 @@
 # Plan
 
-Work through the steps in order and tick items off as they are done. Finished steps are not repeated here; they are in the git history. The earlier, longer plan (permissions, the pilot itself, the parked work) is in commit `fc6071b`, and the steps up to and including how information is handled (step 8) end at commit `624569e`.
+Work through the steps in order and tick items off as they are done. Finished steps are not repeated here; they are in the git history. The earlier, longer plan (permissions, the pilot itself, the parked work) is in commit `fc6071b`, and the steps up to and including how information is handled (step 8) end at commit `624569e`. The steps after that (cleaning up the models, passing information backwards) end at commit `08b6aa2`; the numbering starts again at 1 from there.
+
+Steps 1 to 6 come from the architecture review of 2026-12-26, which has diagrams and the reasoning: `docs/architecture-review-2026-12-26.html`.
 
 ## The model
 
@@ -31,6 +33,7 @@ Work through the steps in order and tick items off as they are done. Finished st
 - **Any entry can be removed by hand where it is**, also when a flow still brings it, in an input and in what an external element receives as well. It does not ask first. In what an external element receives nothing is added or moved by hand (`onlyFlowsAdd`), but an entry there can be linked again
 - **A connection records that one resource depends on another.** A flow between two resources goes through one
 - **Information without a flow can be linked again** from where it could come from (`flowRepair.service.ts`); nothing is linked by itself
+- **An entry that nothing brings can be said to come from a place that does not have the information yet** ("comes from"): that place gets the same field or object, with everything in it, and a flow to the entry that is already there. It only adds, goes one step back at a time and never touches sources. Through an api, the api gets what was copied as well
 
 ### Apis
 
@@ -59,42 +62,74 @@ Check all of these when changing how information works:
 - Only showing: `EdgeConnectionsDetail.vue` (what goes through a connection, and on an api connection the rest of what the api carries, yellow)
 - Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and warnings on the canvas), `ExternalNode.vue` (warnings on the canvas), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
 
-## Step 9: Clean up the models
+## Step 1: One module that judges what is wrong with information
 
-Small, and best done before passing information backwards, since that adds to how sources and entries are used. The environment is cleared afterwards.
+The details, the canvas arrows and the information chain each judge the same problems on their own, and give them different colours. That goes against "How problems are shown" above. Wanted: one module finds the problems of an entry, a flow or an api entry and sets the severity; the details, the canvas and the chain only word and draw them.
 
-- [x] Remove `models/information/resourceField.model.ts`: nothing uses it
-- [x] Remove `entityType` from `ViewNode`: it is written when a resource is made, but never read, and its values are from before scripts, tables and endpoints were their own types (`'component'`)
-- [x] Make the source of a field or object only `{ resourceId }`: `resourceType` can be looked up, and `componentId` is from before files were resources (a file is stored as its file location plus the file). Touches `informationSource.service.ts`, the source routes, the data catalogue, the information chain and the "Nothing brings it here" note
-- [x] `Api.applicationId` is the owner, which can also be an external element: renamed to `ownerId` (and `getApplicationApis` to `getOwnerApis`), its type matches `required` (was `ObjectId | null`)
-- Kept on purpose: `createdBy` on an environment and `addedBy` on a member are written but never read; they say who did it, which will be wanted for permissions
+| Same problem | Details and nodes | Elsewhere |
+|---|---|---|
+| Sent through an api that does not send it | error | warning on the arrow; not checked in the chain |
+| An output that nothing uses | warning | error in the chain |
+| Nothing brings it from its source | error | warning in the chain |
 
-## Step 10: Passing information backwards
+- [ ] 1. Decide the severity of each row. The chain may differ on purpose; if so, write down why
+- [ ] 2. Make the module, from the judging parts of `informationNotes.service.ts`, `dataSectionInformation.service.ts` (`getMissingFlowNote`), `informationTransfer.service.ts` (`getConnectionWarnings`), `informationChain.service.ts` (`getBreaks`) and the output usage. It also rolls problems up to the object, the arrow and the step in the chain
+- [ ] 3. Let the details, the canvas (`canvas.projection.ts`) and the chain use it. An arrow can then be red again: now `getConnectionWarnings` only gives warnings
+- [ ] 4. The first frontend tests, on this module
+- [ ] 5. Update "How problems are shown"
 
-Now the input of App B can be filled in first, and only later it turns out that App A sends it. The field or object then has to be made again in the output of App A, which gives it another id, and linking again does not connect the two. Wanted: from App B, say that App A sends it. App A then gets the same field or object (an object with what is in it), with a flow to the entry App B already has.
+## Step 2: One backend operation per user action
 
-Decided (2026-12-23):
-- **Only on entries that nothing brings.** It only adds, it never replaces a flow that is there (replacing: see Later)
-- **One step back at a time.** App A's output then has its own "Nothing brings it here", so the chain is filled in further from there
-- **Sources are not touched**, also not when the entry has "No source". Setting a source stays where it is now, not in this menu
-- **Only resources that are already connected** are offered on the entry (plus the input of the same resource for an output, the application's output for an endpoint). A new connection is made in Receives from (point 3)
-- **An object goes with everything in it**, also the parts that already arrive at App B another way. Those parts get a second flow into the entry App B already has: an entry can arrive from more than one place
-- **Through an api, the api gets everything that was copied** (the user chose it on purpose, so "only by hand" still holds). Parts the api now carries that App A does not send on are fine as a warning for now
-- **Linking again through an api adds to the api as well** (2026-12-23): App A already has `email` and is connected to App B through an api that does not carry it yet. "Already has it" offers it, and picking it adds `email` to the api (`carryPath`), in the object around it there. Only when linking an entry that is already there: Receives from and sending forward still refuse what the api does not carry
-- **A connection without a chosen way** (`undecided`) offers App A's apis (the first fills the connection, as in Receives from) and always "unknown way", also when App A has apis: picking that makes the connection `unknown`. An `unknown` connection that is already there is offered like any other. It saves a step: without it the way has to be chosen in Receives from first, and only then is App A offered on the entry
-- **A part whose object already comes from App A** (`phone` in Form, but App A's Form has no `phone`): App A gets it in the Form entry that sends to App B, and on the api in its Form
-- **A part whose object nothing brings** (`email` in Form): App A gets it loose, with a flow into the `email` in App B's Form. For the whole object, use the menu on the object
-- **Merging two ids that are the same** (App A already has its own `email` with another id) is not part of this step: see Later
+One click is now often a loop of requests in the browser, so it can stop halfway, and each caller has to know what to reload. Wanted: the backend takes the whole action, and one place in the frontend reloads and shows the message. Mostly `InformationFlowsSection.vue`, `informationFlow.store.ts`, `informationFlow.service.ts` and `connection.service.ts`.
 
-- [ ] 1. Backend, one operation "comes from": given an entry that nothing brings yet (the target) and a data section of another resource (or the same resource) that can send to it, with the connection between them:
-  - Check the roles and the connection like any flow (`checkFlowEnds`, `checkFlowConnection`). An `undecided` connection is first given its way: the chosen api, or `unknown`
-  - Copy the entry, and for an object everything in it there, into the sending data section, with the same ids. For a part whose object already comes from there, into that object entry; otherwise loose
-  - Make the flows from the new entries to the entries that are already there, naming their `entryId`, also when such an entry already has a flow (do not use `getArrivalEntry`: it makes a new entry then)
-  - Through an api: add what was copied to the api
-- [x] 2. More than one flow into an entry in the frontend: `getArrivingFlow` becomes `getArrivingFlows` (`dataSectionInformation.service.ts`). The hint says "from App A and App C", the "through an API that does not send it" error is checked per flow, the origin follows each flow. An entry with several flows can for now only be removed as a whole
-- [ ] 3. In the details: "Link again" becomes one dropdown "Where does it come from?", always a dropdown (also with one option), on an entry that nothing brings. Two groups: "Already has it" (linking again, as now) and "Could send it" (comes from), one line per place, e.g. "App A output (via api Orders)", "App A output (unknown way)"
-- [x] 4. In Receives from: the picker for what App A sends also offers what App B already has that nothing brings, in its own group. When App A has it already, picking it links it again (2026-12-24)
-- [ ] 5. Tests on a throwaway database: a field, an object with an object in it, a part that already arrives (gets a second flow), a part whose object already comes from the sender, a loose part, an api connection (added to the api), an `undecided` connection (becomes the api or `unknown`)
+The operations:
+- [ ] 1. Remove an end (a table or file, with everything that goes to or from it)
+- [ ] 2. Disconnect two resources (all connections between them)
+- [ ] 3. Send everything that was picked in one go
+- [ ] 4. Move an object to another connection
+- [ ] 5. One place in the frontend that reloads after an action and shows why something was refused
+- [ ] 6. HTTP tests for each operation, also for a refused one: nothing has changed then
+
+Limit: without MongoDB transactions (they need a replica set, see Deleting in Later) this is "check first, undo on failure", not a guarantee.
+
+## Step 3: Entries and flow records, each with one owner
+
+In the backend, `informationFlow`, `resource`, `api` and `connection` (services) import each other in a cycle, and several of them read or delete flow records. Wanted: imports that go one way.
+
+- [ ] 1. First decide the open question about `getArrivalEntry` (Later: "How information arrives where it already is"): one rule for both directions
+- [ ] 2. Move the entry tree (children, what is within, path, copy) to a module without database work, with tests that need no MongoDB
+- [ ] 3. Let one module own all flow records: what goes along with a flow, and what must go when something else goes
+- [ ] 4. Let `resource`, `connection` and `api` use that module, without imports back. The existing HTTP tests should keep passing unchanged, apart from what 1 changes
+
+Two bugs to fix in this step. Operations 1 and 4 of Step 2 touch the same code, so check first what is left of them:
+- [ ] **Removing a table or file end that receives or sends an object can stop halfway**: `removeEnd` sends a delete for every flow, also those in the object. The backend already removed those with the object and answers 404, and the loop in `removeFlows` stops. Other flows on that end can stay
+- [ ] **Moving an object to another connection leaves the screen out of date**: the backend moves the flows in the object too, but `setFlowConnection` in the store only updates the one flow. A refused move shows no message
+
+## Step 4: "Where can this come from, and which way?" in one place
+
+The rules for places and ways are spread over `InformationFlowsSection.vue`, `flowRepair.service.ts`, `informationSource.service.ts`, `connectionParts.service.ts` and `part.service.ts`, so following one pick means reading all of them. Best done after Step 2.
+
+- [ ] 1. One module that says which places can send something and which ways are free, and carries out the chosen one
+- [ ] 2. `InformationFlowsSection.vue` only shows what the module offers
+- [ ] 3. Move the checks per type (`isScript`, `isPerConnection`) to the type table. Do this together with "Written by and Read by as `InformationFlowsSection`" (Later)
+- [ ] 4. Tests: a way that is not valid, or already taken, is never offered
+
+## Step 5: The type and role tables, once
+
+The rules are in both `backend/src/types/` (`resource.type.ts`, `connection.type.ts`) and `frontend/src/types/` (`resource.type.ts`, `connection.types.ts`). They are kept equal by hand, and nothing checks that they are. The review found no differences in the rules.
+
+- [ ] 1. A test that compares the tables of both sides: cheap, and useful right away
+- [ ] 2. Decide whether one shared module is worth it: the two packages build separately (CommonJS and ESM)
+- [ ] 3. If so: put the tables, and the questions answered from them (what can flow, what can connect), in the shared module. Labels and icons stay in the frontend
+- [ ] 4. Tests for the rules in the tables, without a database (Later: "Tests")
+
+## Step 6: One canvas projection, with layout and search inside
+
+`CanvasView.vue` creates the canvas projection twice, once for the nodes and once for the edges, so the nodes and the layout are worked out twice. The rule for when a table holds an object is in both `canvas.projection.ts` and `informationChain.service.ts`. This is the least certain step: whether the double work is noticeable was not measured.
+
+- [ ] 1. Use one projection in `CanvasView.vue`: a two-line change, worth doing anyway
+- [ ] 2. One answer to "who holds this information", shared by the canvas search and the information chain
+- [ ] 3. Decide whether the rest is worth it: the table layout and the search as separate parts inside the projection, each with its own tests
 
 ## Rare cases to check
 

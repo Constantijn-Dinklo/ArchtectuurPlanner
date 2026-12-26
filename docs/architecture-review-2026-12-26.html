@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Architecture review for ArchtectuurPlanner</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "loose" });
+  let n = 0;
+  for (const el of document.querySelectorAll("pre.mermaid")) {
+    const { svg } = await mermaid.render(`diagram-${n++}`, el.textContent);
+    el.innerHTML = svg;
+  }
+</script>
+<style>
+  .deep { background: linear-gradient(135deg,#0f172a,#1e293b); color:#f8fafc; border:3px solid #0f172a; }
+  .lab { font-size:.7rem; text-transform:uppercase; letter-spacing:.06em; }
+  .box { border:1px solid #94a3b8; background:#fff; border-radius:.375rem; padding:.5rem .65rem; }
+  .in { border:1px solid #475569; color:#cbd5e1; border-radius:.25rem; padding:.3rem .5rem; font-size:.75rem; }
+  .seam { border-top:2px dashed #64748b; }
+  .panel { border:1px solid #e2e8f0; background:#fff; border-radius:.5rem; padding:1rem; min-width:0; overflow-x:auto; }
+  article { border:1px solid #e7e5e4; background:#fff; border-radius:.75rem; padding:1.75rem; }
+  .badge { font-size:.75rem; padding:.15rem .6rem; border-radius:999px; font-weight:600; }
+  .files { font-family:ui-monospace,Consolas,monospace; font-size:.8rem; color:#475569; overflow-wrap:anywhere; }
+  ul.wins { list-style:disc; padding-left:1.2rem; }
+  td,th { padding:.4rem .5rem; text-align:left; vertical-align:top; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans">
+<main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+<header class="space-y-4">
+  <h1 class="font-serif text-4xl">ArchtectuurPlanner: architecture review</h1>
+  <p class="text-slate-500">26 December 2026 · at commit 08b6aa2 · hot spots: information flows, canvas projection</p>
+  <div class="flex flex-wrap gap-5 text-sm items-center">
+    <span class="flex items-center gap-2"><span class="box inline-block w-8 h-5"></span>module</span>
+    <span class="flex items-center gap-2"><span class="seam inline-block w-8"></span>seam</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-8 border-t-2 border-red-600"></span>leakage</span>
+    <span class="flex items-center gap-2"><span class="deep inline-block w-8 h-5 rounded"></span>deep module</span>
+  </div>
+  <p class="text-sm text-slate-600">No GLOSSARY.md or ADRs exist yet. Domain terms come from PILOT_PLAN.md. Findings come from reading the code; nothing was run.</p>
+</header>
+
+<section class="rounded-lg border border-red-200 bg-red-50 p-5 space-y-2">
+  <h2 class="font-serif text-xl">Two bugs found on the way</h2>
+  <p class="text-sm">Both can be fixed on their own, without any candidate below.</p>
+  <ul class="list-disc pl-5 text-sm space-y-2">
+    <li><b>Removing a table or file end that receives or sends an object can stop halfway.</b> <code>removeEnd</code> sends a delete for every flow, also those inside the object. The backend already removed those with the object, answers 404, and the loop in <code>removeFlows</code> stops. Other flows on that end can stay. <span class="files">InformationFlowsSection.vue:233, informationFlow.store.ts:140</span></li>
+    <li><b>Moving an object to another connection leaves the screen out of date.</b> The backend moves the flows inside the object too; the store only updates the one flow, so the parts look detached until the next reload. A refused move shows no message. <span class="files">informationFlow.store.ts:115, informationFlow.service.ts:412</span></li>
+  </ul>
+</section>
+
+<section id="candidates" class="space-y-10">
+
+<article id="c1" class="space-y-5">
+  <h2 class="font-serif text-2xl">1. One module that judges what is wrong with information</h2>
+  <div class="flex gap-2 flex-wrap"><span class="badge bg-emerald-100 text-emerald-800">Strong</span><span class="badge bg-slate-100 text-slate-700">in-process</span></div>
+  <p class="files">frontend/src/services/: informationNotes · dataSectionInformation (getMissingFlowNote) · informationTransfer (getConnectionWarnings) · informationChain (getBreaks) · outputUsage<br>frontend/src/projections/canvas.projection.ts:155-171</p>
+  <p><b>Problem.</b> Three modules judge the same problems separately, and give them different colours.</p>
+  <div class="overflow-x-auto"><table class="w-full text-sm border border-slate-200">
+    <thead class="bg-slate-50"><tr><th>Same problem</th><th>Details and nodes</th><th>Elsewhere</th></tr></thead>
+    <tbody class="divide-y divide-slate-200">
+      <tr><td>Sent through an api that does not send it</td><td class="text-red-700 font-semibold">error</td><td><span class="text-amber-700 font-semibold">warning</span> on the arrow; not checked in the chain</td></tr>
+      <tr><td>An output that nothing uses</td><td class="text-amber-700 font-semibold">warning</td><td><span class="text-red-700 font-semibold">error</span> in the chain</td></tr>
+      <tr><td>Nothing brings it from its source</td><td class="text-red-700 font-semibold">error</td><td><span class="text-amber-700 font-semibold">warning</span> in the chain</td></tr>
+    </tbody></table></div>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="panel"><p class="lab text-slate-500 mb-2">Before</p>
+<pre class="mermaid">
+flowchart TB
+  D[Details and nodes] --> N[informationNotes]
+  E[Canvas arrow] --> T[informationTransfer]
+  C[Information chain] --> B[getBreaks]
+  N --> R1[own severity]
+  T --> R2[own severity]
+  B --> R3[own severity]
+  classDef leak stroke:#dc2626,stroke-width:2px,fill:#fef2f2;
+  class R1,R2,R3 leak
+</pre></div>
+    <div class="panel"><p class="lab text-slate-500 mb-3">After</p>
+      <div class="grid grid-cols-3 gap-2 text-center text-xs"><div class="box">Details, nodes</div><div class="box">Canvas arrow</div><div class="box">Chain</div></div>
+      <div class="text-center text-slate-400 my-1">↓ ↓ ↓</div><div class="seam mb-3"></div>
+      <div class="deep rounded-lg p-4 space-y-2"><p class="lab">Information problems</p>
+        <div class="in">nothing brings it</div><div class="in">api does not send it</div><div class="in">nothing uses it</div><div class="in">one severity per problem</div><div class="in">roll up to object, arrow, step</div></div>
+    </div>
+  </div>
+  <p><b>Solution.</b> One module finds the problems of an entry, a flow or an api entry, and sets the severity; the details, the canvas and the chain only word and draw them.</p>
+  <ul class="wins text-sm"><li>Locality: one severity per problem</li><li>Leverage: one judgement, three views</li><li>Red arrows work again (now unreachable)</li><li>First frontend tests, at one interface</li></ul>
+  <p class="text-sm bg-amber-50 border border-amber-200 rounded p-3"><b>Fits the plan:</b> it says problems are “worked out in one place … so the details and the canvas never disagree”. <b>Decide first:</b> which severity is right for each row. The chain may differ on purpose.</p>
+</article>
+
+<article id="c2" class="space-y-5">
+  <h2 class="font-serif text-2xl">2. One backend operation per user action</h2>
+  <div class="flex gap-2 flex-wrap"><span class="badge bg-emerald-100 text-emerald-800">Strong</span><span class="badge bg-slate-100 text-slate-700">local-substitutable</span></div>
+  <p class="files">frontend/src/components/details/InformationFlowsSection.vue:191-234, 253-267, 304-318 · stores/information/informationFlow.store.ts:115-149 · services/refresh.ts<br>backend/src/services/informationFlow.service.ts · connection.service.ts</p>
+  <p><b>Problem.</b> One click becomes a loop of requests in the browser, so it can stop halfway, and each caller must know what to reload.</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="panel"><p class="lab text-slate-500 mb-2">Before: remove an end</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant S as Section
+  participant B as Backend
+  S->>B: delete flow of Form
+  B-->>S: ok, with name and email
+  S->>B: delete flow of name
+  B--xS: 404
+  Note over S,B: loop stops, other flows stay
+</pre></div>
+    <div class="panel"><p class="lab text-slate-500 mb-2">After</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant S as Section
+  participant B as Backend
+  S->>B: remove this end
+  Note over B: check first, then change
+  B-->>S: done, or refused with a reason
+  Note over S: one place reloads and reports
+</pre></div>
+  </div>
+  <p><b>Solution.</b> The backend takes the whole action (send these picks, disconnect these two, remove this end, move this object), and one client path handles reloading and messages.</p>
+  <ul class="wins text-sm"><li>Locality: ordering lives in the backend</li><li>Both bugs above lose their cause</li><li>Testable with today's HTTP tests</li><li>One reload per action, not per pick</li></ul>
+  <p class="text-sm bg-amber-50 border border-amber-200 rounded p-3"><b>Limit:</b> without MongoDB transactions (the plan notes they need a replica set), this is “check first, undo on failure”, not a guarantee.</p>
+</article>
+
+<article id="c3" class="space-y-5">
+  <h2 class="font-serif text-2xl">3. Entries and flow records, each with one owner</h2>
+  <div class="flex gap-2 flex-wrap"><span class="badge bg-amber-100 text-amber-800">Worth exploring</span><span class="badge bg-slate-100 text-slate-700">in-process + local-substitutable</span></div>
+  <p class="files">backend/src/services/: informationFlow · resource · api · connection</p>
+  <p><b>Problem.</b> Four modules import each other in a cycle, and flow records are read or deleted from several of them.</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="panel"><p class="lab text-slate-500 mb-2">Before</p>
+<pre class="mermaid">
+flowchart LR
+  F[informationFlow] <--> R[resource]
+  F <--> A[api]
+  F <--> C[connection]
+  R <--> C
+  A <--> C
+  A --> R
+  linkStyle 0,1,2,3,4 stroke:#dc2626,stroke-width:2px;
+</pre></div>
+    <div class="panel"><p class="lab text-slate-500 mb-3">After: imports go one way</p>
+      <div class="grid grid-cols-3 gap-2 text-center text-xs"><div class="box">resource</div><div class="box">connection</div><div class="box">api</div></div>
+      <div class="text-center text-slate-400 my-1">↓</div><div class="seam mb-2"></div>
+      <div class="deep rounded-lg p-4"><p class="lab mb-2">Flow records</p><div class="in">what goes along with a flow</div><div class="in mt-1">what must go when something goes</div></div>
+      <div class="text-center text-slate-400 my-1">↓</div><div class="seam mb-2"></div>
+      <div class="deep rounded-lg p-4"><p class="lab mb-2">Entry tree (no database)</p><div class="in">children · within · path · copy</div></div>
+    </div>
+  </div>
+  <p><b>Solution.</b> Move the entry tree into a module without database work, and let one module own all flow records.</p>
+  <ul class="wins text-sm"><li>Nested entries testable without MongoDB</li><li>Locality: flow clean-up in one module</li><li>“Use the other function” comments disappear</li><li>43 HTTP tests guard the move</li></ul>
+  <p class="text-sm bg-amber-50 border border-amber-200 rounded p-3"><b>Timing:</b> step 10 is still changing this code. Settle the plan's open question on <code>getArrivalEntry</code> (one rule for both directions) first.</p>
+</article>
+
+<article id="c4" class="space-y-5">
+  <h2 class="font-serif text-2xl">4. “Where can this come from, and which way?” in one place</h2>
+  <div class="flex gap-2 flex-wrap"><span class="badge bg-amber-100 text-amber-800">Worth exploring</span><span class="badge bg-slate-100 text-slate-700">in-process</span></div>
+  <p class="files">frontend/src/components/details/InformationFlowsSection.vue · services/: flowRepair · informationSource · connectionParts · part</p>
+  <p><b>Problem.</b> The rules for places and ways are spread over a Vue file and four services, so following one pick means reading all of them.</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="panel"><p class="lab text-slate-500 mb-3">Before: one pick passes through</p>
+      <div class="space-y-1 text-sm">
+        <div class="h-9 border-l-4 border-red-500 bg-red-50 px-3 flex items-center">InformationFlowsSection: display and rules</div>
+        <div class="h-9 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center">connectionParts: ways to offer</div>
+        <div class="h-9 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center">informationSource: existing ways, names</div>
+        <div class="h-9 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center">informationPicking: what to show</div>
+        <div class="h-9 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center">flowRepair: link again or comes from</div>
+        <div class="h-9 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center">store: send it</div>
+      </div></div>
+    <div class="panel"><p class="lab text-slate-500 mb-3">After</p>
+      <div class="h-9 border-l-4 border-slate-400 bg-slate-50 px-3 flex items-center text-sm">InformationFlowsSection: display only</div>
+      <div class="seam my-3"></div>
+      <div class="deep rounded-lg p-4 h-44"><p class="lab mb-3">Places and ways</p><div class="in">which places can send this</div><div class="in mt-1">which ways are free</div><div class="in mt-1">carry out the chosen one</div></div>
+    </div>
+  </div>
+  <p><b>Solution.</b> One module offers the possible places and ways and carries out the chosen one; the section only shows them.</p>
+  <ul class="wins text-sm"><li>Leverage: files and tables can reuse it</li><li>Per-type checks move to type table</li><li>Test: no invalid way is offered</li></ul>
+  <p class="text-sm bg-amber-50 border border-amber-200 rounded p-3"><b>Overlaps the plan:</b> “Written by and Read by as InformationFlowsSection” (Later) already moves <code>isScript</code> and <code>isPerConnection</code> to the type table. Do it together, and after candidate 2.</p>
+</article>
+
+<article id="c5" class="space-y-5">
+  <h2 class="font-serif text-2xl">5. The type and role tables, once</h2>
+  <div class="flex gap-2 flex-wrap"><span class="badge bg-amber-100 text-amber-800">Worth exploring</span><span class="badge bg-slate-100 text-slate-700">in-process</span></div>
+  <p class="files">backend/src/types/resource.type.ts · connection.type.ts<br>frontend/src/types/resource.type.ts · connection.types.ts</p>
+  <p><b>Problem.</b> The rules exist twice, kept equal by hand, and nothing checks that they are.</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="panel"><p class="lab text-slate-500 mb-3">Before</p>
+      <div class="flex items-end gap-3 h-52">
+        <div class="flex-1 border border-slate-400 rounded h-32 flex flex-col"><div class="flex-1 bg-red-100 flex items-center justify-center text-sm text-center">rules</div><p class="lab text-center p-2">Backend</p></div>
+        <div class="text-red-600 text-xs text-center self-center">copied<br>by hand</div>
+        <div class="flex-1 border border-slate-400 rounded h-48 flex flex-col"><div class="h-14 bg-white flex items-center justify-center text-sm text-center">labels, icons</div><div class="flex-1 bg-red-100 flex items-center justify-center text-sm text-center">rules</div><p class="lab text-center p-2">Frontend</p></div>
+      </div></div>
+    <div class="panel"><p class="lab text-slate-500 mb-3">After</p>
+      <div class="grid grid-cols-2 gap-3 text-center text-sm"><div class="box">Backend</div><div class="box">Frontend<br><span class="text-xs text-slate-500">labels, icons</span></div></div>
+      <div class="text-center text-slate-400 my-2">↓ ↓</div><div class="seam mb-3"></div>
+      <div class="deep rounded-lg p-5 text-center"><p class="lab">Type and role tables</p><p class="text-sm mt-2 text-slate-300">what can flow · what can connect</p></div></div>
+  </div>
+  <p><b>Solution.</b> Put the tables and the questions answered from them in one shared module; labels and icons stay in the frontend.</p>
+  <ul class="wins text-sm"><li>Locality: a new type, one edit</li><li>Plain table tests, no database</li><li>Copies cannot drift apart</li></ul>
+  <p class="text-sm bg-amber-50 border border-amber-200 rounded p-3"><b>Cost:</b> the two packages build separately (CommonJS and ESM). No drift in the rules was found, so a test that compares both tables is a cheap first step.</p>
+</article>
+
+<article id="c6" class="space-y-5">
+  <h2 class="font-serif text-2xl">6. Canvas projection: one instance, layout and search inside</h2>
+  <div class="flex gap-2 flex-wrap"><span class="badge bg-slate-200 text-slate-700">Speculative</span><span class="badge bg-slate-100 text-slate-700">in-process</span></div>
+  <p class="files">frontend/src/projections/canvas.projection.ts (555 lines, most changed source file) · components/canvas/CanvasView.vue:44-45 · projections/selectedEdge.projection.ts:30 · services/informationChain.service.ts:497-502</p>
+  <p><b>Problem.</b> The module is already deep, but the canvas creates it twice, and its rule for “a table holds an object” also lives in the information chain.</p>
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="panel"><p class="lab text-slate-500 mb-2">Before</p>
+<pre class="mermaid">
+flowchart TB
+  V[CanvasView] -->|nodes| P1[projection 1]
+  V -->|edges| P2[projection 2]
+  P1 --> N1[nodes and layout]
+  P2 --> N2[nodes and layout again]
+  P2 --> E[edges]
+  classDef leak stroke:#dc2626,stroke-width:2px,fill:#fef2f2;
+  class N2 leak
+</pre></div>
+    <div class="panel"><p class="lab text-slate-500 mb-3">After</p>
+      <div class="box text-center text-sm">CanvasView</div><div class="text-center text-slate-400">↓</div><div class="seam mb-3"></div>
+      <div class="deep rounded-lg p-4"><p class="lab mb-2">Canvas projection</p><div class="in">nodes</div><div class="in mt-1">edges</div><div class="in mt-1">table layout</div><div class="in mt-1">search</div></div>
+      <div class="text-center text-slate-400">↓</div><div class="box text-center text-sm">who holds this information<br><span class="text-xs text-slate-500">shared with the chain</span></div></div>
+  </div>
+  <p><b>Solution.</b> Use one projection, give layout and search internal seams, and share one answer to “who holds this information”.</p>
+  <ul class="wins text-sm"><li>Nodes worked out once</li><li>Layout and search testable alone</li><li>Locality: one table-holds-object rule</li></ul>
+  <p class="text-sm bg-amber-50 border border-amber-200 rounded p-3"><b>Not measured:</b> whether the double work is noticeable. Using one instance is a two-line change and worth doing anyway.</p>
+</article>
+</section>
+
+<section id="top-recommendation" class="deep rounded-xl p-8 space-y-3">
+  <p class="lab text-slate-300">Top recommendation</p>
+  <h2 class="font-serif text-3xl"><a class="underline" href="#c1">1. One module that judges what is wrong with information</a></h2>
+  <p>The views already contradict each other and the plan's own rule, the change stays in the frontend, and it gives the frontend its first tests. Fix the two bugs first; then <a class="underline" href="#c2">candidate 2</a> is next.</p>
+</section>
+
+<section class="text-sm text-slate-600 space-y-2">
+  <h2 class="font-serif text-xl text-slate-900">Looked at, and best left alone</h2>
+  <p>The five <code>*Bar.vue</code> files and the canvas nodes (one generic version would need many options), the graph part of the information chain (already deep), and a repository module over Mongoose (only one adapter, so only a hypothetical seam).</p>
+</section>
+</main>
+</body>
+</html>
