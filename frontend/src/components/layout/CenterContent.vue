@@ -4,7 +4,7 @@ import CanvasView from '../canvas/CanvasView.vue'
 import ConnectionTable from '../ConnectionTable.vue'
 import InformationFlowChains from '../InformationFlowChains.vue'
 
-const activeSheet = ref<'connections' | 'information'>('connections');
+const activeSheet = ref<'information' | 'connections'>('information');
 </script>
 
 <template>
@@ -15,19 +15,19 @@ const activeSheet = ref<'connections' | 'information'>('connections');
         <div class="table-area">
             <div class="sheet-toggle">
                 <button
-                    @click="activeSheet = 'connections'"
-                    :class="{ active: activeSheet === 'connections' }"
-                >
-                    <i class="pi pi-share-alt" />
-                    Connections
-                </button>
-
-                <button
                     @click="activeSheet = 'information'"
                     :class="{ active: activeSheet === 'information' }"
                 >
                     <i class="pi pi-sitemap" />
                     Information
+                </button>
+
+                <button
+                    @click="activeSheet = 'connections'"
+                    :class="{ active: activeSheet === 'connections' }"
+                >
+                    <i class="pi pi-share-alt" />
+                    Connections
                 </button>
             </div>
 
