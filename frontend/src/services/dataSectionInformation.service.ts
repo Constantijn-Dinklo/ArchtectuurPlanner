@@ -1,7 +1,7 @@
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
-import type { DataSection, Entry } from "../types/resource.type";
+import { canArriveIn, type DataSection, type Entry } from "../types/resource.type";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import type { RowNote } from "../types/informationTree.types";
 import type { Picked } from "../types/informationTree.types";
@@ -115,14 +115,17 @@ export function useDataSectionInformationService() {
 
     // A note for information that nothing brings into the data section. Information that a flow brings is fine, wherever
     // it comes from, so only the first place in a chain can warn. There it is fine when the resource is the source of
-    // the information; without a source it warns that it has none, otherwise it is an error that nothing brings it here
-    function getMissingFlowNote(resourceId: string, entry: Entry): RowNote | undefined {
+    // the information; without a source it warns that it has none, otherwise it is an error that nothing brings it here.
+    // Not where nothing can flow into (what an external element provides): there only the source can be missing
+    function getMissingFlowNote(resourceId: string, dataSection: DataSection, entry: Entry): RowNote | undefined {
         if (getArrivingFlows(entry).length) return undefined;
         const source = entry.kind === 'field'
             ? informationFieldStore.getInformationField(entry.informationId)?.source
             : informationObjectStore.getInformationObject(entry.informationId)?.source;
         if (!source) return { text: 'No source: choose where it comes from in the data catalogue', tone: 'warning' };
         if (source.resourceId === resourceId) return undefined;
+        const resource = resourceStore.getResource(resourceId);
+        if (resource && !canArriveIn(resource.type, dataSection)) return undefined;
         const sourceName = resourceStore.getResource(source.resourceId)?.name ?? 'its source';
         return { text: `Nothing brings it here from ${sourceName}`, tone: 'error' };
     }

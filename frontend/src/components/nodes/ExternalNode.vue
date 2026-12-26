@@ -3,6 +3,7 @@
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import { getExternalKindInfo } from '../../types/external.types';
     import type { ExternalKind, InformationItem } from '../../types/resource.type';
+    import { useInformationNotesService } from '../../services/informationNotes.service';
     import NodeInformationItem from './NodeInformationItem.vue';
 
     interface ExternalNodeData {
@@ -17,13 +18,15 @@
 
     const props = defineProps<NodeProps<ExternalNodeData>>();
 
+    const informationNotesService = useInformationNotesService();
+
     const kindInfo = computed(() => getExternalKindInfo(props.data.kind));
 
     // A black box: only the information going in and out is known.
     // Like the inputs and outputs of an application: what goes in on the left, what comes out on the right
     const columns = computed(() => [
-        { title: 'Receives', items: props.data.received },
-        { title: 'Provides', items: props.data.provided }
+        { title: 'Receives', items: props.data.received, markOf: informationNotesService.getMarkOf(props.data.resourceId, 'receives') },
+        { title: 'Provides', items: props.data.provided, markOf: informationNotesService.getMarkOf(props.data.resourceId, 'provides') }
     ]);
 </script>
 
@@ -72,7 +75,7 @@
             >
                 <div class="external-column-title">{{ column.title }}</div>
 
-                <NodeInformationItem v-for="item in column.items" :key="item.key" :item="item" />
+                <NodeInformationItem v-for="item in column.items" :key="item.key" :item="item" :mark-of="column.markOf" />
 
                 <div
                     v-if="!column.items.length"

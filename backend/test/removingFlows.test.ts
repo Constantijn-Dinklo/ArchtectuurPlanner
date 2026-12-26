@@ -300,15 +300,67 @@ describe('removing a flow', () => {
             expect(await getFlows()).toEqual([expect.objectContaining({ target: { resourceId: supplier, dataSection: 'receives', entryId } })]);
         });
 
-        it('still refuses changes by hand to what it receives', async () => {
-            const { supplier, flow } = await sendEmailToSupplier();
-            await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        it.each([
+            ['while a flow still brings it', true],
+            ['when nothing brings it any more', false]
+        ])('lets what it receives be removed by hand %s', async (_when, isBrought) => {
+            const { script, supplier, flow } = await sendEmailToSupplier();
+            const output = await getDataSection(script, 'output');
+            if (!isBrought) await client.delete(`/informationFlows/${flow.id}`).expect(200);
 
-            await client.delete(`/resources/${supplier}/information/receives/${flow.target.entryId}`).expect(400);
-            await client.patch(`/resources/${supplier}/information/receives/${flow.target.entryId}`, { parentEntryId: null }).expect(400);
-            await client.post(`/resources/${supplier}/information/receives/fields`, { informationField: { fieldName: 'phone' } }).expect(400);
+            await client.delete(`/resources/${supplier}/information/receives/${flow.target.entryId}`).expect(200);
 
-            expect(await getDataSection(supplier, 'receives')).toEqual([expect.objectContaining({ entryId: flow.target.entryId })]);
+            expect(await getFlows()).toEqual([]);
+            expect(await getDataSection(supplier, 'receives')).toEqual([]);
+            expect(await getDataSection(script, 'output')).toEqual(output);
+        });
+
+        // App A sends Form, with email and phone in it, to a supplier
+        async function sendFormToSupplier() {
+            const appA = await addResource('application', 'App A');
+            const supplier = await addResource('external', 'Supplier');
+            await connect(appA, supplier);
+            const form = await addNew(appA, 'output', 'object', 'Form');
+            const email = await addNew(appA, 'output', 'field', 'email', form.entryId);
+            const phone = await addNew(appA, 'output', 'field', 'phone', form.entryId);
+            await send('object', form.informationId, appA, supplier, 'receives');
+            const received = await getDataSection(supplier, 'receives');
+            expect(received).toHaveLength(3);
+            const getReceived = (informationId: string) => received.find((entry) => entry.informationId === informationId);
+            return { appA, supplier, form: getReceived(form.informationId), email: getReceived(email.informationId), phone: getReceived(phone.informationId) };
+        }
+
+        it('lets an object it receives be removed by hand, with everything in it and the flows', async () => {
+            const { appA, supplier, form } = await sendFormToSupplier();
+            const output = await getDataSection(appA, 'output');
+
+            await client.delete(`/resources/${supplier}/information/receives/${form.entryId}`).expect(200);
+
+            expect(await getFlows()).toEqual([]);
+            expect(await getDataSection(supplier, 'receives')).toEqual([]);
+            expect(await getDataSection(appA, 'output')).toEqual(output);
+        });
+
+        it('keeps the rest of an object it receives when one field in it is removed by hand', async () => {
+            const { appA, supplier, form, email, phone } = await sendFormToSupplier();
+            const output = await getDataSection(appA, 'output');
+
+            await client.delete(`/resources/${supplier}/information/receives/${email.entryId}`).expect(200);
+
+            expect(await getDataSection(supplier, 'receives')).toEqual([form, phone]);
+            expect((await getFlows()).map((flow) => flow.target.entryId).sort()).toEqual([form.entryId, phone.entryId].sort());
+            expect(await getDataSection(appA, 'output')).toEqual(output);
+        });
+
+        it('still refuses adding to and moving what it receives', async () => {
+            const { supplier, form, email, phone } = await sendFormToSupplier();
+
+            await client.post(`/resources/${supplier}/information/receives/fields`, { informationField: { fieldName: 'name' } }).expect(400);
+            await client.post(`/resources/${supplier}/information/receives/fields`, { informationField: { fieldName: 'name', parentEntryId: form.entryId } }).expect(400);
+            await client.post(`/resources/${supplier}/information/receives/objects`, { informationObject: { objectName: 'Address' } }).expect(400);
+            await client.patch(`/resources/${supplier}/information/receives/${email.entryId}`, { parentEntryId: null }).expect(400);
+
+            expect(await getDataSection(supplier, 'receives')).toEqual([form, email, phone]);
         });
     });
 });

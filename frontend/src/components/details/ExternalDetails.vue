@@ -2,6 +2,7 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { computed } from 'vue';
     import { useResourceStore } from '../../stores/resources/resource.store';
+    import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { useInformationPickingService } from '../../services/informationPicking.service';
     import { EXTERNAL_KINDS, getExternalKindInfo } from '../../types/external.types';
     import { findByPath, type ExternalKind, type InformationPath, type Kind } from '../../types/resource.type';
@@ -17,11 +18,16 @@
     }>();
 
     const resourceStore = useResourceStore();
+    const dataSectionInformationService = useDataSectionInformationService();
     const pickingService = useInformationPickingService();
 
     const external = computed(() => resourceStore.getResource(props.externalId));
 
-    // What it provides is set by hand; what it receives only comes in through flows (Receives from)
+    // What it receives only comes in through flows (Receives from). It stays when its flow goes, so it is removed by hand
+    const received = computed(() => dataSectionInformationService.getSplit(props.externalId, 'receives'));
+    const receivedCount = computed(() => resourceStore.getLooseEntries(props.externalId, 'receives').length);
+
+    // What it provides is set by hand
     const provided = computed(() => resourceStore.getLooseEntries(external.value, 'provides'));
 
     function addProvided(kind: Kind, information: object) {
@@ -150,6 +156,33 @@
         <InformationFlowsSection :resource-id="external.id" direction="incoming" />
         <InformationFlowsSection :resource-id="external.id" direction="outgoing" />
 
+        <!-- The information the external element receives: nothing is added or moved here by hand, only removed or linked again -->
+        <section v-collapsible class="detail-section">
+            <div class="detail-section-title">
+                <span>Receives</span>
+                <span class="detail-count">{{ receivedCount }}</span>
+            </div>
+
+            <div class="detail-subtitle">Received</div>
+            <InformationRows
+                :resource-id="external.id"
+                data-section="receives"
+                :entries="received.arrived"
+                empty="Nothing comes in from other parts yet"
+                removable
+            />
+
+            <template v-if="received.withoutFlow.length">
+                <div class="detail-subtitle">Without a flow</div>
+                <InformationRows
+                    :resource-id="external.id"
+                    data-section="receives"
+                    :entries="received.withoutFlow"
+                    removable
+                />
+            </template>
+        </section>
+
         <!-- The information we can read from the external element -->
         <section v-collapsible class="detail-section">
             <div class="detail-section-title">
@@ -159,12 +192,10 @@
                 </span>
             </div>
 
-            <!-- It starts here, so nothing has to bring it -->
             <InformationRows
                 :resource-id="external.id"
                 data-section="provides"
                 :entries="provided"
-                :note-of="() => undefined"
                 empty="Nothing provided yet. Add the information that can be read from this element."
                 removable
                 editable

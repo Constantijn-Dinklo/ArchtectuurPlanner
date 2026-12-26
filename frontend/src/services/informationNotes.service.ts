@@ -1,5 +1,5 @@
 import { useResourceStore } from "../stores/resources/resource.store";
-import type { DataSection, Entry } from "../types/resource.type";
+import { getDataSectionRule, type DataSection, type Entry, type InformationItem } from "../types/resource.type";
 import type { RowNote } from "../types/informationTree.types";
 import { useDataSectionInformationService } from "./dataSectionInformation.service";
 import { useInformationTransferService } from "./informationTransfer.service";
@@ -14,10 +14,10 @@ export function useInformationNotesService() {
     const informationTransferService = useInformationTransferService();
     const outputUsageService = useOutputUsageService();
 
-    // About the entry itself: nothing brings it here, it comes through an api that does not send it, or an output that
-    // goes nowhere
+    // About the entry itself: nothing brings it here, it comes through an api that does not send it, or it is only
+    // there to be sent (an output, what an external element provides) and goes nowhere
     function getOwnNote(resourceId: string, dataSection: DataSection, entry: Entry): RowNote | undefined {
-        const missingFlow = dataSectionInformationService.getMissingFlowNote(resourceId, entry);
+        const missingFlow = dataSectionInformationService.getMissingFlowNote(resourceId, dataSection, entry);
         if (missingFlow) return missingFlow;
         // Each flow on its own, so a broken one is not hidden behind one that is fine
         const unsentFlow = dataSectionInformationService.getArrivingFlows(entry).find(flow => !informationTransferService.isSentByApi(flow));
@@ -25,7 +25,9 @@ export function useInformationNotesService() {
             const sourceName = resourceStore.getResource(unsentFlow.source.resourceId)?.name ?? 'another part';
             return { text: `Sent from ${sourceName} through an API that does not send it`, tone: 'error' };
         }
-        if (dataSection === 'output' && outputUsageService.isUnusedEntry(resourceId, entry)) {
+        const resource = resourceStore.getResource(resourceId);
+        const rule = resource && getDataSectionRule(resource.type, dataSection);
+        if (rule?.sends && !rule.receives && outputUsageService.isUnusedEntry(resourceId, entry)) {
             return { text: 'Not used by any other resource', tone: 'warning' };
         }
         return undefined;
@@ -49,5 +51,14 @@ export function useInformationNotesService() {
         return notes.find(note => note?.tone === 'error') ?? notes.find(note => !!note);
     }
 
-    return { getOwnNote, getNote, getWorst };
+    // How the canvas marks the information in a data section: the same notes as in the details. Information that is in
+    // the data section more than once shows the worst
+    function getMarkOf(resourceId: string, dataSection: DataSection) {
+        return (item: InformationItem) => {
+            const note = getWorst(item.entries.map(entry => getNote(resourceId, dataSection, entry)));
+            return note && { tone: note.tone, title: note.text };
+        };
+    }
+
+    return { getOwnNote, getNote, getMarkOf };
 }

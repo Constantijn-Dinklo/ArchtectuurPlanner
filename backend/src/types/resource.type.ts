@@ -13,8 +13,8 @@ export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 //   comes into the input)
 // - receivesFromParent: the roles of its parent it receives from without a connection: a child that is part of its
 //   parent is connected to it by being inside it (an endpoint uses what its application outputs)
-// - followsFlows: closed for changes by hand. Only a flow puts something in what an external element receives (a black
-//   box). It stays there when the flow goes, as it does everywhere
+// - onlyFlowsAdd: nothing is added or moved there by hand. Only a flow puts something in what an external element
+//   receives (a black box). It stays there when the flow goes, as it does everywhere, and can be removed by hand
 // - oneEntryPerInformation: information that arrives from several places is stored once (one column of a table, written
 //   by two scripts). Elsewhere every flow that arrives has an entry of its own
 interface DataRoleRule {
@@ -22,7 +22,7 @@ interface DataRoleRule {
     receives: boolean;
     receivesInsideFrom?: readonly DataRole[];
     receivesFromParent?: readonly DataRole[];
-    followsFlows?: boolean;
+    onlyFlowsAdd?: boolean;
     oneEntryPerInformation?: boolean;
 }
 
@@ -33,7 +33,7 @@ export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
     output: { sends: true, receives: false, receivesInsideFrom: ['input'] },
     contains: { sends: true, receives: true, oneEntryPerInformation: true },
     provides: { sends: true, receives: false },
-    receives: { sends: false, receives: true, followsFlows: true },
+    receives: { sends: false, receives: true, onlyFlowsAdd: true },
     uses: { sends: false, receives: false, receivesFromParent: ['output'] }
 };
 

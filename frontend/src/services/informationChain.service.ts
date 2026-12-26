@@ -8,7 +8,7 @@ import { useConnectionStore } from "../stores/connection.store";
 import { useOutputUsageService } from "./outputUsage.service";
 import type { InformationSource } from "../types/informationField.type";
 import { useFlowItemsService } from "./flowItems.service";
-import { getDataSectionNames, getDataSectionRule, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
+import { canArriveIn, getDataSectionNames, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
 
 // The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
 const HOLDER_ROLES: Record<DataRole, HolderRole> = {
@@ -549,8 +549,7 @@ export function useInformationChainService() {
             if (partId === sourceId) continue;
             const type = resourceStore.getResource(partId)?.type;
             if (!type) continue;
-            const rule = getDataSectionRule(type, holder.dataSection);
-            if (!rule.receives && !rule.receivesInsideFrom?.length && !rule.receivesFromParent?.length) continue;
+            if (!canArriveIn(type, holder.dataSection)) continue;
             const arrives = flows.some(flow => flow.target.resourceId === partId && flow.target.dataSection === holder.dataSection &&
                 (!holder.entryId || flow.target.entryId === holder.entryId));
             if (arrives) continue;

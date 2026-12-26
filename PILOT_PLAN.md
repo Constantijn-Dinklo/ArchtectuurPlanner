@@ -28,6 +28,7 @@ Work through the steps in order and tick items off as they are done. Finished st
 - **Sending a field only sends that field**: `name` from Form arrives loose, without a flow of Form
 - **Removing a flow leaves the data sections alone**, however it goes (by hand, with its connection, because its api no longer carries it, or with the resource at the other end). For an object the flows of what is in it go too. The entries on both sides stay
 - **Removing an entry removes its flows** into it and out of it, and stops there: the entries at the other ends stay. Removing an object entry by hand still removes what is in it, with the flows
+- **Any entry can be removed by hand where it is**, also when a flow still brings it, in an input and in what an external element receives as well. It does not ask first. In what an external element receives nothing is added or moved by hand (`onlyFlowsAdd`), but an entry there can be linked again
 - **A connection records that one resource depends on another.** A flow between two resources goes through one
 - **Information without a flow can be linked again** from where it could come from (`flowRepair.service.ts`); nothing is linked by itself
 
@@ -41,7 +42,7 @@ Work through the steps in order and tick items off as they are done. Finished st
 
 One scheme everywhere, worked out in one place (`informationNotes.service.ts` for data sections), so the details and the canvas never disagree:
 - **Red (error)**: broken. It does not get here the way it should (nothing brings it from its source, or an api that does not send it), or an api lists what its owner no longer has
-- **Yellow (warning)**: worth a look. Nothing uses it, or it has no source
+- **Yellow (warning)**: worth a look. Nothing uses it, or it has no source. What an external element provides only gets these two: nothing can flow into it, so nothing has to bring it
 - **Grey italic**: only shown for context, e.g. what is already there in a picker
 - A note on something in an object also shows on the object. Resources drawn as rows inside an application (scripts, endpoints) have no colour for now
 
@@ -50,13 +51,13 @@ One scheme everywhere, worked out in one place (`informationNotes.service.ts` fo
 Check all of these when changing how information works:
 - Shared parts:
   - `InformationTree.vue`: every tree of information. `InformationTreePicker.vue`: every picker of existing information, with what it shows made by `informationPicking.service.ts`
-  - `InformationRows.vue`: the tree of a data section, with removing, linking again, making something new in an object, and putting in or taking out. Used by the input, output, contains, uses and provides sections
+  - `InformationRows.vue`: the tree of a data section, with removing, linking again, making something new in an object, and putting in or taking out. Used by the input, output, contains, uses, receives and provides sections (in receives only removing and linking again)
   - `InformationEditor.vue`: a tree with a picker, for what goes through a connection (`ConnectedResourcesSection.vue` in `InformationFlowsSection.vue`) and what an object contains (`DataCatalogueCard.vue`). In Receives from the picker has a second group (`PickGroup`): what is already here that nothing brings, linked again when the other end has it, otherwise it comes from there (`flowRepair.service.ts`)
   - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
   - `NewInformationRow.vue`: new information in a data section, an object, an external element or a definition
 - Using the picker: `OutputSection.vue` (forwarding from the input), `UsesSection.vue` (an endpoint), `ExternalDetails.vue` (what an external element provides)
 - Only showing: `EdgeConnectionsDetail.vue` (what goes through a connection, and on an api connection the rest of what the api carries, yellow)
-- Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging on the canvas), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
+- Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and warnings on the canvas), `ExternalNode.vue` (warnings on the canvas), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
 
 ## Step 9: Clean up the models
 

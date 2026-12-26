@@ -9,7 +9,7 @@
     import { useFlowRepairService, type FlowRepair, type FlowSender } from '../../services/flowRepair.service';
     import type { InformationFlow } from '../../stores/information/informationFlow.store';
     import type { DataSection, Entry } from '../../types/resource.type';
-    import type { RowNote, TreeItem } from '../../types/informationTree.types';
+    import type { TreeItem } from '../../types/informationTree.types';
     import type { InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
     import InformationTree from './InformationTree.vue';
     import NewInformationRow from './NewInformationRow.vue';
@@ -22,18 +22,12 @@
         dataSection: DataSection;
         entries: Entry[];
         empty?: string;
-        // What is wrong with an entry; by default what the information notes say, the same as on the canvas
-        noteOf?: (entry: Entry) => RowNote | undefined;
         removable?: boolean;
-        // What a flow brings cannot be removed here, only where it is received
-        keepArrived?: boolean;
         // What is in an object can be changed
         editable?: boolean;
     }>(), {
         empty: '',
-        noteOf: undefined,
         removable: false,
-        keepArrived: false,
         editable: false
     });
 
@@ -69,10 +63,6 @@
         return resourceStore.getInformationName(entry.kind, entry.informationId);
     }
 
-    function getNote(entry: Entry): RowNote | undefined {
-        return props.noteOf ? props.noteOf(entry) : informationNotesService.getNote(props.resourceId, props.dataSection, entry);
-    }
-
     function toItem(entry: Entry, inObject: boolean): TreeItem<Row> {
         const flows = dataSectionInformationService.getArrivingFlows(entry);
         return {
@@ -81,7 +71,8 @@
             label: getName(entry),
             // In an object, the object already says which one it is
             hint: inObject ? undefined : dataSectionInformationService.getEntryHint(props.resourceId, props.dataSection, entry),
-            note: getNote(entry),
+            // The same as on the canvas
+            note: informationNotesService.getNote(props.resourceId, props.dataSection, entry),
             marker: flows.length ? '↳' : undefined,
             children: resourceStore.getChildEntries(entry.entryId).map(child => toItem(child, true)),
             data: {
@@ -110,7 +101,7 @@
     const items = computed(() => props.entries.map(entry => toItem(entry, !!entry.parentEntryId)));
 
     function getRemoveTitle(item: TreeItem<Row>) {
-        if (!props.removable || (props.keepArrived && item.data.flows.length)) return undefined;
+        if (!props.removable) return undefined;
         return item.kind === 'object' ? 'Remove, with everything in it' : 'Remove';
     }
 

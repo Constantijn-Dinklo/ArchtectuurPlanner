@@ -2,7 +2,6 @@
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import type { ApplicationNodeData } from '../../types/application.types';
-    import type { DataSection, InformationItem } from '../../types/resource.type';
     import { useInformationDragService } from '../../services/informationDrag.service';
     import { useInformationNotesService } from '../../services/informationNotes.service';
     import ComponentRows from './ComponentRows.vue';
@@ -13,19 +12,11 @@
     const informationDragService = useInformationDragService();
     const informationNotesService = useInformationNotesService();
 
-    // The same notes as in the details. Information that is in the data section more than once shows the worst
-    function getMarkOf(dataSection: DataSection) {
-        return (item: InformationItem) => {
-            const note = informationNotesService.getWorst(item.entries.map(entry => informationNotesService.getNote(props.data.resourceId, dataSection, entry)));
-            return note ? { tone: note.tone, title: note.text } : undefined;
-        };
-    }
-
     const hasInformation = computed(() => !!props.data.inputs || !!props.data.outputs);
 
     const columns = computed(() => [
-        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], markOf: getMarkOf('input') },
-        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], markOf: getMarkOf('output') }
+        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], markOf: informationNotesService.getMarkOf(props.data.resourceId, 'input') },
+        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], markOf: informationNotesService.getMarkOf(props.data.resourceId, 'output') }
     ]);
 
     // Dropped next to the objects: out of its object, or from the input to the output

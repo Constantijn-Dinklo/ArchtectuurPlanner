@@ -429,10 +429,10 @@ export type InformationToAdd = { parentEntryId?: string | null } & (
 export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
     const usedDataSection = checkDataSection(resource, dataSection, kind);
-    // Linking an entry that is there again only adds a flow, so that is also possible where nothing changes by hand
+    // Linking an entry that is there again only adds a flow, so that is also possible where nothing is added by hand
     const isLinkingAgain = 'source' in information && !!information.source
         && getEntries(resource, usedDataSection).some((entry) => entry.entryId.toString() === information.entryId);
-    if(getDataSectionRule(resource.type, usedDataSection).followsFlows && !isLinkingAgain) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    if(getDataSectionRule(resource.type, usedDataSection).onlyFlowsAdd && !isLinkingAgain) throw new Error("Only what is sent to it is added here, nothing can be added or moved by hand");
 
     const parentEntryId = information.parentEntryId ?? null;
     if(parentEntryId) getParentObjectEntry(resource, usedDataSection, parentEntryId);
@@ -477,7 +477,6 @@ export async function removeInformation(user: User, resourceId: string, dataSect
     const resource = await getExistingResource(user, resourceId);
     const usedDataSection = checkDataSection(resource, dataSection, 'field');
     if(!getEntries(resource, usedDataSection).some((entry) => entry.entryId.toString() === entryId)) throw new Error("This information is no longer there");
-    if(getDataSectionRule(resource.type, usedDataSection).followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
 
     await removeEntry(user, resourceId, usedDataSection, entryId);
     return withInformation(user, await findResource(user, resourceId));
@@ -489,7 +488,7 @@ export async function moveInformation(user: User, resourceId: string, dataSectio
     const resource = await getExistingResource(user, resourceId);
     const usedDataSection = checkDataSection(resource, dataSection, 'field');
     const rule = getDataSectionRule(resource.type, usedDataSection);
-    if(rule.followsFlows) throw new Error("This follows from what is sent to it, it cannot be changed by hand");
+    if(rule.onlyFlowsAdd) throw new Error("Only what is sent to it is added here, nothing can be added or moved by hand");
 
     const entries = getEntries(resource, usedDataSection);
     const entry = entries.find((candidate) => candidate.entryId.toString() === entryId);

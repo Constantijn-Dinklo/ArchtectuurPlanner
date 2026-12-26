@@ -7,8 +7,9 @@
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
-    // What a resource takes in: what it receives from other parts, chosen and removed under Receives from (Reads from
-    // for a script), and new information it takes in from people or from outside the landscape
+    // What a resource takes in: what it receives from other parts, chosen under Receives from (Reads from for a
+    // script), and new information it takes in from people or from outside the landscape. Everything can be removed here,
+    // also what a flow still brings: its flows go with it
     const props = defineProps<{
         resourceId: string;
     }>();
@@ -39,7 +40,6 @@
             :entries="information.arrived"
             empty="Nothing comes in from other parts yet"
             removable
-            keep-arrived
             editable
         />
 
