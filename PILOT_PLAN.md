@@ -155,6 +155,7 @@ Until these are built, the default is used without asking.
 - [ ] **Picking existing information without a flow** in an input or in what a table or file contains: now only new information can be made there, which gives a new id. An external element can already pick existing information
 - [ ] **Written by and Read by as `InformationFlowsSection`** (`FileDetails.vue`): make the section work for resources reached through their parent (a file through its file location, a table through its database). The verbs per type (`isScript`) and which other ends are shown per connection (`isPerConnection`) should come from the type table
 - [ ] **A warning about duplicate information** in one data section
+- [ ] **The text on an arrow without the problems** (`ConnectionEdge.vue`): now `⚠ 1 API · 1 warning` or `✕ 1 API · error`. The colour and the details already say this, so only keep the symbol: `⚠ 1 API` and `✕ 1 API`. The symbol stays so that it does not depend on colour alone
 - [ ] **Tests** for the rules in the type tables: `canFlow`, `receivesFromParent`, the flow paths and the notes
 - [ ] **A resource of more than one type**: something like SharePoint is an application, but also holds files or lists
 - [ ] **Replacing a flow with "comes from"**: "this actually comes from App A, not from App C". Now it is only offered on entries that nothing brings
