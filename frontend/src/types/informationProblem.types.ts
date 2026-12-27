@@ -21,6 +21,6 @@ export interface InformationProblem {
     kind: ProblemKind;
     severity: ProblemSeverity;
     place: ProblemPlace;
-    // For the user. In the problems of an object it starts with the part that has the problem
+    // For the user. In the problems of an object it starts with the way to the part that has the problem, e.g. "Address: street: ..."
     text: string;
 }

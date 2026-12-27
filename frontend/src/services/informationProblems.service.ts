@@ -93,7 +93,10 @@ export function useInformationProblemsService() {
 
     // For the canvas, where information that is in the data section more than once is one item
     function getItemProblems(resourceId: string, dataSection: DataSection, item: InformationItem): InformationProblem[] {
-        return worstFirst(item.entries.flatMap(entry => getEntryProblems(resourceId, dataSection, entry)));
+        const problems = item.entries.flatMap(entry => getEntryProblems(resourceId, dataSection, entry));
+        // Those of the information itself before those of what is in it, also when they are of different entries
+        const isOwn = (problem: InformationProblem) => item.entries.some(entry => entry.entryId === problem.place.entryId);
+        return worstFirst([...problems.filter(isOwn), ...problems.filter(problem => !isOwn(problem))]);
     }
 
     return { getEntryProblems, getItemProblems };

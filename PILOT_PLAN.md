@@ -75,7 +75,7 @@ The details, the canvas arrows and the information chain each judge the same pro
 - [ ] 1. Decide the severity of each row. The chain may differ on purpose; if so, write down why
 - [ ] 2. Make the module (`informationProblems.service.ts`; it has what is in a data section, #15), from the judging parts of `informationTransfer.service.ts` (`getConnectionWarnings`), `informationChain.service.ts` (`getBreaks`) and the output usage. It also rolls problems up to the object, the arrow and the step in the chain
 - [ ] 3. Let the details, the canvas (`canvas.projection.ts`) and the chain use it. An arrow can then be red again: now `getConnectionWarnings` only gives warnings
-- [ ] 4. The first frontend tests, on this module
+- [x] 4. The first frontend tests, on this module
 - [ ] 5. Update "How problems are shown"
 
 ## Step 2: One backend operation per user action

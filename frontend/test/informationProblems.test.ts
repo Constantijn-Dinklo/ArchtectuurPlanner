@@ -99,6 +99,36 @@ describe('sent through an api that does not carry it', () => {
 
         expect(getProblems(appB, 'input', email)).toEqual([{ kind: 'notCarried', severity: 'error' }]);
     });
+
+    it('is there for each flow it is wrong for, one per line', () => {
+        const { appB, field, email } = sendThroughApi(false);
+        const appC = landscape.addResource('application', 'App C');
+        const api = landscape.addApi(appC, []);
+        landscape.send(landscape.put(appC, 'output', field), email, landscape.connect(appC, appB, api));
+
+        const problems = useInformationProblemsService().getEntryProblems(appB, 'input', email);
+        expect(problems.map(problem => problem.kind)).toEqual(['notCarried', 'notCarried']);
+        const lines = getProblemsText(problems)!.split('\n');
+        expect(lines).toHaveLength(2);
+        expect(lines[0]).toContain('App A');
+        expect(lines[1]).toContain('App C');
+    });
+
+    it('is an error for the part of an object that the api leaves out, and so for the object', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const appB = landscape.addResource('application', 'App B');
+        const name = landscape.addField('name', appA);
+        const form = landscape.addObject('Form', [name], appA);
+        const connection = landscape.connect(appA, appB, landscape.addApi(appA, [form]));
+        const formAtA = landscape.put(appA, 'output', form);
+        const formAtB = landscape.put(appB, 'input', form);
+        const nameAtB = landscape.put(appB, 'input', name, formAtB);
+        landscape.send(formAtA, formAtB, connection);
+        landscape.send(landscape.put(appA, 'output', name, formAtA), nameAtB, connection);
+
+        const problems = useInformationProblemsService().getEntryProblems(appB, 'input', formAtB);
+        expect(problems.map(({ kind, place }) => [kind, place.entryId])).toEqual([['notCarried', nameAtB.entryId]]);
+    });
 });
 
 describe('nothing uses it', () => {
@@ -131,6 +161,15 @@ describe('nothing uses it', () => {
         landscape.send(email, landscape.put(dashboard, 'uses', field));
 
         expect(getProblems(appA, 'output', email)).toEqual([]);
+    });
+
+    it('is a warning when it only came from the input of the application itself', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const field = landscape.addField('email', appA);
+        const email = landscape.put(appA, 'output', field);
+        landscape.send(landscape.put(appA, 'input', field), email);
+
+        expect(getProblems(appA, 'output', email)).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
     });
 
     it('is not reported where information is not only there to be sent', () => {
@@ -262,5 +301,17 @@ describe('information that is in a data section more than once', () => {
         expect(problems.map(({ kind, place }) => [kind, place.entryId])).toEqual(missing.map(entry => ['notBrought', entry.entryId]));
         // The same text is not repeated
         expect(getProblemsText(problems)).toBe(problems[0]!.text);
+    });
+
+    it('shows the problems of an object itself, wherever it is, before those of what is in it', () => {
+        const appB = landscape.addResource('application', 'App B');
+        const name = landscape.addField('name');
+        const form = landscape.addObject('Form', [name]);
+        const forms = [landscape.put(appB, 'input', form), landscape.put(appB, 'input', form)];
+        const names = forms.map(entry => landscape.put(appB, 'input', name, entry));
+
+        const [item] = useResourceStore().getInformationItems(appB, 'input');
+        const problems = useInformationProblemsService().getItemProblems(appB, 'input', item!);
+        expect(problems.map(problem => problem.place.entryId)).toEqual([...forms, ...names].map(entry => entry.entryId));
     });
 });
