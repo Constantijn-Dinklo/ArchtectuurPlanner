@@ -9,7 +9,8 @@ export type ProblemSeverity = 'error' | 'warning';
 // - notCarried: it is sent through an api that does not carry it
 // - notUsed: it is only there to be sent, and goes nowhere
 // - unknownWay: nobody knows yet how it gets there. Only a problem of the arrow, not of the information itself
-export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed' | 'unknownWay';
+// - nothingSent: no known information goes through a connection. Only a problem of the arrow
+export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed' | 'unknownWay' | 'nothingSent';
 
 // Where a problem is: an entry in a data section of a resource
 export interface ProblemPlace {
@@ -27,7 +28,7 @@ export interface InformationProblem {
 }
 
 // The problems an arrow can have
-export type ArrowProblemKind = Extract<ProblemKind, 'notCarried' | 'unknownWay'>;
+export type ArrowProblemKind = Extract<ProblemKind, 'notCarried' | 'unknownWay' | 'nothingSent'>;
 
 // Where a problem of an arrow is: the resources it is drawn between
 export interface ArrowPlace {
@@ -35,13 +36,13 @@ export interface ArrowPlace {
     targetId: string;
 }
 
-// A problem of an arrow on the canvas: one for all information on it that has the same problem
+// A problem of an arrow on the canvas: one for all information or connections on it that have the same problem
 export interface ArrowProblem {
     kind: ArrowProblemKind;
     severity: ProblemSeverity;
     place: ArrowPlace;
     text: string;
-    // The names of the information it is about. A part of an object starts with the way to it, e.g. "▱ Address: street"
+    // The names of the information or connections it is about. A part of an object starts with the way to it, e.g. "▱ Address: street"
     items: string[];
     // What to do about it
     hint: string;

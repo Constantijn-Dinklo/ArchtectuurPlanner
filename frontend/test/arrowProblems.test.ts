@@ -46,13 +46,26 @@ describe('an arrow with information of which nobody knows yet how it gets there'
         expect(getWorstSeverity(useInformationProblemsService().getArrowProblems(appA, appB))).toBe('warning');
         expect(useInformationProblemsService().getEntryProblems(appB, 'input', email)).toEqual([]);
     });
+});
 
-    it('has no problem while nothing goes through the connection', () => {
+describe('an arrow with a connection that nothing goes through', () => {
+    it('has a warning that names the connection, when nobody knows how it works', () => {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
         landscape.connectUnknown(appA, appB);
 
-        expect(getProblems(appA, appB)).toEqual([]);
+        expect(getProblems(appA, appB)).toEqual([{ kind: 'nothingSent', severity: 'warning', items: ['Unknown'] }]);
+    });
+
+    it('has it for any other connection as well, also next to one that is used', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const appB = landscape.addResource('application', 'App B');
+        landscape.connect(appA, appB, landscape.addApi(appA, []));
+        sendField('email', appA, appB, landscape.connect(appA, appB));
+
+        expect(getProblems(appA, appB)).toMatchObject([{ kind: 'nothingSent', severity: 'warning' }]);
+        expect(getProblems(appA, appB)[0]!.items).toHaveLength(1);
+        expect(getProblems(appB, appA)).toEqual([]);
     });
 });
 

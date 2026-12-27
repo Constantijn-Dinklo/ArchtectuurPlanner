@@ -1,9 +1,11 @@
 import { computed } from "vue";
+import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useResourceStore } from "../stores/resources/resource.store";
+import { getConnectionKindInfo, type Connection } from "../types/connection.types";
 import type { ArrowProblem, ArrowProblemKind, InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { canArriveIn, getDataSectionRule, type DataSection, type Entry, type InformationItem } from "../types/resource.type";
 import { useCanvasEndService } from "./canvasEnd.service";
@@ -17,7 +19,8 @@ const SEVERITIES: Record<ProblemKind, ProblemSeverity> = {
     noSource: 'warning',
     notCarried: 'error',
     notUsed: 'warning',
-    unknownWay: 'warning'
+    unknownWay: 'warning',
+    nothingSent: 'warning'
 };
 
 // Errors before warnings; problems that are equally severe keep their order
@@ -41,6 +44,7 @@ export function useInformationProblemsService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
+    const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const { getVisibleEndId } = useCanvasEndService();
     const { getCarryingFlow, getFlowPath } = useFlowItemsService();
@@ -110,26 +114,39 @@ export function useInformationProblemsService() {
     // <-- Arrows on the canvas -->
 
     // What is wrong with the way a flow goes
-    function getWayProblem(flow: InformationFlow): ArrowProblemKind | undefined {
+    function getWayProblem(flow: InformationFlow): 'notCarried' | 'unknownWay' | undefined {
         if (!informationTransferService.isSentByApi(flow)) return 'notCarried';
         if (connectionStore.getConnection(flow.connectionId)?.kind === 'unknown') return 'unknownWay';
         return undefined;
     }
 
+    // What has each problem on one arrow
+    interface OnArrow {
+        notCarried: InformationFlow[];
+        unknownWay: InformationFlow[];
+        nothingSent: Connection[];
+    }
+
     const toArrowKey = (sourceId: string, targetId: string) => `${sourceId}>${targetId}`;
 
-    // The flows with a problem per arrow, worked out once per change instead of once per arrow. A flow is on the arrow
-    // between the visible ends of its own ends, by the same rule as the arrow itself (a script at its application while
+    // The flows and connections with a problem per arrow, worked out once per change instead of once per arrow. Each is
+    // on the arrow between the visible ends of its own ends, by the same rule as the arrow itself (a script at its application while
     // scripts are hidden, a file at its file location while files are hidden)
-    const problemFlowsPerArrow = computed(() => {
-        const arrows = new Map<string, Record<ArrowProblemKind, InformationFlow[]>>();
+    const problemsPerArrow = computed(() => {
+        const arrows = new Map<string, OnArrow>();
+        const getOnArrow = (sourceId: string, targetId: string) => {
+            const key = toArrowKey(getVisibleEndId(sourceId), getVisibleEndId(targetId));
+            const onArrow = arrows.get(key) ?? { notCarried: [], unknownWay: [], nothingSent: [] };
+            arrows.set(key, onArrow);
+            return onArrow;
+        };
         for (const flow of informationFlowStore.flows) {
             const kind = getWayProblem(flow);
-            if (!kind) continue;
-            const key = toArrowKey(getVisibleEndId(flow.source.resourceId), getVisibleEndId(flow.target.resourceId));
-            const onArrow = arrows.get(key) ?? { notCarried: [], unknownWay: [] };
-            onArrow[kind].push(flow);
-            arrows.set(key, onArrow);
+            if (kind) getOnArrow(flow.source.resourceId, flow.target.resourceId)[kind].push(flow);
+        }
+        const usedConnectionIds = new Set(informationFlowStore.flows.map(flow => flow.connectionId));
+        for (const connection of connectionStore.connections) {
+            if (!usedConnectionIds.has(connection.id)) getOnArrow(connection.source.id, connection.target.id).nothingSent.push(connection);
         }
         return arrows;
     });
@@ -147,19 +164,27 @@ export function useInformationProblemsService() {
         return [...new Set(names)];
     }
 
+    // How a connection goes, e.g. "API · /customers"
+    function getConnectionName(connection: Connection) {
+        const way = connection.kind === 'api' ? apiStore.getApi(connection.apiId)?.url : connection.description;
+        return [getConnectionKindInfo(connection.kind).label, way].filter(Boolean).join(' · ');
+    }
+
     // What is wrong on the arrow from the source to the target. Its colour and its details both come from here
     function getArrowProblems(sourceId: string, targetId: string): ArrowProblem[] {
-        const flows = problemFlowsPerArrow.value.get(toArrowKey(sourceId, targetId));
-        if (!flows) return [];
+        const onArrow = problemsPerArrow.value.get(toArrowKey(sourceId, targetId));
+        if (!onArrow) return [];
         const sourceName = resourceStore.getResource(sourceId)?.name ?? 'the source';
-        const toProblem = (kind: ArrowProblemKind, text: string, hint: string): ArrowProblem =>
-            ({ kind, severity: SEVERITIES[kind], place: { sourceId, targetId }, text, items: getAffectedNames(flows[kind]), hint });
+        const toProblem = (kind: ArrowProblemKind, items: string[], text: string, hint: string): ArrowProblem =>
+            ({ kind, severity: SEVERITIES[kind], place: { sourceId, targetId }, text, items, hint });
 
         return worstFirst([
-            toProblem('notCarried', 'Sent through an API that does not send it',
+            toProblem('notCarried', getAffectedNames(onArrow.notCarried), 'Sent through an API that does not send it',
                 `Add it to the API of ${sourceName}, or move it to another connection.`),
-            toProblem('unknownWay', 'Not known yet how this gets there',
-                'Find out how the information is transferred, and set the kind of the connection.')
+            toProblem('unknownWay', getAffectedNames(onArrow.unknownWay), 'Not known yet how this gets there',
+                'Find out how the information is transferred, and set the kind of the connection.'),
+            toProblem('nothingSent', [...new Set(onArrow.nothingSent.map(getConnectionName))], 'No known information goes through this connection',
+                'Add what goes through it, or remove the connection when nothing does.')
         ].filter(problem => problem.items.length));
     }
 

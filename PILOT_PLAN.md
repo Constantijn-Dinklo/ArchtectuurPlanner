@@ -46,7 +46,7 @@ Steps 1 to 6 come from the architecture review of 2026-12-26, which has diagrams
 One scheme everywhere, worked out in one place (`informationProblems.service.ts` for data sections and arrows), so the details and the canvas never disagree:
 - **Red (error)**: broken. It does not get here the way it should (nothing brings it from its source, or an api that does not send it), or an api lists what its owner no longer has
 - **Yellow (warning)**: worth a look. Nothing uses it, or it has no source. What an external element provides only gets these two: nothing can flow into it, so nothing has to bring it
-- **An arrow** has the colour of the worst problem of what goes over it: red for information sent through an api that does not carry it, yellow for a connection of which nobody knows yet how it works. That warning is only on the arrow, not on the information. Its details list the same problems, with what to do about them
+- **An arrow** has the colour of the worst problem of what goes over it: red for information sent through an api that does not carry it, yellow for a connection of which nobody knows yet how it works, or that no known information goes through (of any kind). Those warnings are only on the arrow, not on the information. Its details list the same problems, with what to do about them
 - **Grey italic**: only shown for context, e.g. what is already there in a picker
 - A note on something in an object also shows on the object. Resources drawn as rows inside an application (scripts, endpoints) have no colour for now
 
