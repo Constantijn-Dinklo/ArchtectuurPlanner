@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 
 import { useInformationChainService, type ChainBranch } from '../services/informationChain.service';
+import { getProblemsText, getWorstSeverity } from '../services/informationProblems.service';
 
 // One step of a chain and everything after it. With more than one next step the chain splits here:
 // the first goes on in the same row, the others each get a row of their own below it
@@ -12,7 +13,7 @@ const props = defineProps<{
 const informationChainService = useInformationChainService();
 
 const step = computed(() => props.branch.step);
-const hasError = computed(() => step.value.breaks.some(chainBreak => chainBreak.severity === 'error'));
+const hasError = computed(() => getWorstSeverity(step.value.breaks) === 'error');
 
 // The type of the row inside a resource the step is: a script, a file or an endpoint
 const componentType = computed(() => informationChainService.getStepComponentType(step.value));
@@ -24,7 +25,7 @@ const COMPONENT_TITLES: Partial<Record<string, string>> = {
 };
 
 const stepTitle = computed(() => {
-    if (step.value.breaks.length) return step.value.breaks.map(chainBreak => chainBreak.message).join('\n');
+    if (step.value.breaks.length) return getProblemsText(step.value.breaks);
     if (step.value.isSource) return 'Source: the information originates here';
     return componentType.value ? COMPONENT_TITLES[componentType.value] : undefined;
 });

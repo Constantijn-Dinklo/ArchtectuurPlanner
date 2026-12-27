@@ -26,7 +26,7 @@ const groupBreaks = computed(() => {
         :class="chainBreak.severity"
     >
         <i :class="chainBreak.severity === 'error' ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'" />
-        {{ chainBreak.message }}
+        {{ chainBreak.text }}
     </div>
 
     <div

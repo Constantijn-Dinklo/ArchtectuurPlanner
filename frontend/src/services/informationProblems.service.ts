@@ -29,7 +29,7 @@ const SEVERITIES: Record<ProblemKind, ProblemSeverity> = {
 };
 
 // Errors before warnings; problems that are equally severe keep their order
-function worstFirst<T extends { severity: ProblemSeverity }>(problems: T[]): T[] {
+export function worstFirst<T extends { severity: ProblemSeverity }>(problems: T[]): T[] {
     return [...problems].sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error'));
 }
 
@@ -50,8 +50,8 @@ export function getRowNote(problems: { severity: ProblemSeverity, text: string }
     return tone && text ? { text, tone } : undefined;
 }
 
-// What is wrong with information, with the arrows it goes over and with the apis that carry it. The details and the
-// canvas both ask here, so they never disagree
+// What is wrong with information, with the arrows it goes over and with the apis that carry it. The details, the canvas
+// and the information chain all ask here, so they never disagree
 export function useInformationProblemsService() {
     const resourceStore = useResourceStore();
     const informationFieldStore = useInformationFieldStore();
@@ -270,5 +270,5 @@ export function useInformationProblemsService() {
         ].filter(problem => problem.items.length));
     }
 
-    return { getEntryProblems, getItemProblems, getApiEntryProblems, getApiProblems, getUnusedApiProblem, getArrowProblems };
+    return { getEntryProblems, getPartProblems, getItemProblems, getApiEntryProblems, getApiProblems, getUnusedApiProblem, getArrowProblems };
 }

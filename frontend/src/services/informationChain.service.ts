@@ -5,10 +5,11 @@ import { useInformationFlowStore, type FlowEnd, type InformationFlow } from "../
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { useOutputUsageService } from "./outputUsage.service";
+import { getWorstSeverity, useInformationProblemsService, worstFirst } from "./informationProblems.service";
 import type { InformationSource } from "../types/informationField.type";
+import type { InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { useFlowItemsService } from "./flowItems.service";
-import { canArriveIn, getDataSectionNames, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
+import { findDataSection, getDataSectionNames, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
 
 // The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
 const HOLDER_ROLES: Record<DataRole, HolderRole> = {
@@ -47,7 +48,7 @@ export interface ChainEdge {
 export interface ChainStepView extends ChainStep {
     // Names of the InformationObjects the information is in at this step
     objectNames: string[];
-    // The breaks in the chain at this step
+    // The breaks in the chain at this step, the worst first
     breaks: ChainBreak[];
     // This step is the source of the information
     isSource: boolean;
@@ -95,18 +96,20 @@ export interface ChainHolder {
     entryId?: string;
 }
 
-// - noSource: no source is set (a warning)
+// What can be wrong at a step is what the information problems service finds at that place. Only the chain knows the
+// whole route, so it finds these itself:
+// - noSource: no source is set (a warning). The service finds it at the places where the information starts, the chain
+//   once for the information as a whole
 // - sourceNotHeld: the source does not hold the information
-// - unknownOrigin: a data section that receives has the information, but no flow brings it there, and it is not its source (a warning)
 // - sourceMissing: a resource sends the information on, but no longer has it
-// - deadEnd: an application outputs the information, but no other resource or endpoint uses it (as shown on the node)
 // - notConnected: the information is here, but it is not known how it gets here from the source (a warning)
-export type ChainBreakKind = 'noSource' | 'sourceNotHeld' | 'unknownOrigin' | 'sourceMissing' | 'deadEnd' | 'notConnected';
+export type ChainBreakKind = ProblemKind | 'sourceNotHeld' | 'sourceMissing' | 'notConnected';
 
 export interface ChainBreak {
     kind: ChainBreakKind;
-    severity: 'warning' | 'error';
-    message: string;
+    severity: ProblemSeverity;
+    // For the user. It names the place
+    text: string;
     // The step of the chain where the break is; undefined when it is about the information as a whole
     stepKey?: string;
 }
@@ -146,7 +149,7 @@ export function useInformationChainService() {
     const partService = usePartService();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
-    const outputUsageService = useOutputUsageService();
+    const informationProblemsService = useInformationProblemsService();
     const { getCarryingFlow } = useFlowItemsService();
 
     function getChain(kind: InformationKind, id: string): InformationChain | undefined {
@@ -192,16 +195,13 @@ export function useInformationChainService() {
         const unconnectedSteps = sourceStep ? getUnconnectedSteps(sourceStep, flowEdges, [...looseSteps.values()]) : [];
         const unconnectedEdges: ChainEdge[] = unconnectedSteps.map(target => ({ source: sourceStep!, target, carriedByObjectIds: [], unconnected: true }));
 
-        // A source with a broken arrow is not a dead end: where it goes is known, how it gets there is not
         const noun = kind === 'field' ? 'field' : 'object';
         const breaks: ChainBreak[] = [
-            ...holderBreaks.filter(chainBreak =>
-                !(unconnectedSteps.length && chainBreak.kind === 'deadEnd' && chainBreak.stepKey === (sourceStep && stepKey(sourceStep)))
-            ),
+            ...holderBreaks,
             ...unconnectedSteps.map(step => ({
                 kind: 'notConnected' as const,
                 severity: 'warning' as const,
-                message: `It is not known yet how this ${noun} gets from ${getStepLabel(sourceStep!)} to ${getStepLabel(step)}`,
+                text: `It is not known yet how this ${noun} gets from ${getStepLabel(sourceStep!)} to ${getStepLabel(step)}`,
                 stepKey: stepKey(step)
             }))
         ];
@@ -210,13 +210,14 @@ export function useInformationChainService() {
             [...flowEdges, ...unconnectedEdges],
             [...looseSteps.values()],
             step => getStepObjectIds(step, id),
-            key => breaks.filter(chainBreak => chainBreak.stepKey === key),
+            key => worstFirst(breaks.filter(chainBreak => chainBreak.stepKey === key)),
             sourceStep && stepKey(sourceStep)
         );
 
         let status: ChainStatus = 'complete';
-        if (breaks.some(chainBreak => chainBreak.severity === 'error')) status = 'broken';
-        else if (breaks.some(chainBreak => chainBreak.kind === 'noSource')) status = 'noSource';
+        if (getWorstSeverity(breaks) === 'error') status = 'broken';
+        // Of the information itself: that a part of an object has no source is a warning like any other
+        else if (breaks.some(chainBreak => chainBreak.kind === 'noSource' && !chainBreak.stepKey)) status = 'noSource';
         else if (breaks.length) status = 'warning';
 
         return { kind, id, name, steps: [...steps.values()], edges, chains, branches: mergeChains(chains), containingObjectNames: informationObjectStore.getContainingObjects(id).map(object => object.objectName), holders, breaks, status };
@@ -518,6 +519,21 @@ export function useInformationChainService() {
 
     // ---- Breaks ----
 
+    // The problems of the information at a place, and of what is in it there. A table has no entry for an object, only
+    // columns: there they are the problems of the columns that make it hold the object
+    function getHolderProblems(kind: InformationKind, id: string, holder: ChainHolder): InformationProblem[] {
+        const partId = getHolderPartId(holder);
+        const { dataSection, entryId } = holder;
+        const entries = resourceStore.getEntries(partId, dataSection);
+        if (kind === 'object' && holder.role === 'column') {
+            const { fieldIds } = informationObjectStore.getContents([id]);
+            return entries.filter(entry => fieldIds.has(entry.informationId))
+                .flatMap(entry => informationProblemsService.getPartProblems(entry, informationProblemsService.getEntryProblems(partId, dataSection, entry)));
+        }
+        return entries.filter(entry => entry.informationId === id && (!entryId || entry.entryId === entryId))
+            .flatMap(entry => informationProblemsService.getEntryProblems(partId, dataSection, entry));
+    }
+
     function getBreaks(
         kind: InformationKind,
         id: string,
@@ -532,34 +548,21 @@ export function useInformationChainService() {
         // The source: set, still in the architecture, and holding the information. An application also has what its scripts have
         const source = sourceId ? resourceStore.getResource(sourceId) : undefined;
         if (!source) {
-            breaks.push({ kind: 'noSource', severity: 'warning', message: `No source is set for this ${noun}` });
+            breaks.push({ kind: 'noSource', severity: 'warning', text: `No source is set for this ${noun}` });
         }
         else if (!holders.some(holder =>
             (getHolderPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
             holder.role !== 'endpoint'
         )) {
-            breaks.push({ kind: 'sourceNotHeld', severity: 'error', message: `The source, ${source.name}, does not have this ${noun}` });
+            breaks.push({ kind: 'sourceNotHeld', severity: 'error', text: `The source, ${source.name}, does not have this ${noun}` });
         }
 
-        // A data section that receives (from another resource, from inside the resource or from its parent) has the
-        // information, but no flow ends there. Not where the information starts: its source. The same rule as the
-        // details pages (notBrought and noSource in informationProblems.service)
+        // What is wrong at each place, as in the details
         for (const holder of holders) {
-            const partId = getHolderPartId(holder);
-            if (partId === sourceId) continue;
-            const type = resourceStore.getResource(partId)?.type;
-            if (!type) continue;
-            if (!canArriveIn(type, holder.dataSection)) continue;
-            const arrives = flows.some(flow => flow.target.resourceId === partId && flow.target.dataSection === holder.dataSection &&
-                (!holder.entryId || flow.target.entryId === holder.entryId));
-            if (arrives) continue;
             const step = holderToStep(holder);
-            breaks.push({
-                kind: 'unknownOrigin',
-                severity: 'warning',
-                message: `${getStepLabel(step)} has this ${noun}, but nothing brings it there`,
-                stepKey: stepKey(step)
-            });
+            const place = getPlaceLabel(holder);
+            breaks.push(...getHolderProblems(kind, id, holder).map(({ kind, severity, text }) =>
+                ({ kind, severity, text: `${place}: ${text}`, stepKey: stepKey(step) })));
         }
 
         // A resource that sends the information on, but no longer has it. Within an application or script the
@@ -579,25 +582,8 @@ export function useInformationChainService() {
             breaks.push({
                 kind: 'sourceMissing',
                 severity: 'error',
-                message: `${getStepLabel(step)} sends this ${noun} on, but no longer has it`,
+                text: `${getStepLabel(step)} sends this ${noun} on, but no longer has it`,
                 stepKey: key
-            });
-        }
-
-        // An application output that goes nowhere: no flow carries it to another resource and no endpoint uses it
-        for (const holder of holders) {
-            if (holder.role !== 'output' || holder.componentId) continue;
-            const isDeadEnd = resourceStore.getEntries(holder.resourceId, 'output')
-                .filter(entry => entry.informationId === id && (!holder.entryId || entry.entryId === holder.entryId))
-                .every(entry => outputUsageService.isUnusedEntry(holder.resourceId, entry));
-            if (!isDeadEnd) continue;
-
-            const step = holderToStep(holder);
-            breaks.push({
-                kind: 'deadEnd',
-                severity: 'error',
-                message: `${getStepLabel(step)} outputs this ${noun}, but no other resource or endpoint uses it`,
-                stepKey: stepKey(step)
             });
         }
 
@@ -615,6 +601,14 @@ export function useInformationChainService() {
             return `${component.name} (${getTypeLabel(component.type).toLowerCase()} in ${name})`;
         }
         return step.side ? `${name} (${step.side})` : name;
+    }
+
+    // The step a place is, with its data section when the step stands for more than one: "Import (script in CRM), input"
+    function getPlaceLabel(holder: ChainHolder) {
+        const step = holderToStep(holder);
+        const type = resourceStore.getResource(getHolderPartId(holder))?.type;
+        if (step.side || !type || getDataSectionNames(type).length < 2) return getStepLabel(step);
+        return `${getStepLabel(step)}, ${findDataSection(type, holder.dataSection)?.label.toLowerCase()}`;
     }
 
     // The icon of the row inside the resource (a script, a file, an endpoint), otherwise of the resource
