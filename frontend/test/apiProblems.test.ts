@@ -29,15 +29,15 @@ function getApiProblems(apiId: string) {
 }
 
 describe('what an api carries that its owner no longer has', () => {
-    it('is an error, also when it still goes to a receiver', () => {
+    it('is an error, before the warning that nobody uses it', () => {
         const email = landscape.addField('email', appA);
         const api = landscape.addApi(appA, []);
         const carried = landscape.putInApi(api, email);
-        const script = landscape.addResource('script', 'Nightly export', appA);
-        landscape.send(landscape.put(script, 'output', email), landscape.put(appB, 'input', email), landscape.connect(appA, appB, api));
+        landscape.connect(appA, appB, api);
 
         expect(getEntryProblems(api, carried)).toMatchObject([
-            { kind: 'notAtOwner', severity: 'error', place: { apiId: api, entryId: carried.entryId } }
+            { kind: 'notAtOwner', severity: 'error', place: { apiId: api, entryId: carried.entryId } },
+            { kind: 'notUsedInApi', severity: 'warning' }
         ]);
     });
 

@@ -14,18 +14,15 @@
 
     const apiStore = useApiStore();
     const { getEntriesIn } = useCarriedInformationService();
-    const { getApiProblems } = useInformationProblemsService();
+    const { getApiProblems, getUnusedApiProblem } = useInformationProblemsService();
 
     // Each api with its problems: that no connection uses it is a badge, the problems of what it carries are an icon, so
     // they are seen without opening the card
-    const cards = computed(() => apiStore.getOwnerApis(props.resourceId).map(api => {
-        const problems = getApiProblems(api);
-        return {
-            api,
-            unused: problems.find(problem => problem.kind === 'unusedApi'),
-            carriedNote: getRowNote(problems.filter(problem => problem.kind !== 'unusedApi'))
-        };
-    }));
+    const cards = computed(() => apiStore.getOwnerApis(props.resourceId).map(api => ({
+        api,
+        unused: getUnusedApiProblem(api),
+        carriedProblems: getRowNote(getApiProblems(api).filter(problem => problem.kind !== 'unusedApi'))
+    })));
 
     const unusedApiCount = computed(() => cards.value.filter(card => card.unused).length);
 
@@ -80,7 +77,7 @@
         </div>
 
         <div
-            v-for="{ api, unused, carriedNote } in cards"
+            v-for="{ api, unused, carriedProblems } in cards"
             :key="api.id"
             class="api-card"
             :class="{ unused }"
@@ -115,10 +112,10 @@
                 </span>
 
                 <i
-                    v-if="carriedNote"
+                    v-if="carriedProblems"
                     class="pi pi-exclamation-triangle api-problem-icon"
-                    :class="carriedNote.tone"
-                    :title="carriedNote.text"
+                    :class="carriedProblems.tone"
+                    :title="carriedProblems.text"
                 />
 
                 <span

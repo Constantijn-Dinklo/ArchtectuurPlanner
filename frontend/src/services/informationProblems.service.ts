@@ -137,11 +137,6 @@ export function useInformationProblemsService() {
     // instead of once per entry
     const usedEntryIdsPerApi = computed(() => new Map(apiStore.apis.map(api => [api.id, getUsedEntryIds(api, getFlowsThrough(api.id))])));
 
-    // An object is used as well when something in it goes through the api on its own
-    function isUsedInApi(api: Api, entry: Entry): boolean {
-        return !!usedEntryIdsPerApi.value.get(api.id)?.has(entry.entryId) || getEntriesIn(api, entry.entryId).some(child => isUsedInApi(api, child));
-    }
-
     function toApiProblem(kind: ApiProblem['kind'], apiId: string, text: string, entryId?: string): ApiProblem {
         return { kind, severity: SEVERITIES[kind], place: { apiId, entryId }, text };
     }
@@ -158,18 +153,23 @@ export function useInformationProblemsService() {
                 `${owner?.name ?? 'The resource'} no longer has this in its ${label ?? 'output'}, so nothing brings it to this API`, entry.entryId));
         }
         // When nothing uses the api at all, that is one problem of the api
-        if (connectedApiIds.value.has(api.id) && !isUsedInApi(api, entry)) {
+        if (connectedApiIds.value.has(api.id) && !usedEntryIdsPerApi.value.get(api.id)?.has(entry.entryId)) {
             problems.push(toApiProblem('notUsedInApi', api.id, 'Nobody uses this through this API', entry.entryId));
         }
         const inObject = getEntriesIn(api, entry.entryId).flatMap(child => getPartProblems(child, getApiEntryProblems(api, child)));
         return worstFirst([...problems, ...inObject]);
     }
 
+    // The one problem of an api that no connection uses
+    function getUnusedApiProblem(api: Api): ApiProblem | undefined {
+        return connectedApiIds.value.has(api.id) ? undefined : toApiProblem('unusedApi', api.id, 'No connection uses this API');
+    }
+
     // What is wrong with an api, and with everything it carries
     function getApiProblems(api: Api): ApiProblem[] {
-        const own = !connectedApiIds.value.has(api.id) ? [toApiProblem('unusedApi', api.id, 'No connection uses this API')] : [];
+        const unused = getUnusedApiProblem(api);
         const carried = getEntriesIn(api, null).flatMap(entry => getPartProblems(entry, getApiEntryProblems(api, entry)));
-        return worstFirst([...own, ...carried]);
+        return worstFirst([...unused ? [unused] : [], ...carried]);
     }
 
     // <-- Arrows on the canvas -->
@@ -186,20 +186,20 @@ export function useInformationProblemsService() {
         notCarried: InformationFlow[];
         unknownWay: InformationFlow[];
         nothingSent: Connection[];
-        // The apis that information on the arrow goes through, or can go through
-        apis: Set<Api>;
+        // The apis on it that carry something their owner no longer has
+        notAtOwner: Set<Api>;
     }
 
     const toArrowKey = (sourceId: string, targetId: string) => `${sourceId}>${targetId}`;
 
-    // The flows and connections with a problem per arrow, worked out once per change instead of once per arrow. Each is
+    // The flows, connections and apis with a problem per arrow, worked out once per change instead of once per arrow. Each is
     // on the arrow between the visible ends of its own ends, by the same rule as the arrow itself (a script at its application while
     // scripts are hidden, a file at its file location while files are hidden)
     const problemsPerArrow = computed(() => {
         const arrows = new Map<string, OnArrow>();
         const getOnArrow = (sourceId: string, targetId: string) => {
             const key = toArrowKey(getVisibleEndId(sourceId), getVisibleEndId(targetId));
-            const onArrow = arrows.get(key) ?? { notCarried: [], unknownWay: [], nothingSent: [], apis: new Set() };
+            const onArrow = arrows.get(key) ?? { notCarried: [], unknownWay: [], nothingSent: [], notAtOwner: new Set() };
             arrows.set(key, onArrow);
             return onArrow;
         };
@@ -211,7 +211,9 @@ export function useInformationProblemsService() {
         for (const connection of connectionStore.connections) {
             if (!usedConnectionIds.has(connection.id)) getOnArrow(connection.source.id, connection.target.id).nothingSent.push(connection);
             const api = connection.kind === 'api' && apiStore.getApi(connection.apiId);
-            if (api) getConnectionPieces(connection).forEach(({ sourceId, targetId }) => getOnArrow(sourceId, targetId).apis.add(api));
+            if (api && api.information.some(entry => !isAtOwner(api, entry))) {
+                getConnectionPieces(connection).forEach(({ sourceId, targetId }) => getOnArrow(sourceId, targetId).notAtOwner.add(api));
+            }
         }
         return arrows;
     });
@@ -259,7 +261,7 @@ export function useInformationProblemsService() {
         return worstFirst([
             toProblem('notCarried', getAffectedNames(onArrow.notCarried), 'Sent through an API that does not send it',
                 `Add it to the API of ${sourceName}, or move it to another connection.`),
-            toProblem('notAtOwner', getNamesNotAtOwner(onArrow.apis), `The API sends this, but ${sourceName} no longer has it`,
+            toProblem('notAtOwner', getNamesNotAtOwner(onArrow.notAtOwner), `The API sends this, but ${sourceName} no longer has it`,
                 `Add it to ${sourceName} again, or remove it from the API.`),
             toProblem('unknownWay', getAffectedNames(onArrow.unknownWay), 'Not known yet how this gets there',
                 'Find out how the information is transferred, and set the kind of the connection.'),
@@ -268,5 +270,5 @@ export function useInformationProblemsService() {
         ].filter(problem => problem.items.length));
     }
 
-    return { getEntryProblems, getItemProblems, getApiEntryProblems, getApiProblems, getArrowProblems };
+    return { getEntryProblems, getItemProblems, getApiEntryProblems, getApiProblems, getUnusedApiProblem, getArrowProblems };
 }

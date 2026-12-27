@@ -69,9 +69,12 @@ export function useCarriedInformationService() {
 
     // <-- Compared with what goes through it -->
 
-    // The entries of the api that these flows go through it for
+    // The entries of the api that these flows go through it for. An object is used as well when something in it goes
+    // through the api on its own
     function getUsedEntryIds(api: Api, flows: InformationFlow[]) {
-        return new Set(flows.flatMap(flow => findByPath(api.information, getFlowPath(flow)).map(entry => entry.entryId)));
+        const goesThrough = new Set(flows.flatMap(flow => findByPath(api.information, getFlowPath(flow)).map(entry => entry.entryId)));
+        const isUsed = (entry: Entry): boolean => goesThrough.has(entry.entryId) || getEntriesIn(api, entry.entryId).some(isUsed);
+        return new Set(api.information.filter(isUsed).map(entry => entry.entryId));
     }
 
     function getFlowsThrough(apiId: string) {

@@ -18,7 +18,7 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 
 const tempApplicationId = ref<string | null>(null);
 
-const { getApiProblems } = useInformationProblemsService();
+const { getUnusedApiProblem } = useInformationProblemsService();
 
 // The API urls of an application start hidden and can be shown per application
 const expandedApplications = ref<Set<string>>(new Set());
@@ -34,12 +34,8 @@ function toggleApplication(applicationId: string) {
 }
 
 // An API url that no API connection uses is shown as a warning
-function getUnusedProblem(api: Api) {
-    return getApiProblems(api).find(problem => problem.kind === 'unusedApi');
-}
-
 function getUnusedApiCount(applicationId: string) {
-    return apiStore.getOwnerApis(applicationId).filter(getUnusedProblem).length;
+    return apiStore.getOwnerApis(applicationId).filter(getUnusedApiProblem).length;
 }
 const tempUrl = ref<string | null>(null);
 
@@ -174,8 +170,8 @@ function deleteApi(id: string) {
                             v-for="api in expandedApplications.has(application.id) ? apiStore.getOwnerApis(application.id) : []"
                             :key="api.id"
                             class="sidebar-item"
-                            :class="{ warning: getUnusedProblem(api) }"
-                            :title="getUnusedProblem(api)?.text"
+                            :class="{ warning: getUnusedApiProblem(api) }"
+                            :title="getUnusedApiProblem(api)?.text"
                         >
                             <i class="pi pi-globe sidebar-sub-icon" />
                             <span class="sidebar-item-name" :title="api.url">{{ api.url }}</span>
