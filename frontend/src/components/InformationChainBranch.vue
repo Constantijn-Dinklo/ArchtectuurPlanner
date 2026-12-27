@@ -25,8 +25,10 @@ const COMPONENT_TITLES: Partial<Record<string, string>> = {
 };
 
 const stepTitle = computed(() => {
-    if (step.value.breaks.length) return getProblemsText(step.value.breaks);
-    if (step.value.isSource) return 'Source: the information originates here';
+    // With a problem the source is not green, so there the text still says that it is the source
+    const sourceTitle = step.value.isSource ? 'Source: the information originates here' : undefined;
+    if (step.value.breaks.length) return [sourceTitle, getProblemsText(step.value.breaks)].filter(Boolean).join('\n');
+    if (sourceTitle) return sourceTitle;
     return componentType.value ? COMPONENT_TITLES[componentType.value] : undefined;
 });
 </script>
@@ -310,6 +312,18 @@ const stepTitle = computed(() => {
     color: #4f46e5;
 }
 
+/* The source is green, unless it has a problem: those colours come after this one */
+.chain-step.source,
+.chain-step.source.in-object {
+    border-color: #86efac;
+    background: #f0fdf4;
+    color: #166534;
+}
+
+.chain-step.source .step-icon {
+    color: #16a34a;
+}
+
 /* A break in the chain: the information does not (or no longer) get here, or is not where it is sent from */
 .chain-step.broken,
 .chain-step.in-object.broken {
@@ -323,7 +337,7 @@ const stepTitle = computed(() => {
     color: #dc2626;
 }
 
-/* Only warnings at this step: it is unclear how the information gets here */
+/* Only warnings at this step: worth a look, but not broken */
 .chain-step.warned,
 .chain-step.in-object.warned {
     border-color: #fcd34d;
@@ -339,19 +353,5 @@ const stepTitle = computed(() => {
 .break-icon {
     margin-right: 3px;
     font-size: 10px;
-}
-
-/* The source stays green, whatever is still to be sorted out around it */
-.chain-step.source,
-.chain-step.source.in-object,
-.chain-step.source.broken,
-.chain-step.source.warned {
-    border-color: #86efac;
-    background: #f0fdf4;
-    color: #166534;
-}
-
-.chain-step.source .step-icon {
-    color: #16a34a;
 }
 </style>

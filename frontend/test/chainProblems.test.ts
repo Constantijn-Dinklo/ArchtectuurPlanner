@@ -44,6 +44,17 @@ describe('a step in the chain', () => {
         expect(getChain(email).status).toBe('warning');
     });
 
+    it('has that warning at the source as well when it is not known how another place gets it from there', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const appB = landscape.addResource('application', 'App B');
+        const email = landscape.addField('email', appA);
+        landscape.put(appA, 'output', email);
+        landscape.put(appB, 'input', email);
+
+        expect(getChain(email).chains[0]!.links[0]!.unconnected).toBe(true);
+        expect(toKinds(getStepProblems(email, { resourceId: appA, side: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
+    });
+
     it('has that warning for a script and for what an external element provides as well', () => {
         const appA = landscape.addResource('application', 'App A');
         const script = landscape.addResource('script', 'Export', appA);
@@ -159,7 +170,9 @@ it('the chain and the details give the same problems with the same severities at
     const email = landscape.addField('email', appA);
     const phone = landscape.addField('phone');
     const form = landscape.addObject('Form', [email, phone], appA);
-    const everything = [email, phone, form];
+    const order = landscape.addObject('Order', [form], appA);
+    const everything = [email, phone, form, order];
+    const table = landscape.addResource('table', 'Customers', landscape.addResource('database', 'Database'));
 
     // App A sends the form to App B through an api that leaves out phone, and nothing is sent on from there
     const formAtA = landscape.put(appA, 'output', form);
@@ -175,7 +188,10 @@ it('the chain and the details give the same problems with the same severities at
     landscape.put(dashboard, 'uses', email);
     landscape.put(supplier, 'provides', email);
     landscape.put(supplier, 'receives', phone);
-    landscape.put(file, 'contains', form);
+    // An object in an object, and a table
+    const orderInFile = landscape.put(file, 'contains', order);
+    landscape.put(file, 'contains', email, landscape.put(file, 'contains', form, orderInFile));
+    landscape.put(table, 'contains', phone);
 
     const resourceStore = useResourceStore();
     const problemsService = useInformationProblemsService();
@@ -184,7 +200,7 @@ it('the chain and the details give the same problems with the same severities at
     function toStep(resourceId: string, dataSection: DataSection, entryId?: string): ChainStep {
         const { type, parentId } = resourceStore.getResource(resourceId)!;
         if (type === 'application') return { resourceId, side: dataSection as 'input' | 'output', entryId };
-        return parentId ? { resourceId: parentId, componentId: resourceId } : { resourceId };
+        return parentId && type !== 'table' ? { resourceId: parentId, componentId: resourceId } : { resourceId };
     }
 
     const inDetails = everything.map(({ id }) => resourceStore.resources
@@ -193,10 +209,13 @@ it('the chain and the details give the same problems with the same severities at
             return entries.flatMap(entry => problemsService.getEntryProblems(resource.id, dataSection, entry).map(({ kind, severity }) =>
                 `${stepKey(toStep(resource.id, dataSection, entries.length > 1 ? entry.entryId : undefined))} ${kind} ${severity}`));
         })).sort());
-    // Without the line about the source at the top, and what only a whole route can have
-    const inChain = everything.map(information => getChain(information).breaks
-        .filter(problem => problem.stepKey && problem.kind !== 'notConnected')
-        .map(({ stepKey, kind, severity }) => `${stepKey} ${kind} ${severity}`).sort());
+    // What the steps show, each once, without what only a whole route can have
+    const inChain = everything.map(information => {
+        const steps = new Map(getChain(information).chains.flatMap(chain => chain.steps).map(step => [stepKey(step), step]));
+        return [...steps].flatMap(([key, step]) => step.breaks
+            .filter(problem => problem.kind !== 'notConnected')
+            .map(({ kind, severity }) => `${key} ${kind} ${severity}`)).sort();
+    });
 
     expect(inChain).toEqual(inDetails);
     for (const problem of ['notBrought error', 'noSource warning', 'notCarried error', 'notUsed warning']) {

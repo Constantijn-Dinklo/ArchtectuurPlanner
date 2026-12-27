@@ -527,8 +527,7 @@ export function useInformationChainService() {
         const entries = resourceStore.getEntries(partId, dataSection);
         if (kind === 'object' && holder.role === 'column') {
             const { fieldIds } = informationObjectStore.getContents([id]);
-            return entries.filter(entry => fieldIds.has(entry.informationId))
-                .flatMap(entry => informationProblemsService.getPartProblems(entry, informationProblemsService.getEntryProblems(partId, dataSection, entry)));
+            return informationProblemsService.getProblemsOfParts(partId, dataSection, entries.filter(entry => fieldIds.has(entry.informationId)));
         }
         return entries.filter(entry => entry.informationId === id && (!entryId || entry.entryId === entryId))
             .flatMap(entry => informationProblemsService.getEntryProblems(partId, dataSection, entry));
@@ -559,10 +558,10 @@ export function useInformationChainService() {
 
         // What is wrong at each place, as in the details
         for (const holder of holders) {
-            const step = holderToStep(holder);
             const place = getPlaceLabel(holder);
-            breaks.push(...getHolderProblems(kind, id, holder).map(({ kind, severity, text }) =>
-                ({ kind, severity, text: `${place}: ${text}`, stepKey: stepKey(step) })));
+            const key = stepKey(holderToStep(holder));
+            breaks.push(...getHolderProblems(kind, id, holder).map(problem =>
+                ({ kind: problem.kind, severity: problem.severity, text: `${place}: ${problem.text}`, stepKey: key })));
         }
 
         // A resource that sends the information on, but no longer has it. Within an application or script the
@@ -607,8 +606,9 @@ export function useInformationChainService() {
     function getPlaceLabel(holder: ChainHolder) {
         const step = holderToStep(holder);
         const type = resourceStore.getResource(getHolderPartId(holder))?.type;
-        if (step.side || !type || getDataSectionNames(type).length < 2) return getStepLabel(step);
-        return `${getStepLabel(step)}, ${findDataSection(type, holder.dataSection)?.label.toLowerCase()}`;
+        const section = type && findDataSection(type, holder.dataSection);
+        if (step.side || !section || getDataSectionNames(type).length < 2) return getStepLabel(step);
+        return `${getStepLabel(step)}, ${section.label.toLowerCase()}`;
     }
 
     // The icon of the row inside the resource (a script, a file, an endpoint), otherwise of the resource

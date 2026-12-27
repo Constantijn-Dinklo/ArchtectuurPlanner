@@ -33,7 +33,7 @@ export function worstFirst<T extends { severity: ProblemSeverity }>(problems: T[
     return [...problems].sort((a, b) => Number(b.severity === 'error') - Number(a.severity === 'error'));
 }
 
-// The colour of a place or an arrow: an error is never hidden behind a warning
+// The colour of a place or an arrow, and whether a chain is broken: an error is never hidden behind a warning
 export function getWorstSeverity(problems: { severity: ProblemSeverity }[]): ProblemSeverity | undefined {
     return worstFirst(problems)[0]?.severity;
 }
@@ -116,9 +116,13 @@ export function useInformationProblemsService() {
 
     // Its own problems and those of everything in it here, at any depth, so they are seen without opening the object
     function getEntryProblems(resourceId: string, dataSection: DataSection, entry: Entry): InformationProblem[] {
-        const inObject = resourceStore.getChildEntries(entry.entryId)
-            .flatMap(child => getPartProblems(child, getEntryProblems(resourceId, dataSection, child)));
+        const inObject = getProblemsOfParts(resourceId, dataSection, resourceStore.getChildEntries(entry.entryId));
         return worstFirst([...getOwnProblems(resourceId, dataSection, entry), ...inObject]);
+    }
+
+    // The problems of these entries as parts of an object: those in its entry, or the columns that make a table hold it
+    function getProblemsOfParts(resourceId: string, dataSection: DataSection, parts: Entry[]): InformationProblem[] {
+        return parts.flatMap(part => getPartProblems(part, getEntryProblems(resourceId, dataSection, part)));
     }
 
     // For the canvas, where information that is in the data section more than once is one item
@@ -270,5 +274,5 @@ export function useInformationProblemsService() {
         ].filter(problem => problem.items.length));
     }
 
-    return { getEntryProblems, getPartProblems, getItemProblems, getApiEntryProblems, getApiProblems, getUnusedApiProblem, getArrowProblems };
+    return { getEntryProblems, getProblemsOfParts, getItemProblems, getApiEntryProblems, getApiProblems, getUnusedApiProblem, getArrowProblems };
 }
