@@ -65,7 +65,7 @@ Check all of these when changing how information works:
 
 ## Step 1: One module that judges what is wrong with information
 
-The details, the canvas arrows and the information chain each judge the same problems on their own, and give them different colours. That goes against "How problems are shown" above. Wanted: one module finds the problems of an entry, a flow or an api entry and sets the severity; the details, the canvas and the chain only word and draw them.
+The details, the canvas arrows and the information chain each judged the same problems on their own, and gave them different colours. The details and the arrows now agree (#15, #16); the chain still judges on its own. That goes against "How problems are shown" above. Wanted: one module finds the problems of an entry, a flow or an api entry and sets the severity; the details, the canvas and the chain only word and draw them.
 
 | Same problem | Details and nodes | Elsewhere |
 |---|---|---|

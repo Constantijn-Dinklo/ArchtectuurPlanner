@@ -18,7 +18,7 @@
 
     // The number of problems when there are only warnings
     const warningCount = computed(() => props.data?.severity === 'warning' ? props.data.problemCount : 0);
-    // Something is wrong over this edge: at least one error, also when there are warnings as well
+    // At least one error, also when there are warnings as well
     const hasError = computed(() => props.data?.severity === 'error');
 
     const kinds = computed(() => props.data?.connectionKinds ?? []);

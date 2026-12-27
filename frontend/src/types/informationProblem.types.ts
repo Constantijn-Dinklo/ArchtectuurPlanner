@@ -26,6 +26,9 @@ export interface InformationProblem {
     text: string;
 }
 
+// The problems an arrow can have
+export type ArrowProblemKind = Extract<ProblemKind, 'notCarried' | 'unknownWay'>;
+
 // Where a problem of an arrow is: the resources it is drawn between
 export interface ArrowPlace {
     sourceId: string;
@@ -34,7 +37,7 @@ export interface ArrowPlace {
 
 // A problem of an arrow on the canvas: one for all information on it that has the same problem
 export interface ArrowProblem {
-    kind: ProblemKind;
+    kind: ArrowProblemKind;
     severity: ProblemSeverity;
     place: ArrowPlace;
     text: string;

@@ -4,7 +4,7 @@ import { useInformationFieldStore } from "../stores/information/informationField
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useResourceStore } from "../stores/resources/resource.store";
-import type { ArrowProblem, InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
+import type { ArrowProblem, ArrowProblemKind, InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { canArriveIn, getDataSectionRule, type DataSection, type Entry, type InformationItem } from "../types/resource.type";
 import { useCanvasEndService } from "./canvasEnd.service";
 import { useFlowItemsService } from "./flowItems.service";
@@ -108,8 +108,6 @@ export function useInformationProblemsService() {
     }
 
     // <-- Arrows on the canvas -->
-
-    type ArrowProblemKind = 'notCarried' | 'unknownWay';
 
     // What is wrong with the way a flow goes
     function getWayProblem(flow: InformationFlow): ArrowProblemKind | undefined {
