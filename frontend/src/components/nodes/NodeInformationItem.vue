@@ -1,14 +1,16 @@
 <script setup lang="ts">
     import { computed, ref } from 'vue';
     import { useInformationDragService } from '../../services/informationDrag.service';
+    import { getProblemsText, getWorstSeverity } from '../../services/informationProblems.service';
+    import type { InformationProblem } from '../../types/informationProblem.types';
     import type { DataSection, InformationItem } from '../../types/resource.type';
 
     // A field or object inside a node on the canvas. An object opens to show what is in it, with the same component.
     // With dragIn it can be dragged, and an object takes what is dropped on it
     const props = defineProps<{
         item: InformationItem;
-        // Marks it, e.g. an output that goes nowhere
-        markOf?: (item: InformationItem) => { tone: 'error' | 'warning', title: string } | undefined;
+        // What is wrong with it: shown in the colour of the worst. Without it, it has no colour (a script, an endpoint)
+        problemsOf?: (item: InformationItem) => InformationProblem[];
         // The data section it is in, when it can be dragged
         dragIn?: { resourceId: string, dataSection: DataSection };
         nested?: boolean;
@@ -16,7 +18,9 @@
 
     const informationDragService = useInformationDragService();
 
-    const mark = computed(() => props.markOf?.(props.item));
+    const problems = computed(() => props.problemsOf?.(props.item) ?? []);
+    const severity = computed(() => getWorstSeverity(problems.value));
+    const problemsText = computed(() => getProblemsText(problems.value));
     const expanded = ref(false);
     const isDropTarget = ref(false);
 
@@ -58,8 +62,8 @@
     <div
         v-if="item.kind === 'object'"
         class="information-object"
-        :class="[mark?.tone, { 'drop-target': isDropTarget }]"
-        :title="mark?.title"
+        :class="[severity, { 'drop-target': isDropTarget }]"
+        :title="problemsText"
         @dragover.stop="onDragOver"
         @dragleave="onDragLeave"
         @drop.prevent.stop="onDrop"
@@ -85,7 +89,7 @@
                 v-for="child in item.children"
                 :key="child.key"
                 :item="child"
-                :mark-of="markOf"
+                :problems-of="problemsOf"
                 :drag-in="dragIn"
                 nested
             />
@@ -95,8 +99,8 @@
     <div
         v-else
         class="information-field"
-        :class="[mark?.tone, { nested, nodrag: dragIn, movable: dragIn }]"
-        :title="mark?.title"
+        :class="[severity, { nested, nodrag: dragIn, movable: dragIn }]"
+        :title="problemsText"
         :draggable="!!dragIn"
         @dragstart.stop="onDragStart"
         @dragend="onDragEnd"

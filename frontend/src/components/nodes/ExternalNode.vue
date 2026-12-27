@@ -2,8 +2,8 @@
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import { getExternalKindInfo } from '../../types/external.types';
-    import type { ExternalKind, InformationItem } from '../../types/resource.type';
-    import { useInformationNotesService } from '../../services/informationNotes.service';
+    import type { DataSection, ExternalKind, InformationItem } from '../../types/resource.type';
+    import { useInformationProblemsService } from '../../services/informationProblems.service';
     import NodeInformationItem from './NodeInformationItem.vue';
 
     interface ExternalNodeData {
@@ -18,15 +18,19 @@
 
     const props = defineProps<NodeProps<ExternalNodeData>>();
 
-    const informationNotesService = useInformationNotesService();
+    const informationProblemsService = useInformationProblemsService();
 
     const kindInfo = computed(() => getExternalKindInfo(props.data.kind));
+
+    function getProblemsOf(dataSection: DataSection) {
+        return (item: InformationItem) => informationProblemsService.getItemProblems(props.data.resourceId, dataSection, item);
+    }
 
     // A black box: only the information going in and out is known.
     // Like the inputs and outputs of an application: what goes in on the left, what comes out on the right
     const columns = computed(() => [
-        { title: 'Receives', items: props.data.received, markOf: informationNotesService.getMarkOf(props.data.resourceId, 'receives') },
-        { title: 'Provides', items: props.data.provided, markOf: informationNotesService.getMarkOf(props.data.resourceId, 'provides') }
+        { title: 'Receives', items: props.data.received, problemsOf: getProblemsOf('receives') },
+        { title: 'Provides', items: props.data.provided, problemsOf: getProblemsOf('provides') }
     ]);
 </script>
 
@@ -75,7 +79,7 @@
             >
                 <div class="external-column-title">{{ column.title }}</div>
 
-                <NodeInformationItem v-for="item in column.items" :key="item.key" :item="item" :mark-of="column.markOf" />
+                <NodeInformationItem v-for="item in column.items" :key="item.key" :item="item" :problems-of="column.problemsOf" />
 
                 <div
                     v-if="!column.items.length"

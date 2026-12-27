@@ -1,15 +1,10 @@
 import { useResourceStore } from "../stores/resources/resource.store";
-import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
-import { canArriveIn, type DataSection, type Entry } from "../types/resource.type";
-import { useInformationFieldStore } from "../stores/information/informationField.store";
-import type { RowNote } from "../types/informationTree.types";
+import type { DataSection, Entry } from "../types/resource.type";
 import type { Picked } from "../types/informationTree.types";
 import { useInformationPickingService } from "./informationPicking.service";
 
 export type InformationKind = 'field' | 'object';
-
-export type { RowNote } from "../types/informationTree.types";
 
 // What is in a data section of a resource and how it got there. Information arrives in a data section through a flow
 // that ends there: from another resource, or from another data section of the resource itself (an application or
@@ -18,8 +13,6 @@ export type { RowNote } from "../types/informationTree.types";
 // A flow knows the data section it goes into, so this works the same for every type
 export function useDataSectionInformationService() {
     const resourceStore = useResourceStore();
-    const informationFieldStore = useInformationFieldStore();
-    const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
     const pickingService = useInformationPickingService();
 
@@ -113,22 +106,5 @@ export function useDataSectionInformationService() {
         }
     }
 
-    // A note for information that nothing brings into the data section. Information that a flow brings is fine, wherever
-    // it comes from, so only the first place in a chain can warn. There it is fine when the resource is the source of
-    // the information; without a source it warns that it has none, otherwise it is an error that nothing brings it here.
-    // Not where nothing can flow into (what an external element provides): there only the source can be missing
-    function getMissingFlowNote(resourceId: string, dataSection: DataSection, entry: Entry): RowNote | undefined {
-        if (getArrivingFlows(entry).length) return undefined;
-        const source = entry.kind === 'field'
-            ? informationFieldStore.getInformationField(entry.informationId)?.source
-            : informationObjectStore.getInformationObject(entry.informationId)?.source;
-        if (!source) return { text: 'No source: choose where it comes from in the data catalogue', tone: 'warning' };
-        if (source.resourceId === resourceId) return undefined;
-        const resource = resourceStore.getResource(resourceId);
-        if (resource && !canArriveIn(resource.type, dataSection)) return undefined;
-        const sourceName = resourceStore.getResource(source.resourceId)?.name ?? 'its source';
-        return { text: `Nothing brings it here from ${sourceName}`, tone: 'error' };
-    }
-
-    return { getArrivingFlows, getSplit, getHoldingEntries, getEntryHint, getPickNodes, addPicked, getMissingFlowNote };
+    return { getArrivingFlows, getSplit, getHoldingEntries, getEntryHint, getPickNodes, addPicked };
 }

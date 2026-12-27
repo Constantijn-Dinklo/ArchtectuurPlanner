@@ -543,7 +543,7 @@ export function useInformationChainService() {
 
         // A data section that receives (from another resource, from inside the resource or from its parent) has the
         // information, but no flow ends there. Not where the information starts: its source. The same rule as the
-        // details pages (getMissingFlowNote)
+        // details pages (notBrought and noSource in informationProblems.service)
         for (const holder of holders) {
             const partId = getHolderPartId(holder);
             if (partId === sourceId) continue;

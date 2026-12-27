@@ -2,21 +2,26 @@
     import { computed } from 'vue';
     import { Handle, Position, type NodeProps } from '@vue-flow/core';
     import type { ApplicationNodeData } from '../../types/application.types';
+    import type { DataSection, InformationItem } from '../../types/resource.type';
     import { useInformationDragService } from '../../services/informationDrag.service';
-    import { useInformationNotesService } from '../../services/informationNotes.service';
+    import { useInformationProblemsService } from '../../services/informationProblems.service';
     import ComponentRows from './ComponentRows.vue';
     import NodeInformationItem from './NodeInformationItem.vue';
 
     const props = defineProps<NodeProps<ApplicationNodeData>>();
 
     const informationDragService = useInformationDragService();
-    const informationNotesService = useInformationNotesService();
+    const informationProblemsService = useInformationProblemsService();
 
     const hasInformation = computed(() => !!props.data.inputs || !!props.data.outputs);
 
+    function getProblemsOf(dataSection: DataSection) {
+        return (item: InformationItem) => informationProblemsService.getItemProblems(props.data.resourceId, dataSection, item);
+    }
+
     const columns = computed(() => [
-        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], markOf: informationNotesService.getMarkOf(props.data.resourceId, 'input') },
-        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], markOf: informationNotesService.getMarkOf(props.data.resourceId, 'output') }
+        { dataSection: 'input' as const, title: 'Inputs', items: props.data.inputs ?? [], problemsOf: getProblemsOf('input') },
+        { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], problemsOf: getProblemsOf('output') }
     ]);
 
     // Dropped next to the objects: out of its object, or from the input to the output
@@ -91,7 +96,7 @@
                     v-for="item in column.items"
                     :key="item.key"
                     :item="item"
-                    :mark-of="column.markOf"
+                    :problems-of="column.problemsOf"
                     :drag-in="{ resourceId: props.data.resourceId, dataSection: column.dataSection }"
                 />
             </div>
