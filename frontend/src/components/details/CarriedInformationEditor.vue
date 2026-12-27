@@ -3,9 +3,10 @@
     import { useApiStore, type Api } from '../../stores/api.store';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
+    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useInformationPickingService } from '../../services/informationPicking.service';
     import { getSendingDataSections, type Entry, type InformationPath } from '../../types/resource.type';
-    import type { Picked, RowNote, TreeItem } from '../../types/informationTree.types';
+    import type { Picked, TreeItem } from '../../types/informationTree.types';
     import InformationTree from './InformationTree.vue';
     import InformationTreePicker from './InformationTreePicker.vue';
 
@@ -18,43 +19,15 @@
     const apiStore = useApiStore();
     const resourceStore = useResourceStore();
     const pickingService = useInformationPickingService();
-    const { getEntriesIn, getEntryAt, getMissingWarning, getNotInApi, getFlowsThrough, getUsedEntryIds } = useCarriedInformationService();
-
-    function getName(entry: Entry) {
-        return resourceStore.getInformationName(entry.kind, entry.informationId);
-    }
-
-    // The entries of the api that something goes through it for
-    const usedEntryIds = computed(() => getUsedEntryIds(props.api, getFlowsThrough(props.api.id)));
-
-    // An object is used as well when something in it goes through the api on its own
-    function isUsed(entry: Entry): boolean {
-        return usedEntryIds.value.has(entry.entryId) || getEntriesIn(props.api, entry.entryId).some(isUsed);
-    }
-
-    // A warning about something in an object also shows on the object, so it is seen without opening it
-    function getWarning(entry: Entry): string | undefined {
-        const own = getMissingWarning(props.api, entry);
-        if (own) return own;
-        for (const child of getEntriesIn(props.api, entry.entryId)) {
-            const warning = getWarning(child);
-            if (warning) return `${getName(child)}: ${warning}`;
-        }
-        return undefined;
-    }
-
-    function getNote(entry: Entry): RowNote | undefined {
-        const warning = getWarning(entry);
-        if (warning) return { text: warning, tone: 'error' };
-        return isUsed(entry) ? undefined : { text: 'Nothing goes through this API for it', tone: 'warning' };
-    }
+    const { getEntriesIn, getEntryAt, getNotInApi } = useCarriedInformationService();
+    const { getApiEntryProblems } = useInformationProblemsService();
 
     function toItem(entry: Entry): TreeItem<Entry> {
         return {
             key: entry.entryId,
             kind: entry.kind,
-            label: getName(entry),
-            note: getNote(entry),
+            label: resourceStore.getInformationName(entry.kind, entry.informationId),
+            note: getRowNote(getApiEntryProblems(props.api, entry)),
             children: getEntriesIn(props.api, entry.entryId).map(toItem),
             data: entry
         };

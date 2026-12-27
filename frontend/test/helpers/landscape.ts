@@ -75,6 +75,13 @@ export function createLandscape() {
         return id;
     }
 
+    // Adds something to what the api carries, in an object there when a parent is given
+    function putInApi(apiId: string, information: Information, parent?: Entry): Entry {
+        const entry = toEntry(information, parent);
+        apiStore.getApi(apiId)!.information.push(entry);
+        return entry;
+    }
+
     function addConnection(sourceId: string, targetId: string, way: { kind: 'api', apiId: string } | { kind: 'manual' | 'unknown' }) {
         const toEnd = (id: string) => ({ id, type: resourceStore.getResource(id)!.type });
         const base = { id: newId('connection'), source: toEnd(sourceId), target: toEnd(targetId), description: '' };
@@ -103,5 +110,5 @@ export function createLandscape() {
         });
     }
 
-    return { addResource, addField, addObject, put, addApi, connect, connectUnknown, send };
+    return { addResource, addField, addObject, put, addApi, putInApi, connect, connectUnknown, send };
 }

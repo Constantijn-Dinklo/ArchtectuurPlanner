@@ -43,11 +43,12 @@ Steps 1 to 6 come from the architecture review of 2026-12-26, which has diagrams
 
 ### How problems are shown
 
-One scheme everywhere, worked out in one place (`informationProblems.service.ts` for data sections and arrows), so the details and the canvas never disagree:
+One scheme everywhere, worked out in one place (`informationProblems.service.ts` for data sections, arrows and apis), so the details and the canvas never disagree:
 - **Red (error)**: broken. It does not get here the way it should (nothing brings it from its source, or an api that does not send it), or an api lists what its owner no longer has
 - **Yellow (warning)**: worth a look. Nothing uses it, or it has no source. What an external element provides only gets these two: nothing can flow into it, so nothing has to bring it
-- **An arrow** has the colour of the worst problem of what goes over it: red for information sent through an api that does not carry it, yellow for a connection of which nobody knows yet how it works, or that no known information goes through (of any kind). Those warnings are only on the arrow, not on the information. Its details list the same problems, with what to do about them
-- **Grey italic**: only shown for context, e.g. what is already there in a picker
+- **An arrow** has the colour of the worst problem of what goes over it: red for information sent through an api that does not carry it, yellow for a connection of which nobody knows yet how it works, or that no known information goes through (of any kind). It is also red when an api on it lists what its owner no longer has. The yellow warnings are only on the arrow, not on the information. Its details list the same problems, with what to do about them
+- **An api** has the same problems on its card and in the details of an arrow through it: red for what its owner no longer has, yellow for what nobody uses through any of its connections. That something is not used does not colour the arrow. An api that no connection uses has one warning, on the api and not on what is in it
+- **Grey italic**: only shown for context, e.g. what is already there in a picker, or what an api carries that this receiver does not use but another one does
 - A note on something in an object also shows on the object. Resources drawn as rows inside an application (scripts, endpoints) have no colour for now
 
 ### Where information is handled
@@ -60,12 +61,12 @@ Check all of these when changing how information works:
   - `CarriedInformationEditor.vue`: what an api carries (in `ApisSection.vue`)
   - `NewInformationRow.vue`: new information in a data section, an object, an external element or a definition
 - Using the picker: `OutputSection.vue` (forwarding from the input), `UsesSection.vue` (an endpoint), `ExternalDetails.vue` (what an external element provides)
-- Only showing: `EdgeConnectionsDetail.vue` (what goes through a connection, and on an api connection the rest of what the api carries, yellow)
+- Only showing: `EdgeConnectionsDetail.vue` (what goes through a connection, and on an api connection the rest of what the api carries)
 - Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and warnings on the canvas), `ExternalNode.vue` (warnings on the canvas), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
 
 ## Step 1: One module that judges what is wrong with information
 
-The details, the canvas arrows and the information chain each judged the same problems on their own, and gave them different colours. The details and the arrows now agree (#15, #16); the chain still judges on its own. That goes against "How problems are shown" above. Wanted: one module finds the problems of an entry, a flow or an api entry and sets the severity; the details, the canvas and the chain only word and draw them.
+The details, the canvas arrows and the information chain each judged the same problems on their own, and gave them different colours. The details, the arrows and the apis now agree (#15, #16, #17); the chain still judges on its own. That goes against "How problems are shown" above. Wanted: one module finds the problems of an entry, a flow or an api entry and sets the severity; the details, the canvas and the chain only word and draw them.
 
 | Same problem | Details and nodes | Elsewhere |
 |---|---|---|
@@ -74,8 +75,8 @@ The details, the canvas arrows and the information chain each judged the same pr
 | Nothing brings it from its source | error | warning in the chain |
 
 - [ ] 1. Decide the severity of each row. The chain may differ on purpose; if so, write down why
-- [ ] 2. Make the module (`informationProblems.service.ts`; it has what is in a data section, #15, and the arrows, #16), from the judging parts of `informationChain.service.ts` (`getBreaks`) and the output usage. It also rolls problems up to the object and the step in the chain
-- [ ] 3. Let the details, the canvas and the chain use it. The details and the canvas do for data sections and arrows (#15, #16)
+- [ ] 2. Make the module (`informationProblems.service.ts`; it has what is in a data section, #15, the arrows, #16, and the apis, #17), from the judging parts of `informationChain.service.ts` (`getBreaks`) and the output usage. It also rolls problems up to the object and the step in the chain
+- [ ] 3. Let the details, the canvas and the chain use it. The details and the canvas do for data sections, arrows and apis (#15, #16, #17)
 - [x] 4. The first frontend tests, on this module
 - [ ] 5. Update "How problems are shown"
 

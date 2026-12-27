@@ -6,11 +6,12 @@
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
+    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { getConnectionKindInfo, type Connection } from '../../types/connection.types';
     import type { Entry } from '../../types/resource.type';
-    import type { RowNote, TreeItem } from '../../types/informationTree.types';
+    import type { TreeItem } from '../../types/informationTree.types';
     import InformationTree from './InformationTree.vue';
 
     // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
@@ -35,7 +36,8 @@
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const { getConnectionPieces } = useCanvasEndService();
-    const { getEntriesIn, getMissingWarning, getUsedEntryIds } = useCarriedInformationService();
+    const { getEntriesIn, getUsedEntryIds } = useCarriedInformationService();
+    const { getApiEntryProblems } = useInformationProblemsService();
     const partService = usePartService();
     const { getFlowItems } = useFlowItemsService();
     const resourceStore = useResourceStore();
@@ -66,34 +68,37 @@
     // <-- What goes through a piece: its flows -->
     // A row per piece of information. What goes along in an object comes below it, further in
     interface RowItem extends FlowItem {
-        // What the api carries, when it does not go through this connection
+        // Where the api carries it; undefined without an api, or when the api does not carry it
         apiEntry?: Entry;
         children: RowItem[];
     }
 
-    // As a tree. What the api carries but does not go through this connection is a yellow warning: it is sent, but not
-    // used here. What the api carries that its owner no longer has is red
+    // As a tree, with the same problems of what the api carries as on the api card. What does not go through this
+    // connection, but does through another one, is no problem: it is only shown for context, in grey
     function toTreeItem(card: EdgeCard, item: RowItem): TreeItem<RowItem> {
+        const api = getApiOf(card);
+        const note = api && item.apiEntry && getRowNote(getApiEntryProblems(api, item.apiEntry));
         return {
             key: item.key,
             kind: item.kind,
             label: item.label,
-            muted: !item.flowIds.length && !item.apiEntry,
-            note: getRowNote(card, item),
+            muted: !item.flowIds.length && !note,
+            note,
             children: item.children.map(child => toTreeItem(card, child)),
             data: item
         };
     }
 
-    // What goes through the connection, with everything else the api carries next to it, greyed: what does not go
-    // through it has no flows. What goes through on its own is not repeated in the object it is in in the api
+    // What goes through the connection, with everything else the api carries next to it: what does not go through it has
+    // no flows. What goes through on its own is not repeated in the object it is in in the api, unless it has a problem there
     function withCarried(passed: RowItem[], api: Api, parentEntryId: string | null, usedEntryIds: Set<string>): RowItem[] {
         const entries = getEntriesIn(api, parentEntryId);
-        const isShown = (entry: Entry): boolean => !usedEntryIds.has(entry.entryId) || getEntriesIn(api, entry.entryId).some(isShown);
+        const isShown = (entry: Entry): boolean => !usedEntryIds.has(entry.entryId) ||
+            getApiEntryProblems(api, entry).length > 0 || getEntriesIn(api, entry.entryId).some(isShown);
         return [
             ...passed.map(item => {
                 const entry = entries.find(candidate => candidate.informationId === item.informationId);
-                return entry ? { ...item, children: withCarried(item.children, api, entry.entryId, usedEntryIds) } : item;
+                return entry ? { ...item, apiEntry: entry, children: withCarried(item.children, api, entry.entryId, usedEntryIds) } : item;
             }),
             ...entries
                 .filter(entry => isShown(entry) && !passed.some(item => item.informationId === entry.informationId))
@@ -123,14 +128,6 @@
         const api = getApiOf(card);
         if (!api) return passed;
         return withCarried(passed, api, null, getUsedEntryIds(api, card.piece.flows));
-    }
-
-    function getRowNote(card: EdgeCard, item: RowItem): RowNote | undefined {
-        const api = getApiOf(card);
-        if (!api || !item.apiEntry) return undefined;
-        const missing = getMissingWarning(api, item.apiEntry);
-        if (missing) return { text: missing, tone: 'error' };
-        return { text: 'The API sends this, but it does not go through this connection: nothing here uses it', tone: 'warning' };
     }
 
     // Whether any information is known to go through it

@@ -3,7 +3,7 @@ import { useInformationFlowStore, type InformationFlow } from "../stores/informa
 import { useConnectionStore } from "../stores/connection.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useFlowItemsService } from "./flowItems.service";
-import { findByPath, findDataSection, getSendingDataSection, getSendingDataSections, type Entry, type InformationPath, type Kind } from "../types/resource.type";
+import { findByPath, getSendingDataSections, type Entry, type InformationPath, type Kind } from "../types/resource.type";
 
 // Something the owner of an api has in an object, that the api does not carry in that object
 export interface NotInApi {
@@ -50,13 +50,9 @@ export function useCarriedInformationService() {
         return owner ? getSendingDataSections(owner.type).flatMap(dataSection => resourceStore.getEntries(owner, dataSection)) : [];
     }
 
-    // A warning for what the owner no longer has, so nothing brings it to the api
-    function getMissingWarning(api: Api, entry: Entry): string | undefined {
-        if (findByPath(getSendable(api), getPathOf(api, entry)).length) return undefined;
-        const owner = resourceStore.getResource(api.ownerId);
-        const section = owner && getSendingDataSection(owner.type);
-        const label = section && findDataSection(owner.type, section)?.label.toLowerCase();
-        return `${owner?.name ?? 'The resource'} no longer has this in its ${label ?? 'output'}, so nothing brings it to this API`;
+    // Whether the owner still has it where it sends from, in the same objects
+    function isAtOwner(api: Api, entry: Entry) {
+        return findByPath(getSendable(api), getPathOf(api, entry)).length > 0;
     }
 
     // What the owner has in this object, but the api does not carry: left out, or new since the object was added
@@ -96,5 +92,5 @@ export function useCarriedInformationService() {
         return carries(apiStore.getApi(apiId), path);
     }
 
-    return { getEntriesIn, getEntryAt, carries, getMissingWarning, getNotInApi, getUsedEntryIds, getFlowsThrough, goesAlong };
+    return { getEntriesIn, getEntryAt, getPathOf, carries, isAtOwner, getNotInApi, getUsedEntryIds, getFlowsThrough, goesAlong };
 }

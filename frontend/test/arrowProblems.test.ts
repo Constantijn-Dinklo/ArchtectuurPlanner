@@ -84,7 +84,58 @@ describe('an arrow with an error and a warning', () => {
     });
 });
 
+describe('an arrow through an api with information that its owner no longer has', () => {
+    it('has an error, on the arrow of every connection of the api and on no other', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const appB = landscape.addResource('application', 'App B');
+        const appC = landscape.addResource('application', 'App C');
+        const appD = landscape.addResource('application', 'App D');
+        const phone = landscape.addField('phone', appA);
+        const phoneAtA = landscape.put(appA, 'output', phone);
+        const api = landscape.addApi(appA, [phone, landscape.addField('email', appA)]);
+        for (const receiver of [appB, appC]) {
+            landscape.send(phoneAtA, landscape.put(receiver, 'input', phone), landscape.connect(appA, receiver, api));
+        }
+        landscape.send(phoneAtA, landscape.put(appD, 'input', phone), landscape.connect(appA, appD));
+
+        const problems = [{ kind: 'notAtOwner', severity: 'error', items: ['email'] }];
+        expect(getProblems(appA, appB)).toEqual(problems);
+        expect(getProblems(appA, appC)).toEqual(problems);
+        expect(getProblems(appA, appD)).toEqual([]);
+    });
+
+    it('names an object once, and a part with the way to it', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const appB = landscape.addResource('application', 'App B');
+        const name = landscape.addField('name', appA);
+        const form = landscape.addObject('Form', [name], appA);
+        const order = landscape.addObject('Order', [name], appA);
+        landscape.put(appA, 'output', order);
+        const api = landscape.addApi(appA, []);
+        landscape.putInApi(api, name, landscape.putInApi(api, form));
+        landscape.putInApi(api, name, landscape.putInApi(api, order));
+        landscape.connect(appA, appB, api);
+
+        const items = getProblems(appA, appB).find(problem => problem.kind === 'notAtOwner')!.items;
+        expect(items).toHaveLength(2);
+        expect(items[0]).toMatch(/Form$/);
+        expect(items[1]).toMatch(/Order.*name/);
+    });
+});
+
 describe('an arrow without problems', () => {
+    it('is one through an api that also carries what nobody uses', () => {
+        const appA = landscape.addResource('application', 'App A');
+        const appB = landscape.addResource('application', 'App B');
+        const phone = landscape.addField('phone', appA);
+        const email = landscape.addField('email', appA);
+        landscape.put(appA, 'output', email);
+        landscape.send(landscape.put(appA, 'output', phone), landscape.put(appB, 'input', phone),
+            landscape.connect(appA, appB, landscape.addApi(appA, [phone, email])));
+
+        expect(getProblems(appA, appB)).toEqual([]);
+    });
+
     it('is one with information sent by hand, or through an api that carries it', () => {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');

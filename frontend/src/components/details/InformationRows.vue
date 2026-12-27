@@ -4,12 +4,12 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
-    import { getProblemsText, getWorstSeverity, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useFlowItemsService } from '../../services/flowItems.service';
     import { useFlowRepairService, type FlowRepair, type FlowSender } from '../../services/flowRepair.service';
     import type { InformationFlow } from '../../stores/information/informationFlow.store';
     import type { DataSection, Entry } from '../../types/resource.type';
-    import type { RowNote, TreeItem } from '../../types/informationTree.types';
+    import type { TreeItem } from '../../types/informationTree.types';
     import type { InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
     import InformationTree from './InformationTree.vue';
     import NewInformationRow from './NewInformationRow.vue';
@@ -63,14 +63,6 @@
         return resourceStore.getInformationName(entry.kind, entry.informationId);
     }
 
-    // Every problem at this place, in the colour of the worst
-    function getNote(entry: Entry): RowNote | undefined {
-        const problems = informationProblemsService.getEntryProblems(props.resourceId, props.dataSection, entry);
-        const tone = getWorstSeverity(problems);
-        const text = getProblemsText(problems);
-        return tone && text ? { text, tone } : undefined;
-    }
-
     function toItem(entry: Entry, inObject: boolean): TreeItem<Row> {
         const flows = dataSectionInformationService.getArrivingFlows(entry);
         return {
@@ -80,7 +72,7 @@
             // In an object, the object already says which one it is
             hint: inObject ? undefined : dataSectionInformationService.getEntryHint(props.resourceId, props.dataSection, entry),
             // The same as on the canvas
-            note: getNote(entry),
+            note: getRowNote(informationProblemsService.getEntryProblems(props.resourceId, props.dataSection, entry)),
             marker: flows.length ? '↳' : undefined,
             children: resourceStore.getChildEntries(entry.entryId).map(child => toItem(child, true)),
             data: {

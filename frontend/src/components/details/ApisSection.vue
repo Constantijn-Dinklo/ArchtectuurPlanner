@@ -2,9 +2,8 @@
     import { computed, ref } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { useApiStore, type Api } from '../../stores/api.store';
-    import { useConnectionStore } from '../../stores/connection.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { useResourceStore } from '../../stores/resources/resource.store';
+    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
 
     // The api urls a resource (an application or an external element) offers, and what is sent through each of them.
@@ -14,29 +13,24 @@
     }>();
 
     const apiStore = useApiStore();
-    const connectionStore = useConnectionStore();
-    const resourceStore = useResourceStore();
-    const { getEntriesIn, getMissingWarning } = useCarriedInformationService();
+    const { getEntriesIn } = useCarriedInformationService();
+    const { getApiProblems } = useInformationProblemsService();
 
-    const apis = computed(() => apiStore.getOwnerApis(props.resourceId));
+    // Each api with its problems: that no connection uses it is a badge, the problems of what it carries are an icon, so
+    // they are seen without opening the card
+    const cards = computed(() => apiStore.getOwnerApis(props.resourceId).map(api => {
+        const problems = getApiProblems(api);
+        return {
+            api,
+            unused: problems.find(problem => problem.kind === 'unusedApi'),
+            carriedNote: getRowNote(problems.filter(problem => problem.kind !== 'unusedApi'))
+        };
+    }));
 
-    // An api url that no api connection uses is shown in a warning colour
-    function isApiUsed(apiId: string) {
-        return connectionStore.connections.some(connection => connection.kind === 'api' && connection.apiId === apiId);
-    }
-
-    const unusedApiCount = computed(() => apis.value.filter(api => !isApiUsed(api.id)).length);
+    const unusedApiCount = computed(() => cards.value.filter(card => card.unused).length);
 
     function getSentCount(api: Api) {
         return getEntriesIn(api, null).length;
-    }
-
-    // What the api carries, but the resource no longer has to send
-    function getMissingTitle(api: Api) {
-        const names = new Set(api.information
-            .filter(entry => getMissingWarning(api, entry))
-            .map(entry => resourceStore.getInformationName(entry.kind, entry.informationId)));
-        return names.size ? `Nothing brings ${[...names].join(', ')} to this API` : undefined;
     }
 
     // Every api card starts collapsed and can be opened to see and edit what is sent through it
@@ -66,7 +60,7 @@
     <section v-collapsible class="detail-section">
         <div class="detail-section-title">
             <span>APIs</span>
-            <span class="detail-count">{{ apis.length }}</span>
+            <span class="detail-count">{{ cards.length }}</span>
 
             <span
                 v-if="unusedApiCount"
@@ -79,17 +73,17 @@
         </div>
 
         <div
-            v-if="!apis.length"
+            v-if="!cards.length"
             class="detail-empty"
         >
             No APIs yet. Add the urls offered here below.
         </div>
 
         <div
-            v-for="api in apis"
+            v-for="{ api, unused, carriedNote } in cards"
             :key="api.id"
             class="api-card"
-            :class="{ unused: !isApiUsed(api.id) }"
+            :class="{ unused }"
         >
             <div
                 class="api-header"
@@ -113,17 +107,18 @@
                 </span>
 
                 <span
-                    v-if="!isApiUsed(api.id)"
+                    v-if="unused"
                     class="api-unused-badge"
-                    title="No API connection or script uses this url"
+                    :title="unused.text"
                 >
                     Not used
                 </span>
 
                 <i
-                    v-if="getMissingTitle(api)"
-                    class="pi pi-exclamation-triangle api-missing-icon"
-                    :title="getMissingTitle(api)"
+                    v-if="carriedNote"
+                    class="pi pi-exclamation-triangle api-problem-icon"
+                    :class="carriedNote.tone"
+                    :title="carriedNote.text"
                 />
 
                 <span
@@ -185,9 +180,13 @@
 </template>
 
 <style scoped>
-.api-missing-icon {
-    color: #dc2626;
+.api-problem-icon {
+    color: #d97706;
     font-size: 10px;
+}
+
+.api-problem-icon.error {
+    color: #dc2626;
 }
 
 .unused-api-count {

@@ -2,8 +2,8 @@
 import { computed, onMounted, ref } from 'vue';
 
 import { useApiStore, type Api } from '../stores/api.store';
-import { useConnectionStore } from '../stores/connection.store';
 import { useResourceStore } from '../stores/resources/resource.store';
+import { useInformationProblemsService } from '../services/informationProblems.service';
 
 const resourceStore = useResourceStore();
 const applications = computed(() => resourceStore.getByType('application'));
@@ -18,7 +18,7 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 
 const tempApplicationId = ref<string | null>(null);
 
-const connectionStore = useConnectionStore();
+const { getApiProblems } = useInformationProblemsService();
 
 // The API urls of an application start hidden and can be shown per application
 const expandedApplications = ref<Set<string>>(new Set());
@@ -34,12 +34,12 @@ function toggleApplication(applicationId: string) {
 }
 
 // An API url that no API connection uses is shown as a warning
-function isApiUsed(apiId: string) {
-    return connectionStore.connections.some(connection => connection.kind === 'api' && connection.apiId === apiId);
+function getUnusedProblem(api: Api) {
+    return getApiProblems(api).find(problem => problem.kind === 'unusedApi');
 }
 
 function getUnusedApiCount(applicationId: string) {
-    return apiStore.getOwnerApis(applicationId).filter(api => !isApiUsed(api.id)).length;
+    return apiStore.getOwnerApis(applicationId).filter(getUnusedProblem).length;
 }
 const tempUrl = ref<string | null>(null);
 
@@ -174,8 +174,8 @@ function deleteApi(id: string) {
                             v-for="api in expandedApplications.has(application.id) ? apiStore.getOwnerApis(application.id) : []"
                             :key="api.id"
                             class="sidebar-item"
-                            :class="{ warning: !isApiUsed(api.id) }"
-                            :title="isApiUsed(api.id) ? undefined : 'Not used in any API connection or script'"
+                            :class="{ warning: getUnusedProblem(api) }"
+                            :title="getUnusedProblem(api)?.text"
                         >
                             <i class="pi pi-globe sidebar-sub-icon" />
                             <span class="sidebar-item-name" :title="api.url">{{ api.url }}</span>
