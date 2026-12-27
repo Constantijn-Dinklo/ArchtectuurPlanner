@@ -43,9 +43,10 @@ Steps 1 to 6 come from the architecture review of 2026-12-26, which has diagrams
 
 ### How problems are shown
 
-One scheme everywhere, worked out in one place (`informationProblems.service.ts` for data sections), so the details and the canvas never disagree:
+One scheme everywhere, worked out in one place (`informationProblems.service.ts` for data sections and arrows), so the details and the canvas never disagree:
 - **Red (error)**: broken. It does not get here the way it should (nothing brings it from its source, or an api that does not send it), or an api lists what its owner no longer has
 - **Yellow (warning)**: worth a look. Nothing uses it, or it has no source. What an external element provides only gets these two: nothing can flow into it, so nothing has to bring it
+- **An arrow** has the colour of the worst problem of what goes over it: red for information sent through an api that does not carry it, yellow for a connection of which nobody knows yet how it works. That warning is only on the arrow, not on the information. Its details list the same problems, with what to do about them
 - **Grey italic**: only shown for context, e.g. what is already there in a picker
 - A note on something in an object also shows on the object. Resources drawn as rows inside an application (scripts, endpoints) have no colour for now
 
@@ -68,13 +69,13 @@ The details, the canvas arrows and the information chain each judge the same pro
 
 | Same problem | Details and nodes | Elsewhere |
 |---|---|---|
-| Sent through an api that does not send it | error | warning on the arrow; not checked in the chain |
+| Sent through an api that does not send it | error | error on the arrow; not checked in the chain |
 | An output that nothing uses | warning | error in the chain |
 | Nothing brings it from its source | error | warning in the chain |
 
 - [ ] 1. Decide the severity of each row. The chain may differ on purpose; if so, write down why
-- [ ] 2. Make the module (`informationProblems.service.ts`; it has what is in a data section, #15), from the judging parts of `informationTransfer.service.ts` (`getConnectionWarnings`), `informationChain.service.ts` (`getBreaks`) and the output usage. It also rolls problems up to the object, the arrow and the step in the chain
-- [ ] 3. Let the details, the canvas (`canvas.projection.ts`) and the chain use it. An arrow can then be red again: now `getConnectionWarnings` only gives warnings
+- [ ] 2. Make the module (`informationProblems.service.ts`; it has what is in a data section, #15, and the arrows, #16), from the judging parts of `informationChain.service.ts` (`getBreaks`) and the output usage. It also rolls problems up to the object and the step in the chain
+- [ ] 3. Let the details, the canvas and the chain use it. The details and the canvas do for data sections and arrows (#15, #16)
 - [x] 4. The first frontend tests, on this module
 - [ ] 5. Update "How problems are shown"
 

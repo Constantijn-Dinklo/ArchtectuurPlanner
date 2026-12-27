@@ -101,7 +101,7 @@ RightSidebar.vue
     │
     ├── [edge selected]   (checked on its own, not part of the if/else chain above)
     │   ├── (inline header)
-    │   ├── ConnectionWarnings.vue
+    │   ├── ConnectionProblems.vue
     │   └── EdgeConnectionsDetail.vue
     │
     └── [nothing selected]  (empty-state message)

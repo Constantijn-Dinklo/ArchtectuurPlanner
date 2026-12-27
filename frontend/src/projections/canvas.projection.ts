@@ -9,7 +9,7 @@ import type { CanvasEdge } from "./types/canvasEdge";
 import { useUIStore } from "../stores/canvas/ui.store";
 import { getCanvasEntityType, getVisibleResourceTypes, isResourceTypeExpanded, isResourceTypeVisible, type LevelOfDetail } from "../types/levelOfDetail";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationTransferService } from "../services/informationTransfer.service";
+import { getWorstSeverity, useInformationProblemsService } from "../services/informationProblems.service";
 import { getWebsiteHref } from "../types/application.types";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { getComponentHandleId, type CanvasComponentLink, type CanvasComponentRow, type CanvasComponentSection } from "../types/component.types";
@@ -64,7 +64,7 @@ export function useCanvasProjection() {
     const resourceStore = useResourceStore();
     const informationFlowStore = useInformationFlowStore();
     const informationObjectStore = useInformationObjectStore();
-    const informationTransferService = useInformationTransferService();
+    const informationProblemsService = useInformationProblemsService();
 
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
@@ -107,8 +107,7 @@ export function useCanvasProjection() {
                     connectionKinds: [],
                     sourceResourceId,
                     targetResourceId,
-                    warnings: [],
-                    hasError: false
+                    problemCount: 0
                 },
                 zIndex: 10,
             };
@@ -152,11 +151,11 @@ export function useCanvasProjection() {
         }
 
 
-        // The same warnings are shown in the connection details when the edge is selected
+        // The same problems are shown in the connection details when the edge is selected
         for(const edge of edges.values()) {
-            const warnings = informationTransferService.getConnectionWarnings(edge.data.sourceResourceId, edge.data.targetResourceId);
-            edge.data.warnings = warnings.map((warning) => warning.title);
-            edge.data.hasError = warnings.some((warning) => warning.severity === 'error');
+            const problems = informationProblemsService.getArrowProblems(edge.data.sourceResourceId, edge.data.targetResourceId);
+            edge.data.problemCount = problems.length;
+            edge.data.severity = getWorstSeverity(problems);
         }
 
         const visibleViewNodeIds = new Set(flowNodes.value.map((node) => node.id));
@@ -168,7 +167,7 @@ export function useCanvasProjection() {
             ...edge,
             markerEnd: {
                 type: MarkerType.ArrowClosed,
-                color: edge.data.hasError ? '#ef4444' : edge.data.warnings.length ? '#f59e0b' : '#94a3b8',
+                color: edge.data.severity === 'error' ? '#ef4444' : edge.data.severity === 'warning' ? '#f59e0b' : '#94a3b8',
                 width: 14,
                 height: 14
             }

@@ -4,7 +4,7 @@ import { useConnectionStore } from "../stores/connection.store";
 import { useViewStore } from "../stores/canvas/view.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useCanvasEndService } from "../services/canvasEnd.service";
-import { useInformationTransferService } from "../services/informationTransfer.service";
+import { useInformationProblemsService } from "../services/informationProblems.service";
 
 
 export function useSelectedEdgeProjection() {
@@ -15,7 +15,7 @@ export function useSelectedEdgeProjection() {
     const connectionStore = useConnectionStore();
     const resourceStore = useResourceStore();
     const { getConnectionPieces } = useCanvasEndService();
-    const informationTransferService = useInformationTransferService();
+    const informationProblemsService = useInformationProblemsService();
 
     function isEdgeSelected() {
         return UIStore.selectedEntityType === 'edge'
@@ -66,7 +66,7 @@ export function useSelectedEdgeProjection() {
 
         return {
             connections: getSelectedEdgeConnections(inputEntityId, outputEntityId),
-            warnings: informationTransferService.getConnectionWarnings(inputEntityId, outputEntityId),
+            problems: informationProblemsService.getArrowProblems(inputEntityId, outputEntityId),
             sourceId: inputEntityId,
             targetId: outputEntityId,
             sourceName: resourceStore.getResource(inputEntityId)?.name,

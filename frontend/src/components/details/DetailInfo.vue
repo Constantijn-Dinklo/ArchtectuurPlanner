@@ -7,7 +7,7 @@
     import ServerDetails from './ServerDetails.vue';
     import TableDetails from './TableDetails.vue';
     import ExternalDetails from './ExternalDetails.vue';
-    import ConnectionWarnings from './ConnectionWarnings.vue';
+    import ConnectionProblems from './ConnectionProblems.vue';
     import EdgeConnectionsDetail from './EdgeConnectionsDetail.vue';
     import ScriptDetails from './ScriptDetails.vue';
     import FileDetails from './FileDetails.vue';
@@ -97,7 +97,7 @@
                     </h2>
                 </div>
             </header>
-            <ConnectionWarnings :warnings="selectedEdgeProjection.connectionsInfo.value.warnings" />
+            <ConnectionProblems :problems="selectedEdgeProjection.connectionsInfo.value.problems" />
             <EdgeConnectionsDetail
                 :source-id="selectedEdgeProjection.connectionsInfo.value.sourceId"
                 :target-id="selectedEdgeProjection.connectionsInfo.value.targetId"

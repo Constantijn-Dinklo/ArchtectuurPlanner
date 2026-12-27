@@ -8,7 +8,8 @@ export type ProblemSeverity = 'error' | 'warning';
 // - noSource: nothing brings it here, and it has no source
 // - notCarried: it is sent through an api that does not carry it
 // - notUsed: it is only there to be sent, and goes nowhere
-export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed';
+// - unknownWay: nobody knows yet how it gets there. Only a problem of the arrow, not of the information itself
+export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed' | 'unknownWay';
 
 // Where a problem is: an entry in a data section of a resource
 export interface ProblemPlace {
@@ -23,4 +24,22 @@ export interface InformationProblem {
     place: ProblemPlace;
     // For the user. In the problems of an object it starts with the way to the part that has the problem, e.g. "Address: street: ..."
     text: string;
+}
+
+// Where a problem of an arrow is: the resources it is drawn between
+export interface ArrowPlace {
+    sourceId: string;
+    targetId: string;
+}
+
+// A problem of an arrow on the canvas: one for all information on it that has the same problem
+export interface ArrowProblem {
+    kind: ProblemKind;
+    severity: ProblemSeverity;
+    place: ArrowPlace;
+    text: string;
+    // The names of the information it is about. A part of an object starts with the way to it, e.g. "▱ Address: street"
+    items: string[];
+    // What to do about it
+    hint: string;
 }

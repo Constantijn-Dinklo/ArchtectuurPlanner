@@ -75,12 +75,21 @@ export function createLandscape() {
         return id;
     }
 
-    // Returns the id of the connection. It goes through the api when one is given, otherwise by hand
-    function connect(sourceId: string, targetId: string, apiId?: string) {
+    function addConnection(sourceId: string, targetId: string, way: { kind: 'api', apiId: string } | { kind: 'manual' | 'unknown' }) {
         const toEnd = (id: string) => ({ id, type: resourceStore.getResource(id)!.type });
         const base = { id: newId('connection'), source: toEnd(sourceId), target: toEnd(targetId), description: '' };
-        connectionStore.connections.push(apiId ? { ...base, kind: 'api', apiId } : { ...base, kind: 'manual' });
+        connectionStore.connections.push({ ...base, ...way });
         return base.id;
+    }
+
+    // Returns the id of the connection. It goes through the api when one is given, otherwise by hand
+    function connect(sourceId: string, targetId: string, apiId?: string) {
+        return addConnection(sourceId, targetId, apiId ? { kind: 'api', apiId } : { kind: 'manual' });
+    }
+
+    // Something gets there, but nobody knows yet how. Returns the id of the connection
+    function connectUnknown(sourceId: string, targetId: string) {
+        return addConnection(sourceId, targetId, { kind: 'unknown' });
     }
 
     function send(from: Entry, to: Entry, connectionId: string | null = null) {
@@ -94,5 +103,5 @@ export function createLandscape() {
         });
     }
 
-    return { addResource, addField, addObject, put, addApi, connect, send };
+    return { addResource, addField, addObject, put, addApi, connect, connectUnknown, send };
 }

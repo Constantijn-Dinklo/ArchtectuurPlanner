@@ -1,4 +1,5 @@
 import type { ConnectionKind } from "../../types/connection.types";
+import type { ProblemSeverity } from "../../types/informationProblem.types";
 
 export interface CanvasEdge {
     id: string;
@@ -19,10 +20,9 @@ export interface CanvasEdge {
         sourceResourceId: string;
         targetResourceId: string;
 
-        // Problems or gaps in the information transfer over this edge, shown as a yellow warning
-        warnings: string[];
-        // Something is wrong over this edge, shown in red
-        hasError: boolean;
+        // How many problems there are on this edge, and the worst severity of them: red for an error, yellow for a warning
+        problemCount: number;
+        severity?: ProblemSeverity;
     };
 
     label?: string;
