@@ -25,8 +25,16 @@ const SEVERITIES: Record<ProblemKind, ProblemSeverity> = {
     nothingSent: 'warning',
     notAtOwner: 'error',
     notUsedInApi: 'warning',
-    unusedApi: 'warning'
+    unusedApi: 'warning',
+    sourceNotHeld: 'error',
+    sourceMissing: 'error',
+    notConnected: 'warning'
 };
+
+// For the problems of a whole route, which the information chain finds itself
+export function getSeverity(kind: ProblemKind): ProblemSeverity {
+    return SEVERITIES[kind];
+}
 
 // Errors before warnings; problems that are equally severe keep their order
 export function worstFirst<T extends { severity: ProblemSeverity }>(problems: T[]): T[] {

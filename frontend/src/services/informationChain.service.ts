@@ -5,7 +5,7 @@ import { useInformationFlowStore, type FlowEnd, type InformationFlow } from "../
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
-import { getWorstSeverity, useInformationProblemsService, worstFirst } from "./informationProblems.service";
+import { getSeverity, getWorstSeverity, useInformationProblemsService, worstFirst } from "./informationProblems.service";
 import type { InformationSource } from "../types/informationField.type";
 import type { InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { useFlowItemsService } from "./flowItems.service";
@@ -97,16 +97,10 @@ export interface ChainHolder {
 }
 
 // What can be wrong at a step is what the information problems service finds at that place. Only the chain knows the
-// whole route, so it finds these itself:
-// - noSource: no source is set (a warning). The service finds it at the places where the information starts, the chain
-//   once for the information as a whole
-// - sourceNotHeld: the source does not hold the information
-// - sourceMissing: a resource sends the information on, but no longer has it
-// - notConnected: the information is here, but it is not known how it gets here from the source (a warning)
-export type ChainBreakKind = ProblemKind | 'sourceNotHeld' | 'sourceMissing' | 'notConnected';
-
+// whole route, so it finds sourceNotHeld, sourceMissing and notConnected itself. The service finds noSource at the places
+// where the information starts, the chain once for the information as a whole
 export interface ChainBreak {
-    kind: ChainBreakKind;
+    kind: ProblemKind;
     severity: ProblemSeverity;
     // For the user. It names the place
     text: string;
@@ -136,6 +130,11 @@ export interface InformationChain {
 export function stepKey(step: ChainStep) {
     if (step.componentId) return `component:${step.componentId}`;
     return `${step.resourceId}:${step.side ?? ''}${step.entryId ? `:${step.entryId}` : ''}`;
+}
+
+// A problem that only the chain finds, since it knows the whole route
+function toRouteBreak(kind: ProblemKind, text: string, stepKey?: string): ChainBreak {
+    return { kind, severity: getSeverity(kind), text, stepKey };
 }
 
 // The chain of a piece of information through the architecture: the flows it travels through (a script is a step
@@ -196,14 +195,17 @@ export function useInformationChainService() {
         const unconnectedEdges: ChainEdge[] = unconnectedSteps.map(target => ({ source: sourceStep!, target, carriedByObjectIds: [], unconnected: true }));
 
         const noun = kind === 'field' ? 'field' : 'object';
+        // One gap gives one message: where an error already says that the route is broken, only the arrow shows it as well.
+        // At another place in the source itself nothing has to bring it
+        const explainedKeys = new Set(holderBreaks
+            .filter(chainBreak => chainBreak.kind === 'notBrought' || chainBreak.kind === 'sourceMissing')
+            .map(chainBreak => chainBreak.stepKey));
         const breaks: ChainBreak[] = [
             ...holderBreaks,
-            ...unconnectedSteps.map(step => ({
-                kind: 'notConnected' as const,
-                severity: 'warning' as const,
-                text: `It is not known yet how this ${noun} gets from ${getStepLabel(sourceStep!)} to ${getStepLabel(step)}`,
-                stepKey: stepKey(step)
-            }))
+            ...unconnectedSteps
+                .filter(step => !explainedKeys.has(stepKey(step)) && (step.componentId ?? step.resourceId) !== source?.resourceId)
+                .map(step => toRouteBreak('notConnected',
+                    `It is not known yet how this ${noun} gets from ${getStepLabel(sourceStep!)} to ${getStepLabel(step)}`, stepKey(step)))
         ];
 
         const chains = buildChains(
@@ -547,13 +549,13 @@ export function useInformationChainService() {
         // The source: set, still in the architecture, and holding the information. An application also has what its scripts have
         const source = sourceId ? resourceStore.getResource(sourceId) : undefined;
         if (!source) {
-            breaks.push({ kind: 'noSource', severity: 'warning', text: `No source is set for this ${noun}` });
+            breaks.push(toRouteBreak('noSource', `No source is set for this ${noun}`));
         }
         else if (!holders.some(holder =>
             (getHolderPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
             holder.role !== 'endpoint'
         )) {
-            breaks.push({ kind: 'sourceNotHeld', severity: 'error', text: `The source, ${source.name}, does not have this ${noun}` });
+            breaks.push(toRouteBreak('sourceNotHeld', `The source, ${source.name}, does not have this ${noun}`));
         }
 
         // What is wrong at each place, as in the details
@@ -578,12 +580,7 @@ export function useInformationChainService() {
             const key = stepKey(step);
             if (missingAt.has(key)) continue;
             missingAt.add(key);
-            breaks.push({
-                kind: 'sourceMissing',
-                severity: 'error',
-                text: `${getStepLabel(step)} sends this ${noun} on, but no longer has it`,
-                stepKey: key
-            });
+            breaks.push(toRouteBreak('sourceMissing', `${getStepLabel(step)} sends this ${noun} on, but no longer has it`, key));
         }
 
         return breaks;

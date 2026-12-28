@@ -13,8 +13,13 @@ export type ProblemSeverity = 'error' | 'warning';
 // - notAtOwner: an api carries it, but the owner of the api no longer has it
 // - notUsedInApi: an api carries it, but it goes through no connection of the api. Not a problem of the arrow
 // - unusedApi: no connection uses the api. Only a problem of the api, not of what is in it
+// Only a whole route can have these, so the information chain finds them:
+// - sourceNotHeld: the source does not have the information
+// - sourceMissing: a resource sends the information on, but no longer has it
+// - notConnected: it is not known how it gets here from the source, at a place where nothing else says so
 export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed' | 'unknownWay' | 'nothingSent'
-    | 'notAtOwner' | 'notUsedInApi' | 'unusedApi';
+    | 'notAtOwner' | 'notUsedInApi' | 'unusedApi'
+    | 'sourceNotHeld' | 'sourceMissing' | 'notConnected';
 
 // Where a problem is: an entry in a data section of a resource
 export interface ProblemPlace {
