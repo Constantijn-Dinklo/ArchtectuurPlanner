@@ -9,7 +9,7 @@ import { getSeverity, getWorstSeverity, useInformationProblemsService, worstFirs
 import type { InformationSource } from "../types/informationField.type";
 import type { InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { useFlowItemsService } from "./flowItems.service";
-import { findDataSection, getDataSectionNames, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
+import { canArriveIn, findDataSection, getDataSectionNames, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
 
 // The role a holder has for each data section of a resource. A resource that only holds fields (a table) holds them as columns
 const HOLDER_ROLES: Record<DataRole, HolderRole> = {
@@ -194,18 +194,9 @@ export function useInformationChainService() {
         const unconnectedSteps = sourceStep ? getUnconnectedSteps(sourceStep, flowEdges, [...looseSteps.values()]) : [];
         const unconnectedEdges: ChainEdge[] = unconnectedSteps.map(target => ({ source: sourceStep!, target, carriedByObjectIds: [], unconnected: true }));
 
-        const noun = kind === 'field' ? 'field' : 'object';
-        // One gap gives one message: where an error already says that the route is broken, only the arrow shows it as well.
-        // At another place in the source itself nothing has to bring it
-        const explainedKeys = new Set(holderBreaks
-            .filter(chainBreak => chainBreak.kind === 'notBrought' || chainBreak.kind === 'sourceMissing')
-            .map(chainBreak => chainBreak.stepKey));
         const breaks: ChainBreak[] = [
             ...holderBreaks,
-            ...unconnectedSteps
-                .filter(step => !explainedKeys.has(stepKey(step)) && (step.componentId ?? step.resourceId) !== source?.resourceId)
-                .map(step => toRouteBreak('notConnected',
-                    `It is not known yet how this ${noun} gets from ${getStepLabel(sourceStep!)} to ${getStepLabel(step)}`, stepKey(step)))
+            ...sourceStep ? getNotConnectedBreaks(kind, sourceStep, unconnectedSteps, holders, holderBreaks) : []
         ];
 
         const chains = buildChains(
@@ -317,9 +308,9 @@ export function useInformationChainService() {
         return { resourceId: resource.parentId, componentId: partId };
     }
 
-    // The part a holder is: a script (or file) itself, otherwise the resource
-    function getHolderPartId(holder: ChainHolder) {
-        return holder.componentId ?? holder.resourceId;
+    // The part a step or holder is: a script (or file) itself, otherwise the resource
+    function getPartId(place: { resourceId: string, componentId?: string }) {
+        return place.componentId ?? place.resourceId;
     }
 
     // A flow inside one application or script goes from its input to its output.
@@ -343,7 +334,7 @@ export function useInformationChainService() {
 
     // The objects the information is in at this step
     function getStepObjectIds(step: ChainStep, id: string): string[] {
-        const resource = resourceStore.getResource(step.componentId ?? step.resourceId);
+        const resource = resourceStore.getResource(getPartId(step));
         if (!resource) return [];
         const objectIds = (step.side ? [step.side] : getDataSectionNames(resource.type))
             .flatMap(dataSection => resourceStore.getEntries(resource, dataSection))
@@ -524,7 +515,7 @@ export function useInformationChainService() {
     // The problems of the information at a place, and of what is in it there. A table has no entry for an object, only
     // columns: there they are the problems of the columns that make it hold the object
     function getHolderProblems(kind: InformationKind, id: string, holder: ChainHolder): InformationProblem[] {
-        const partId = getHolderPartId(holder);
+        const partId = getPartId(holder);
         const { dataSection, entryId } = holder;
         const entries = resourceStore.getEntries(partId, dataSection);
         if (kind === 'object' && holder.role === 'column') {
@@ -552,7 +543,7 @@ export function useInformationChainService() {
             breaks.push(toRouteBreak('noSource', `No source is set for this ${noun}`));
         }
         else if (!holders.some(holder =>
-            (getHolderPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
+            (getPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
             holder.role !== 'endpoint'
         )) {
             breaks.push(toRouteBreak('sourceNotHeld', `The source, ${source.name}, does not have this ${noun}`));
@@ -572,7 +563,7 @@ export function useInformationChainService() {
         for (const flow of flows) {
             const isForwarded = flow.source.resourceId === flow.target.resourceId;
             const has = isForwarded
-                ? holders.some(holder => getHolderPartId(holder) === flow.source.resourceId && holder.role === 'input')
+                ? holders.some(holder => getPartId(holder) === flow.source.resourceId && holder.role === 'input')
                 : partProvides(holders, flow.source.resourceId);
             if (has) continue;
 
@@ -584,6 +575,42 @@ export function useInformationChainService() {
         }
 
         return breaks;
+    }
+
+    // The places of which it is not known how the information gets there from the source: those that cannot receive it,
+    // and the first steps of what the source does not reach. One gap gives one message, so not where an error already
+    // says that the route is broken
+    function getNotConnectedBreaks(
+        kind: InformationKind,
+        sourceStep: ChainStep,
+        unconnectedSteps: ChainStep[],
+        holders: ChainHolder[],
+        holderBreaks: ChainBreak[]
+    ): ChainBreak[] {
+        const cannotReceive = holders.filter(holder => {
+            const type = resourceStore.getResource(getPartId(holder))?.type;
+            return type && !canArriveIn(type, holder.dataSection);
+        });
+        // One per step. A place that cannot receive is named with its data section, since its step can be reached in another one
+        const places = new Map([
+            ...unconnectedSteps.map(step => ({ step, label: getStepLabel(step) })),
+            ...cannotReceive.map(holder => ({ step: holderToStep(holder), label: getPlaceLabel(holder) }))
+        ].map(place => [stepKey(place.step), place]));
+
+        const keysWithRouteError = new Set(holderBreaks
+            .filter(chainBreak => chainBreak.kind === 'notBrought' || chainBreak.kind === 'sourceMissing')
+            .map(chainBreak => chainBreak.stepKey));
+        // An object never goes to a table itself, only its fields do: the problems of the columns say whether they get there
+        const heldByColumns = new Set(kind === 'object'
+            ? holders.filter(holder => holder.role === 'column').map(holder => stepKey(holderToStep(holder)))
+            : []);
+
+        return [...places]
+            .filter(([key, { step }]) => !keysWithRouteError.has(key) && !heldByColumns.has(key)
+                // At another place in the source itself nothing has to bring it
+                && getPartId(step) !== getPartId(sourceStep))
+            .map(([key, { label }]) => toRouteBreak('notConnected',
+                `It is not known yet how this ${kind} gets from ${getStepLabel(sourceStep)} to ${label}`, key));
     }
 
     // ---- Showing steps ----
@@ -602,7 +629,7 @@ export function useInformationChainService() {
     // The step a place is, with its data section when the step stands for more than one: "Import (script in CRM), input"
     function getPlaceLabel(holder: ChainHolder) {
         const step = holderToStep(holder);
-        const type = resourceStore.getResource(getHolderPartId(holder))?.type;
+        const type = resourceStore.getResource(getPartId(holder))?.type;
         const section = type && findDataSection(type, holder.dataSection);
         if (step.side || !section || getDataSectionNames(type).length < 2) return getStepLabel(step);
         return `${getStepLabel(step)}, ${section.label.toLowerCase()}`;

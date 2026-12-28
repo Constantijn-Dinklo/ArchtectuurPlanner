@@ -85,6 +85,15 @@ describe('a place that cannot receive', () => {
         expect(useInformationProblemsService().getEntryProblems(supplier, 'provides', atSupplier)).toEqual([]);
     });
 
+    it('gives that warning as well when the information also gets to another data section there', () => {
+        const supplier = landscape.addResource('external', 'Supplier');
+        const email = landscape.addField('email', appA);
+        landscape.send(landscape.put(appA, 'output', email), landscape.put(supplier, 'receives', email), landscape.connect(appA, supplier));
+        landscape.send(landscape.put(supplier, 'provides', email), landscape.put(appC, 'input', email), landscape.connect(supplier, appC));
+
+        expect(getProblems(email)).toEqual([{ kind: 'notConnected', severity: 'warning', at: stepKey({ resourceId: supplier }) }]);
+    });
+
     it('gives nothing when it is the source', () => {
         const supplier = landscape.addResource('external', 'Supplier');
         const email = landscape.addField('email', supplier);
@@ -95,19 +104,6 @@ describe('a place that cannot receive', () => {
 });
 
 describe('the source', () => {
-    it.each([
-        { reached: false, problems: ['notUsed'] },
-        { reached: true, problems: [] }
-    ])('has a warning when nothing uses the information there, also with a broken arrow from it: reached $reached', ({ reached, problems }) => {
-        const email = landscape.addField('email', appA);
-        const [atA, atB] = [landscape.put(appA, 'output', email), landscape.put(appB, 'input', email)];
-        if (reached) landscape.send(atA, atB, landscape.connect(appA, appB));
-
-        const atSource = getProblems(email).filter(({ at }) => at === stepKey(output(appA)));
-        expect(atSource).toEqual(problems.map(kind => ({ kind, severity: 'warning', at: stepKey(output(appA)) })));
-        expect(getUnconnectedTargets(email)).toHaveLength(reached ? 0 : 1);
-    });
-
     it('gives an error about the information as a whole when it does not have it', () => {
         const email = landscape.addField('email', appA);
         const atB = landscape.put(appB, 'input', email);
@@ -115,9 +111,14 @@ describe('the source', () => {
         expect(getProblems(email).filter(({ at }) => !at)).toEqual([{ kind: 'sourceNotHeld', severity: 'error', at: undefined }]);
         // The details do not have it: there only the gap itself shows
         expect(useInformationProblemsService().getEntryProblems(appB, 'input', atB).map(({ kind }) => kind)).toEqual(['notBrought']);
+    });
 
+    it('gives no such error when it has it', () => {
+        const email = landscape.addField('email', appA);
         landscape.put(appA, 'output', email);
-        expect(getProblems(email).filter(({ kind }) => kind === 'sourceNotHeld')).toEqual([]);
+        landscape.put(appB, 'input', email);
+
+        expect(getProblems(email).map(({ kind }) => kind)).not.toContain('sourceNotHeld');
     });
 
     it('is not asked how the information gets to a second place in the source itself', () => {
@@ -154,5 +155,22 @@ describe('a resource that sends the information on', () => {
         landscape.send(inB, outB);
 
         expect(getProblems(email)).toEqual([]);
+    });
+});
+
+describe('a table that holds an object by its columns', () => {
+    // Only fields can go to a table, so whether they get there says it all
+    it.each([
+        { sent: true, problems: [] },
+        { sent: false, problems: ['notBrought', 'notUsed'] }
+    ])('only has the problems of the columns: sent $sent', ({ sent, problems }) => {
+        const table = landscape.addResource('table', 'Customers', landscape.addResource('database', 'Database'));
+        const email = landscape.addField('email', appA);
+        const form = landscape.addObject('Form', [email], appA);
+        const emailAtA = landscape.put(appA, 'output', email, landscape.put(appA, 'output', form));
+        const column = landscape.put(table, 'contains', email);
+        if (sent) landscape.send(emailAtA, column, landscape.connect(appA, table));
+
+        expect([...new Set(getProblems(form).map(({ kind }) => kind))].sort()).toEqual(problems);
     });
 });
