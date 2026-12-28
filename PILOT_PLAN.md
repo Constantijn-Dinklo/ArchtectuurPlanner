@@ -87,17 +87,34 @@ Check all of these when changing how information works:
 
 ## Step 2: One backend operation per user action
 
-One click is now often a loop of requests in the browser, so it can stop halfway, and each caller has to know what to reload. Wanted: the backend takes the whole action, and one place in the frontend reloads and shows the message. Mostly `InformationFlowsSection.vue`, `informationFlow.store.ts`, `informationFlow.service.ts` and `connection.service.ts`.
+One click is now often a loop of requests in the browser, so it can stop halfway, and each caller has to know what to reload. Wanted: the backend takes the whole action in one request and one transaction, so it happens completely, or nothing changes and a message says why. One place in the frontend sends it, reloads and shows the message. Mostly `InformationFlowsSection.vue`, `informationFlow.store.ts`, `informationFlow.service.ts` and `connection.service.ts`.
+
+Transactions need a replica set, which Atlas always is: see `docs/adr/0001-transactions-need-a-replica-set.md`. Other actions that take more than one request are in Later.
+
+First:
+- [ ] 1. Transactions in the backend, and a replica set for the tests (`test/setup/database.ts`). Mongoose can pass the transaction along by itself (`transactionAsyncLocalStorage`), but not to `Connection.collection.replaceOne` in `updateConnection`, which goes around Mongoose
 
 The operations:
-- [ ] 1. Remove an end (a table or file, with everything that goes to or from it)
-- [ ] 2. Disconnect two resources (all connections between them)
-- [ ] 3. Send everything that was picked in one go
-- [ ] 4. Move an object to another connection
-- [ ] 5. One place in the frontend that reloads after an action and shows why something was refused
-- [ ] 6. HTTP tests for each operation, also for a refused one: nothing has changed then
+- [ ] 2. **Remove a table or file from the section**: the flows between this resource and that table or file go, in this direction. The connection stays, and so do the flows of the table or file with other resources
+- [ ] 3. **Remove a way** (a connection between applications, external elements or scripts): the connection goes with its flows. When it was the last one, the two stay connected as `undecided`
+- [ ] 4. **Remove a connected resource**: all connections from the one to the other go, with their flows. The other direction stays
+- [ ] 5. **Send everything that was picked in one go**, both groups of the picker together. When one pick is refused nothing is sent, and the message names it
+  - The same information twice among what is "already here" (a loose `email`, and an `email` in a Form) is refused with a message, no longer skipped
+  - What is already here is either **linked again** (the other end has the information already, only a flow is made) or **comes from** there (the information is added to the other end). The picker shows for each one which of the two it is, and the request says it too. When that is no longer right, because someone else changed it in the meantime, it is refused
+- [ ] 6. **Move to another connection**: an object with what goes along in it. Refused when the api does not carry it, and when the same flow is already there (not checked now). Linking again keeps adding to the api
+- [ ] 7. **Remove an item from the list**: all flows it stands for
+- [ ] 8. **"Comes from"** does the same as now, but in a transaction: the code that undoes it by hand goes away
 
-Limit: without MongoDB transactions (they need a replica set, see Deleting in Later) this is "check first, undo on failure", not a guarantee.
+For 2, 3, 4 and 7: what is already gone counts as removed, and is not an error.
+
+The frontend:
+- [ ] 9. One place that sends an action, and afterwards always reloads the resources, flows, connections and apis, also after a refusal, and shows why something was refused
+- [ ] 10. **Never an error while the backend is still working**: a request that changes something has no time limit (now 5 seconds for every request, in `helpers/axios.ts`), and the screen shows that it is busy. When the network drops nobody knows whether it was saved: say that, not that it failed, and reload to show what is there
+- [ ] 11. The picker stays open until the backend agrees, so the picks are kept after a refusal
+
+And:
+- [ ] 12. HTTP tests for each operation, also for a refused one: nothing has changed then
+- [ ] 13. Take out what this solves: the two bugs in Step 3, and the last two rare cases (an undecided connection that fails half way, two picks of the same information)
 
 ## Step 3: Entries and flow records, each with one owner
 
@@ -108,7 +125,7 @@ In the backend, `informationFlow`, `resource`, `api` and `connection` (services)
 - [ ] 3. Let one module own all flow records: what goes along with a flow, and what must go when something else goes
 - [ ] 4. Let `resource`, `connection` and `api` use that module, without imports back. The existing HTTP tests should keep passing unchanged, apart from what 1 changes
 
-Two bugs to fix in this step. Operations 1 and 4 of Step 2 touch the same code, so check first what is left of them:
+Two bugs that Step 2 should solve (operations 2, 6 and 7, and the reload in 9). Check that they are gone:
 - [ ] **Removing a table or file end that receives or sends an object can stop halfway**: `removeEnd` sends a delete for every flow, also those in the object. The backend already removed those with the object and answers 404, and the loop in `removeFlows` stops. Other flows on that end can stay
 - [ ] **Moving an object to another connection leaves the screen out of date**: the backend moves the flows in the object too, but `setFlowConnection` in the store only updates the one flow. A refused move shows no message
 
@@ -156,7 +173,14 @@ Until these are built, the default is used without asking.
 
 ## Later
 
-- [ ] **Deleting**: write down what happens when each thing is removed (a resource with its children and flows, information from a data section or an api, a connection, an api). From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (MongoDB transactions need a replica set; otherwise a cleanup check)
+- [ ] **Deleting**: write down what happens when each thing is removed (a resource with its children and flows, information from a data section or an api, a connection, an api). From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (in a transaction, like the operations of Step 2)
+- [ ] **Other actions that take more than one request**: the same problem as Step 2, so they can stop halfway. Give each one backend operation, the same way as there:
+  - Dragging information into or out of an object on the canvas, when the item stands for more than one entry (`drop` and `dropOutside` in `informationDrag.service.ts`)
+  - Picking several into an output from the input, or into what an endpoint uses (`addPicked` in `dataSectionInformation.service.ts`)
+  - Picking several into what an api carries (`add` in `CarriedInformationEditor.vue`)
+  - Picking several into the definition of an object (`addPicked` in `DataCatalogueCard.vue`)
+  - Making a new table or file and connecting to it (`createPart` in `ConnectedResourcesSection.vue`): when connecting fails, the new table or file stays
+  - Replacing a resource on a server (`replaceEntity` in `ServerBar.vue`): the old one is taken off first, so when the second request fails the server is left without it and without the new one
 - [ ] **Removing information from its own source**: now the source stays set, and the chain gives the error that the source does not have it. Decide whether to refuse it, ask first, or clear the source
 - [ ] **Editing connections in the connection card again**: how it goes, the description, removing it or what goes through it. They were taken out for now. Also: adding to the api from an api connection
 - [ ] **Picking existing information without a flow** in an input or in what a table or file contains: now only new information can be made there, which gives a new id. An external element can already pick existing information

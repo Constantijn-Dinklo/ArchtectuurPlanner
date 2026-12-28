@@ -2,6 +2,16 @@
 
 Plans the architecture of an organisation: which resources there are, and how information goes from one to another.
 
+## Connections and flows
+
+**Connection**:
+Says that one resource depends on another, in one direction. It can exist without any flows; when it is removed, the flows through it go too.
+_Avoid_: link, relation
+
+**Flow**:
+One field or object going from one place to another. Between two resources it goes through a connection and cannot exist without it; inside one resource, and from an application to its own endpoint, there is no connection. Removing a flow leaves the connection and the information at both ends.
+_Avoid_: relation, transfer
+
 ## Problems
 
 **Problem**:
