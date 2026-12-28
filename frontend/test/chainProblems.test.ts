@@ -18,7 +18,7 @@ function getChain({ kind, id }: { kind: InformationKind, id: string }) {
 
 // The problems that are shown at a step, wherever the step is drawn
 function getStepProblems(information: { kind: InformationKind, id: string }, step: ChainStep) {
-    return getChain(information).chains.flatMap(chain => chain.steps).find(candidate => stepKey(candidate) === stepKey(step))!.breaks;
+    return getChain(information).chains.flatMap(chain => chain.steps).find(candidate => stepKey(candidate) === stepKey(step))!.problems;
 }
 
 const toKinds = (problems: { kind: string, severity: string }[]) => problems.map(({ kind, severity }) => ({ kind, severity }));
@@ -101,16 +101,16 @@ describe('a step in the chain', () => {
 });
 
 describe('without a source', () => {
-    it('the chain says so once at the top, and marks only the places where the information starts', () => {
+    it('the chain says so once at the top, and otherwise only at the places where the information starts', () => {
         const [appA, appB, appC] = ['App A', 'App B', 'App C'].map(name => landscape.addResource('application', name)) as [string, string, string];
         const email = landscape.addField('email');
         landscape.send(landscape.put(appA, 'output', email), landscape.put(appB, 'input', email), landscape.connect(appA, appB));
         landscape.put(appC, 'input', email);
 
-        const { breaks, status } = getChain(email);
+        const { problems, status } = getChain(email);
         expect(status).toBe('noSource');
-        expect(breaks.every(problem => problem.kind === 'noSource' && problem.severity === 'warning')).toBe(true);
-        expect(breaks.map(problem => problem.stepKey)).toEqual([
+        expect(problems.every(problem => problem.kind === 'noSource' && problem.severity === 'warning')).toBe(true);
+        expect(problems.map(problem => problem.stepKey)).toEqual([
             undefined,
             stepKey({ resourceId: appA, side: 'output' }),
             stepKey({ resourceId: appC, side: 'input' })
@@ -143,7 +143,7 @@ describe('the chain of an object', () => {
     it('is not without a source when only a part of it is', () => {
         const { form } = sendForm();
 
-        expect(toKinds(getChain(form).breaks)).toEqual([{ kind: 'noSource', severity: 'warning' }]);
+        expect(toKinds(getChain(form).problems)).toEqual([{ kind: 'noSource', severity: 'warning' }]);
         expect(getChain(form).status).toBe('warning');
     });
 
@@ -212,7 +212,7 @@ it('the chain and the details give the same problems with the same severities at
     // What the steps show, each once, without what only a whole route can have
     const inChain = everything.map(information => {
         const steps = new Map(getChain(information).chains.flatMap(chain => chain.steps).map(step => [stepKey(step), step]));
-        return [...steps].flatMap(([key, step]) => step.breaks
+        return [...steps].flatMap(([key, step]) => step.problems
             .filter(problem => problem.kind !== 'notConnected')
             .map(({ kind, severity }) => `${key} ${kind} ${severity}`)).sort();
     });

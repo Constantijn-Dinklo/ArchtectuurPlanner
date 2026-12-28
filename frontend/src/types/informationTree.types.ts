@@ -1,10 +1,10 @@
+import type { ProblemSeverity } from './informationProblem.types';
 import type { Kind } from './resource.type';
 
-// A note on a row of information. error (red): something is broken, e.g. it does not get where it should. warning
-// (yellow): worth a look, e.g. nothing uses it or it has no source
-export interface RowNote {
+// The problems of a row of information together: the text of all of them, and the severity of the worst
+export interface RowProblems {
     text: string;
-    tone: 'error' | 'warning';
+    severity: ProblemSeverity;
 }
 
 // A row of the information tree (InformationTree.vue): a field, or an object with what is in it. data is what the place
@@ -15,7 +15,7 @@ export interface TreeItem<T = unknown> {
     label: string;
     // Sets it apart from the same information elsewhere in the tree, e.g. where it came from
     hint?: string;
-    note?: RowNote;
+    problems?: RowProblems;
     // Shown before the name of a field, e.g. ↳ for what arrived through a flow
     marker?: string;
     // Shown greyed: it is not really there, e.g. what an api carries but does not go through a connection

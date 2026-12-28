@@ -3,7 +3,7 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useApiStore, type Api } from '../../stores/api.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getRowProblems, useInformationProblemsService } from '../../services/informationProblems.service';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
 
     // The api urls a resource (an application or an external element) offers, and what is sent through each of them.
@@ -21,7 +21,7 @@
     const cards = computed(() => apiStore.getOwnerApis(props.resourceId).map(api => ({
         api,
         unused: getUnusedApiProblem(api),
-        carriedProblems: getRowNote(getApiProblems(api).filter(problem => problem.kind !== 'unusedApi'))
+        carriedProblems: getRowProblems(getApiProblems(api).filter(problem => problem.kind !== 'unusedApi'))
     })));
 
     const unusedApiCount = computed(() => cards.value.filter(card => card.unused).length);
@@ -114,7 +114,7 @@
                 <i
                     v-if="carriedProblems"
                     class="pi pi-exclamation-triangle api-problem-icon"
-                    :class="carriedProblems.tone"
+                    :class="carriedProblems.severity"
                     :title="carriedProblems.text"
                 />
 

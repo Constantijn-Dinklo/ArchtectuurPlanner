@@ -53,8 +53,8 @@
     <template v-for="item in sorted(items)" :key="item.key">
         <div
             class="detail-row information-row"
-            :class="[item.note?.tone, { expandable: item.kind === 'object', muted: item.muted }]"
-            :title="item.note?.text"
+            :class="[item.problems?.severity, { expandable: item.kind === 'object', muted: item.muted }]"
+            :title="item.problems?.text"
             @click="toggle(item)"
         >
             <i
@@ -116,7 +116,7 @@
     cursor: pointer;
 }
 
-/* Broken: red. Worth a look, e.g. not used or without a source: yellow. Only shown for context: grey italic */
+/* An error: red. A warning: yellow. Only shown for context: grey italic */
 .information-row.error .detail-row-name {
     color: #dc2626;
 }

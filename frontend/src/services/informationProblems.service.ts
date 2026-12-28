@@ -6,7 +6,7 @@ import { useInformationFlowStore, type InformationFlow } from "../stores/informa
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { getConnectionKindInfo, type Connection } from "../types/connection.types";
-import type { RowNote } from "../types/informationTree.types";
+import type { RowProblems } from "../types/informationTree.types";
 import type { ApiProblem, ArrowProblem, ArrowProblemKind, InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { canArriveIn, findDataSection, getDataSectionRule, getSendingDataSection, type DataSection, type Entry, type InformationItem, type InformationPath } from "../types/resource.type";
 import { useCarriedInformationService } from "./carriedInformation.service";
@@ -31,7 +31,8 @@ const SEVERITIES: Record<ProblemKind, ProblemSeverity> = {
     notConnected: 'warning'
 };
 
-// For the problems of a whole route, which the information chain finds itself
+// For the problems of a whole route, which the information chain finds itself, and for a view that shows one kind of
+// problem in a place of its own
 export function getSeverity(kind: ProblemKind): ProblemSeverity {
     return SEVERITIES[kind];
 }
@@ -52,10 +53,10 @@ export function getProblemsText(problems: { text: string }[]): string | undefine
 }
 
 // What a row in the details shows: every problem, in the colour of the worst
-export function getRowNote(problems: { severity: ProblemSeverity, text: string }[]): RowNote | undefined {
-    const tone = getWorstSeverity(problems);
+export function getRowProblems(problems: { severity: ProblemSeverity, text: string }[]): RowProblems | undefined {
+    const severity = getWorstSeverity(problems);
     const text = getProblemsText(problems);
-    return tone && text ? { text, tone } : undefined;
+    return severity && text ? { text, severity } : undefined;
 }
 
 // What is wrong with information, with the arrows it goes over and with the apis that carry it. The details, the canvas

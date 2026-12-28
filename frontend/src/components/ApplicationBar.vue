@@ -33,7 +33,7 @@ function toggleApplication(applicationId: string) {
     expandedApplications.value = expanded;
 }
 
-// An API url that no API connection uses is shown as a warning
+// An API url that no API connection uses is shown as a problem
 function getUnusedApiCount(applicationId: string) {
     return apiStore.getOwnerApis(applicationId).filter(getUnusedApiProblem).length;
 }
@@ -170,7 +170,7 @@ function deleteApi(id: string) {
                             v-for="api in expandedApplications.has(application.id) ? apiStore.getOwnerApis(application.id) : []"
                             :key="api.id"
                             class="sidebar-item"
-                            :class="{ warning: getUnusedApiProblem(api) }"
+                            :class="getUnusedApiProblem(api)?.severity"
                             :title="getUnusedApiProblem(api)?.text"
                         >
                             <i class="pi pi-globe sidebar-sub-icon" />

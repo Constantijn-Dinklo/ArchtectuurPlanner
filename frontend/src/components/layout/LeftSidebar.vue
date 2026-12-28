@@ -306,7 +306,20 @@ import ExternalBar from '../ExternalBar.vue';
     margin-left: -4px;
 }
 
-/* Warnings, e.g. an API url that is not used in any API connection */
+/* A problem, e.g. an API url that is not used in any API connection */
+.sidebar-item.error {
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.sidebar-item.error:hover {
+    background: #fee2e2;
+}
+
+.sidebar-item.error .sidebar-sub-icon {
+    color: #dc2626;
+}
+
 .sidebar-item.warning {
     background: #fffbeb;
     color: #b45309;

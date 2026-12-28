@@ -25,7 +25,7 @@ function getChain({ kind, id }: Information) {
 
 // Every problem in the chain with the step it is at; undefined when it is about the information as a whole
 function getProblems(information: Information) {
-    return getChain(information).breaks.map(({ kind, severity, stepKey: at }) => ({ kind, severity, at }));
+    return getChain(information).problems.map(({ kind, severity, stepKey: at }) => ({ kind, severity, at }));
 }
 
 const input = (resourceId: string): ChainStep => ({ resourceId, side: 'input' });
@@ -36,7 +36,7 @@ function getUnconnectedTargets(information: Information) {
 }
 
 describe('a place that receives, has the information, and is not reached from the source', () => {
-    it('gives one error that names the source, and keeps the broken arrow', () => {
+    it('gives one error that names the source, and keeps the dashed arrow', () => {
         const email = landscape.addField('email', appA);
         landscape.put(appA, 'output', email);
         landscape.put(appB, 'input', email);
@@ -44,7 +44,7 @@ describe('a place that receives, has the information, and is not reached from th
         expect(getProblems(email).filter(({ at }) => at === stepKey(input(appB)))).toEqual([
             { kind: 'notBrought', severity: 'error', at: stepKey(input(appB)) }
         ]);
-        expect(getChain(email).breaks.find(({ kind }) => kind === 'notBrought')!.text).toContain('from App A');
+        expect(getChain(email).problems.find(({ kind }) => kind === 'notBrought')!.text).toContain('from App A');
         expect(getUnconnectedTargets(email)).toEqual([stepKey(input(appB))]);
     });
 

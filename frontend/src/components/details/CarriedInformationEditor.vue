@@ -3,7 +3,7 @@
     import { useApiStore, type Api } from '../../stores/api.store';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getRowProblems, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useInformationPickingService } from '../../services/informationPicking.service';
     import { getSendingDataSections, type Entry, type InformationPath } from '../../types/resource.type';
     import type { Picked, TreeItem } from '../../types/informationTree.types';
@@ -27,7 +27,7 @@
             key: entry.entryId,
             kind: entry.kind,
             label: resourceStore.getInformationName(entry.kind, entry.informationId),
-            note: getRowNote(getApiEntryProblems(props.api, entry)),
+            problems: getRowProblems(getApiEntryProblems(props.api, entry)),
             children: getEntriesIn(props.api, entry.entryId).map(toItem),
             data: entry
         };
@@ -76,7 +76,7 @@
             @remove="item => apiStore.removeInformation(api.id, item.data.entryId)"
         >
             <template #extra="{ item }">
-                <i v-if="item.note?.tone === 'error'" class="pi pi-exclamation-triangle missing-icon" />
+                <i v-if="item.problems?.severity === 'error'" class="pi pi-exclamation-triangle missing-icon" />
             </template>
             <!-- What the owner has in the object, but the api does not carry: left out, or new since it was added -->
             <template #inside="{ item }">

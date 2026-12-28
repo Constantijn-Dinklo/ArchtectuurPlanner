@@ -230,7 +230,7 @@
 }
 
 
-/* Broken (red), e.g. inputs that come from another application without an api url that sends them */
+/* An error (red), e.g. inputs that come from another application without an api url that sends them */
 
 .information-field.error {
     background: #fef2f2;
@@ -256,7 +256,7 @@
 }
 
 
-/* Worth a look (yellow), e.g. outputs that are not used by any other resource */
+/* A warning (yellow), e.g. outputs that are not used by any other resource */
 
 .information-field.warning {
     background: #fffbeb;

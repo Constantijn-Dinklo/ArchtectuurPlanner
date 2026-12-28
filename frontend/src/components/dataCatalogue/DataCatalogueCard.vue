@@ -3,6 +3,7 @@
     import { Select } from 'primevue';
     import { useDataCatalogueService, type SourceOptionGroup } from '../../services/dataCatalogue.service';
     import { useInformationChainService, type InformationKind } from '../../services/informationChain.service';
+    import { getSeverity } from '../../services/informationProblems.service';
     import { useInformationObjectService, type ObjectChildToAdd } from '../../services/informationObject.service';
     import { useInformationFieldStore } from '../../stores/information/informationField.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
@@ -184,7 +185,8 @@
 
             <i
                 v-if="information && !information.source"
-                class="pi pi-exclamation-triangle source-warning"
+                class="pi pi-exclamation-triangle no-source-icon"
+                :class="getSeverity('noSource')"
                 title="No source chosen"
             />
         </div>
@@ -304,9 +306,16 @@
     cursor: pointer;
 }
 
-.source-warning {
-    color: #d97706;
+.no-source-icon {
     font-size: 12px;
+}
+
+.no-source-icon.error {
+    color: #dc2626;
+}
+
+.no-source-icon.warning {
+    color: #d97706;
 }
 
 .card-chevron {

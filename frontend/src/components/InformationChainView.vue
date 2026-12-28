@@ -4,29 +4,29 @@ import { computed } from 'vue';
 import type { InformationChain } from '../services/informationChain.service';
 import InformationChainBranch from './InformationChainBranch.vue';
 
-// The chain(s) of one piece of information, with its breaks
+// The chain(s) of one piece of information, with its problems
 const props = defineProps<{
     chain: InformationChain;
 }>();
 
-// Breaks that belong to the information as a whole, or to a step that is not part of any chain
-const groupBreaks = computed(() => {
+// Problems that belong to the information as a whole, or to a step that is not part of any chain
+const groupProblems = computed(() => {
     const shownStepKeys = new Set(
-        props.chain.chains.flatMap(chain => chain.steps.flatMap(step => step.breaks.map(chainBreak => chainBreak.stepKey)))
+        props.chain.chains.flatMap(chain => chain.steps.flatMap(step => step.problems.map(problem => problem.stepKey)))
     );
-    return props.chain.breaks.filter(chainBreak => !chainBreak.stepKey || !shownStepKeys.has(chainBreak.stepKey));
+    return props.chain.problems.filter(problem => !problem.stepKey || !shownStepKeys.has(problem.stepKey));
 });
 </script>
 
 <template>
     <div
-        v-for="(chainBreak, breakIndex) in groupBreaks"
-        :key="breakIndex"
-        class="group-break"
-        :class="chainBreak.severity"
+        v-for="(problem, problemIndex) in groupProblems"
+        :key="problemIndex"
+        class="group-problem"
+        :class="problem.severity"
     >
-        <i :class="chainBreak.severity === 'error' ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'" />
-        {{ chainBreak.text }}
+        <i :class="problem.severity === 'error' ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'" />
+        {{ problem.text }}
     </div>
 
     <div
@@ -49,7 +49,7 @@ const groupBreaks = computed(() => {
 </template>
 
 <style scoped>
-.group-break {
+.group-problem {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -57,15 +57,15 @@ const groupBreaks = computed(() => {
     font-size: 11px;
 }
 
-.group-break .pi {
+.group-problem .pi {
     font-size: 10px;
 }
 
-.group-break.error {
+.group-problem.error {
     color: #b91c1c;
 }
 
-.group-break.warning {
+.group-problem.warning {
     color: #b45309;
 }
 

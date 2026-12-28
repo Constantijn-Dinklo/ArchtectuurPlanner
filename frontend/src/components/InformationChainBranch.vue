@@ -13,7 +13,7 @@ const props = defineProps<{
 const informationChainService = useInformationChainService();
 
 const step = computed(() => props.branch.step);
-const hasError = computed(() => getWorstSeverity(step.value.breaks) === 'error');
+const severity = computed(() => getWorstSeverity(step.value.problems));
 
 // The type of the row inside a resource the step is: a script, a file or an endpoint
 const componentType = computed(() => informationChainService.getStepComponentType(step.value));
@@ -27,7 +27,7 @@ const COMPONENT_TITLES: Partial<Record<string, string>> = {
 const stepTitle = computed(() => {
     // With a problem the source is not green, so there the text still says that it is the source
     const sourceTitle = step.value.isSource ? 'Source: the information originates here' : undefined;
-    if (step.value.breaks.length) return [sourceTitle, getProblemsText(step.value.breaks)].filter(Boolean).join('\n');
+    if (step.value.problems.length) return [sourceTitle, getProblemsText(step.value.problems)].filter(Boolean).join('\n');
     if (sourceTitle) return sourceTitle;
     return componentType.value ? COMPONENT_TITLES[componentType.value] : undefined;
 });
@@ -37,21 +37,19 @@ const stepTitle = computed(() => {
     <div class="branch">
         <span
             class="chain-step"
-            :class="{
+            :class="[severity, {
                 'in-object': step.objectNames.length,
                 endpoint: componentType === 'endpoint',
                 script: componentType === 'script',
-                broken: hasError,
-                warned: step.breaks.length && !hasError,
                 source: step.isSource
-            }"
+            }]"
             :title="stepTitle"
         >
             <span class="step-label">
                 <i
-                    v-if="step.breaks.length"
-                    :class="hasError ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'"
-                    class="break-icon"
+                    v-if="severity"
+                    :class="severity === 'error' ? 'pi pi-times-circle' : 'pi pi-exclamation-triangle'"
+                    class="problem-icon"
                 />
                 <i
                     :class="informationChainService.getStepIcon(step)"
@@ -170,7 +168,7 @@ const stepTitle = computed(() => {
     color: var(--p-primary-color);
 }
 
-/* A broken arrow: the information has to get there from the source, but it is not known how yet */
+/* A dashed arrow: the information has to get there from the source, but it is not known how yet */
 .chain-link.unconnected {
     color: #d97706;
 }
@@ -324,33 +322,33 @@ const stepTitle = computed(() => {
     color: #16a34a;
 }
 
-/* A break in the chain: the information does not (or no longer) get here, or is not where it is sent from */
-.chain-step.broken,
-.chain-step.in-object.broken {
+/* An error at this step, e.g. the information does not (or no longer) get here, or is not where it is sent from */
+.chain-step.error,
+.chain-step.in-object.error {
     border-color: #fca5a5;
     background: #fef2f2;
     color: #b91c1c;
 }
 
-.chain-step.broken .step-icon,
-.chain-step.broken .break-icon {
+.chain-step.error .step-icon,
+.chain-step.error .problem-icon {
     color: #dc2626;
 }
 
-/* Only warnings at this step: worth a look, but not broken */
-.chain-step.warned,
-.chain-step.in-object.warned {
+/* Only warnings at this step */
+.chain-step.warning,
+.chain-step.in-object.warning {
     border-color: #fcd34d;
     background: #fffbeb;
     color: #92400e;
 }
 
-.chain-step.warned .step-icon,
-.chain-step.warned .break-icon {
+.chain-step.warning .step-icon,
+.chain-step.warning .problem-icon {
     color: #d97706;
 }
 
-.break-icon {
+.problem-icon {
     margin-right: 3px;
     font-size: 10px;
 }

@@ -16,7 +16,7 @@ it('the problems of what an api carries do not show in the information chain', (
     const emailAtB = landscape.put(appB, 'input', email);
     landscape.send(emailAtA, emailAtB, landscape.connect(appA, appB));
 
-    const before = useInformationChainService().getChain('field', email.id)!.breaks;
+    const before = useInformationChainService().getChain('field', email.id)!.problems;
 
     // Another api carries email, but nobody uses it there, and phone, which App A does not have
     const api = landscape.addApi(appA, [email, phone]);
@@ -24,6 +24,6 @@ it('the problems of what an api carries do not show in the information chain', (
     expect(useInformationProblemsService().getApiProblems(useApiStore().getApi(api)!).length).toBeGreaterThan(0);
 
     const chain = useInformationChainService().getChain('field', email.id)!;
-    expect(chain.breaks).toEqual(before);
+    expect(chain.problems).toEqual(before);
     expect(chain.status).toBe('complete');
 });

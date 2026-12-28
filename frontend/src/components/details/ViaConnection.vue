@@ -2,11 +2,13 @@
     import { computed } from 'vue';
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { useConnectionStore } from '../../stores/connection.store';
+    import { getSeverity } from '../../services/informationProblems.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { useResourceStore } from '../../stores/resources/resource.store';
 
     // Shows through which connection the information of a flow comes into the target, with a choice when there
-    // are several connections between the two. A connection of which nobody knows how it works yet gets a warning.
+    // are several connections between the two. A connection of which nobody knows how it works yet is coloured
+    // as on the arrow.
     // showSender: name where it comes from as well, for information that arrives from more than one place
     const props = defineProps<{
         flow: InformationFlow;
@@ -20,6 +22,7 @@
 
     const connection = computed(() => connectionStore.getConnection(props.flow.connectionId));
     const isUnknown = computed(() => connection.value?.kind === 'unknown');
+    const severity = computed(() => isUnknown.value ? getSeverity('unknownWay') : undefined);
     const label = computed(() => informationSourceService.describeFlowRoute(props.flow));
     const prefix = computed(() => props.showSender ? `${resourceStore.getResource(props.flow.source.resourceId)?.name ?? 'Unknown'} ` : '');
 
@@ -37,7 +40,7 @@
     <select
         v-if="candidates.length > 1"
         class="via-select"
-        :class="{ unknown: isUnknown }"
+        :class="severity"
         :value="flow.connectionId ?? ''"
         title="The connection this information comes through"
         @click.stop
@@ -55,7 +58,7 @@
     <span
         v-else-if="label"
         class="via"
-        :class="{ unknown: isUnknown }"
+        :class="severity"
         :title="isUnknown ? 'It is not known yet how this information gets here' : `Comes through ${label}`"
     >
         <i v-if="isUnknown" class="pi pi-exclamation-triangle" />
@@ -76,12 +79,16 @@
     text-overflow: ellipsis;
 }
 
-/* A warning: the information gets here, but nobody knows how yet */
-.via.unknown {
+/* The information gets here, but nobody knows how yet */
+.via.error {
+    color: #dc2626;
+}
+
+.via.warning {
     color: #d97706;
 }
 
-.via.unknown .pi {
+.via .pi {
     font-size: 9px;
 }
 
@@ -107,7 +114,13 @@
     border-color: #a5b4fc;
 }
 
-.via-select.unknown {
+.via-select.error {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.via-select.warning {
     border-color: #fcd34d;
     background: #fffbeb;
     color: #b45309;

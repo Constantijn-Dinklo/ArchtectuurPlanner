@@ -6,7 +6,7 @@
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { getRowNote, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getRowProblems, getSeverity, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { getConnectionKindInfo, type Connection } from '../../types/connection.types';
@@ -77,13 +77,13 @@
     // connection, but does through another one, is no problem: it is only shown for context, in grey
     function toTreeItem(card: EdgeCard, item: RowItem): TreeItem<RowItem> {
         const api = getApiOf(card);
-        const note = api && item.apiEntry && getRowNote(getApiEntryProblems(api, item.apiEntry));
+        const problems = api && item.apiEntry && getRowProblems(getApiEntryProblems(api, item.apiEntry));
         return {
             key: item.key,
             kind: item.kind,
             label: item.label,
-            muted: !item.flowIds.length && !note,
-            note,
+            muted: !item.flowIds.length && !problems,
+            problems,
             children: item.children.map(child => toTreeItem(card, child)),
             data: item
         };
@@ -192,7 +192,8 @@
 
                 <span
                     v-if="!hasInformation(card)"
-                    class="no-information-warning"
+                    class="nothing-sent-icon"
+                    :class="getSeverity('nothingSent')"
                     title="No known information goes through this connection"
                 >
                     <i class="pi pi-exclamation-triangle" />
@@ -301,7 +302,7 @@
     text-overflow: ellipsis;
 }
 
-.no-information-warning {
+.nothing-sent-icon {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -312,10 +313,18 @@
     height: 20px;
     border-radius: 50%;
 
-    background: #fef3c7;
-    color: #d97706;
     font-size: 10px;
     cursor: help;
+}
+
+.nothing-sent-icon.error {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.nothing-sent-icon.warning {
+    background: #fef3c7;
+    color: #d97706;
 }
 
 .edge-connection-body {

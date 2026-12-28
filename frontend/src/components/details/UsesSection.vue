@@ -9,7 +9,7 @@
 
     // What an endpoint uses: information of its parent (what an application outputs), each with a flow from there.
     // The endpoint is part of its parent, so that flow needs no connection. What no flow brings anymore stays, with
-    // a warning
+    // a problem
     const props = defineProps<{
         resourceId: string;
     }>();

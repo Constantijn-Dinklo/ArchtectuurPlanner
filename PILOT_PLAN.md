@@ -1,6 +1,6 @@
 # Plan
 
-Work through the steps in order and tick items off as they are done. Finished steps are not repeated here; they are in the git history. The earlier, longer plan (permissions, the pilot itself, the parked work) is in commit `fc6071b`, and the steps up to and including how information is handled (step 8) end at commit `624569e`. The steps after that (cleaning up the models, passing information backwards) end at commit `08b6aa2`; the numbering starts again at 1 from there.
+Work through the steps in order and tick items off as they are done. Finished steps are not repeated here; they are in the git history. The earlier, longer plan (permissions, the pilot itself, the parked work) is in commit `fc6071b`, and the steps up to and including how information is handled (step 8) end at commit `624569e`. The steps after that (cleaning up the models, passing information backwards) end at commit `08b6aa2`; the numbering starts again at 1 from there. Step 1 of those (one module that judges what is wrong with information) is finished as well: see issue #14.
 
 Steps 1 to 6 come from the architecture review of 2026-12-26, which has diagrams and the reasoning: `docs/architecture-review-2026-12-26.html`.
 
@@ -38,23 +38,43 @@ Steps 1 to 6 come from the architecture review of 2026-12-26, which has diagrams
 ### Apis
 
 - **An api is what an application or external element publishes**, not a resource: in the information chain it is the arrow. It has its own list of entries (`information` on the api)
-- **Adding an object copies what is in it at that moment**, without the parts that are left out. After that it only changes by hand: what the owner gets later is offered in the object, what the owner no longer has stays, with a warning
+- **Adding an object copies what is in it at that moment**, without the parts that are left out. After that it only changes by hand: what the owner gets later is offered in the object, what the owner no longer has stays, with an error
 - **A flow through an api connection is only for what the api carries**, and sending an object through it only sends the parts the api carries. Removing something from the api removes those flows
 
 ### How problems are shown
 
-One scheme everywhere, worked out in one place (`informationProblems.service.ts` for data sections, arrows and apis), so the details, the canvas and the information chain never disagree:
-- **Red (error)**: broken. It does not get here the way it should (nothing brings it from its source, or an api that does not send it), or an api lists what its owner no longer has
-- **Yellow (warning)**: worth a look. Nothing uses it, or it has no source. What an external element provides only gets these two: nothing can flow into it, so nothing has to bring it
-- **An arrow** has the colour of the worst problem of what goes over it: red for information sent through an api that does not carry it, yellow for a connection of which nobody knows yet how it works, or that no known information goes through (of any kind). It is also red when an api on it lists what its owner no longer has. The yellow warnings are only on the arrow, not on the information. Its details list the same problems, with what to do about them
-- **An api** has the same problems on its card and in the details of an arrow through it: red for what its owner no longer has, yellow for what nobody uses through any of its connections. That something is not used does not colour the arrow. An api that no connection uses has one warning, on the api and not on what is in it
-- **A step in the information chain** has the problems of its place in the details, with the name of the place in front. A step that stands for more than one data section (a script) has those of all of them. That there is no source is also said once at the top. Only the chain knows the whole route, so only there it is red when the source does not have the information, or when a resource sends on what it no longer has, and yellow when it is not known how the information gets from the source to a place that cannot receive it. One gap gives one message: where nothing brings it, or where a resource sends on what it no longer has, the error of that place says so, and the broken arrow only shows where. Another place in the source itself gives no message, and a table that holds an object by its columns only has the problems of those columns. A chain is only broken when it has an error
-- **Grey italic**: only shown for context, e.g. what is already there in a picker, or what an api carries that this receiver does not use but another one does
-- A note on something in an object also shows on the object. Resources drawn as rows inside an application (scripts, endpoints) have no colour for now
+A **problem** is an **error** or a **warning** (`GLOSSARY.md`). The same problem at the same place has the same severity everywhere. One module, `informationProblems.service.ts`, decides which problems there are and how severe they are; the details, the canvas, the apis and the information chain only show them:
+- **Error (red)**: something is broken. **Warning (yellow)**: it is worth a look
+- **Grey italic** is no problem, only context: what is already there in a picker, or what an api carries that this receiver does not use but another one does
+
+| Problem | Severity | Shown |
+|---|---|---|
+| Nothing brings it here, and its source is another resource | error | everywhere |
+| Nothing brings it here, and it has no source | warning | everywhere; the chain also says it once at the top, the data catalogue on the card |
+| Sent through an api that does not carry it | error | everywhere, also on the arrow |
+| Nothing uses it (an output, or what an external element provides) | warning | everywhere |
+| Not known yet how a connection works | warning | on the arrow, and at the connection in the details; not on the information itself |
+| No known information goes through a connection (of any kind) | warning | on the arrow, and at the connection in its details |
+| The owner of the api no longer has it | error | on the api, in the details of the arrow, and on the arrow |
+| Nobody uses it through any connection of the api | warning | on the api and in the details of the arrow; it does not colour the arrow |
+| No connection uses the api | warning | once on the api, not on what is in it |
+| The source does not have the information | error | in the chain only |
+| A resource sends it on, but no longer has it | error | in the chain only |
+| Not known how it gets from the source to a place that cannot receive it | warning | in the chain only |
+
+- **A place shows all its problems**, in the colour of the worst. Each flow into an entry is judged on its own
+- **An object** also has the problems of what is in it at that same place, at any depth, with the name of the part in front. Elsewhere the same object stays clean
+- **What an external element provides** cannot be brought by a flow, so it only gets a warning: that it has no source, or that nothing uses it
+- **An api** has the same problems on its card and in the details of an arrow through it
+- **An arrow** has the colour of the worst problem on it, and its details list the same problems, with what to do about them
+- **A step in the information chain** has the problems of its place in the details, with the name of the place in front. A step that stands for more than one data section (a script) has those of all of them. A table that holds an object by its columns only has the problems of those columns. What is wrong with what an api carries is not in the chain
+- **Only the chain knows the whole route**, so it finds the last three problems of the table itself, with the severities of the module. One gap gives one message: where nothing brings it, or where a resource sends on what it no longer has, the error of that place says so, and the dashed arrow only shows where. Another place in the source itself gives no message. A chain is only broken when it has an error
+- Resources drawn as rows (scripts, endpoints, tables, files) have no colour on the canvas for now
 
 ### Where information is handled
 
 Check all of these when changing how information works:
+- What is wrong with it: `informationProblems.service.ts` finds the problems and is the only place that sets a severity; the kinds are in `informationProblem.types.ts`. Everything below only shows them. The chain finds what only a whole route can have (`informationChain.service.ts`)
 - Shared parts:
   - `InformationTree.vue`: every tree of information. `InformationTreePicker.vue`: every picker of existing information, with what it shows made by `informationPicking.service.ts`
   - `InformationRows.vue`: the tree of a data section, with removing, linking again, making something new in an object, and putting in or taking out. Used by the input, output, contains, uses, receives and provides sections (in receives only removing and linking again)
@@ -63,23 +83,7 @@ Check all of these when changing how information works:
   - `NewInformationRow.vue`: new information in a data section, an object, an external element or a definition
 - Using the picker: `OutputSection.vue` (forwarding from the input), `UsesSection.vue` (an endpoint), `ExternalDetails.vue` (what an external element provides)
 - Only showing: `EdgeConnectionsDetail.vue` (what goes through a connection, and on an api connection the rest of what the api carries)
-- Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and warnings on the canvas), `ExternalNode.vue` (warnings on the canvas), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
-
-## Step 1: One module that judges what is wrong with information
-
-The details, the canvas arrows and the information chain each judged the same problems on their own, and gave them different colours. The details, the arrows, the apis and the chain now agree (#15, #16, #17, #18, #19). Judging on their own went against "How problems are shown" above. Wanted: one module finds the problems of an entry, a flow or an api entry and sets the severity; the details, the canvas and the chain only word and draw them.
-
-| Same problem, before | Details and nodes | Elsewhere |
-|---|---|---|
-| Sent through an api that does not send it | error | error on the arrow; not checked in the chain |
-| An output that nothing uses | warning | error in the chain |
-| Nothing brings it from its source | error | warning in the chain |
-
-- [ ] 1. Decide the severity of each row. The chain may differ on purpose; if so, write down why
-- [ ] 2. Make the module (`informationProblems.service.ts`; it has what is in a data section, #15, the arrows, #16, and the apis, #17), from the judging parts of `informationChain.service.ts` (`getBreaks`) and the output usage. The chain still finds what only a whole route can have, with the kinds and severities of the module (#19)
-- [ ] 3. Let the details, the canvas and the chain use it. The details and the canvas do for data sections, arrows and apis (#15, #16, #17), the chain for its steps (#18) and its route (#19)
-- [x] 4. The first frontend tests, on this module
-- [ ] 5. Update "How problems are shown"
+- Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and problems on the canvas), `ExternalNode.vue` (problems on the canvas), `ConnectionEdge.vue` with `ConnectionProblems.vue` (problems of an arrow), `ApplicationBar.vue` (apis that no connection uses), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
 
 ## Step 2: One backend operation per user action
 
@@ -153,12 +157,15 @@ Until these are built, the default is used without asking.
 ## Later
 
 - [ ] **Deleting**: write down what happens when each thing is removed (a resource with its children and flows, information from a data section or an api, a connection, an api). From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (MongoDB transactions need a replica set; otherwise a cleanup check)
+- [ ] **Removing information from its own source**: now the source stays set, and the chain gives the error that the source does not have it. Decide whether to refuse it, ask first, or clear the source
 - [ ] **Editing connections in the connection card again**: how it goes, the description, removing it or what goes through it. They were taken out for now. Also: adding to the api from an api connection
 - [ ] **Picking existing information without a flow** in an input or in what a table or file contains: now only new information can be made there, which gives a new id. An external element can already pick existing information
 - [ ] **Written by and Read by as `InformationFlowsSection`** (`FileDetails.vue`): make the section work for resources reached through their parent (a file through its file location, a table through its database). The verbs per type (`isScript`) and which other ends are shown per connection (`isPerConnection`) should come from the type table
 - [ ] **A warning about duplicate information** in one data section
+- [ ] **Colours on the canvas for scripts, endpoints, tables and files**: their problems are only in the details and the chain now
+- [ ] **Who writes the text of a problem**: the module gives a standard text, but the chain puts the place in front and writes its own for what only it finds. Decide whether the module or each view writes it
 - [ ] **The text on an arrow without the problems** (`ConnectionEdge.vue`): now `⚠ 1 API · 1 warning` or `✕ 1 API · error`. The colour and the details already say this, so only keep the symbol: `⚠ 1 API` and `✕ 1 API`. The symbol stays so that it does not depend on colour alone
-- [ ] **Tests** for the rules in the type tables: `canFlow`, `receivesFromParent`, the flow paths and the notes
+- [ ] **Tests** for the rules in the type tables: `canFlow`, `receivesFromParent` and the flow paths
 - [ ] **A resource of more than one type**: something like SharePoint is an application, but also holds files or lists
 - [ ] **Replacing a flow with "comes from"**: "this actually comes from App A, not from App C". Now it is only offered on entries that nothing brings
 - [ ] **Removing one flow of an entry that arrives from more than one place**: now the entry can only be removed as a whole

@@ -48,8 +48,8 @@ export interface ChainEdge {
 export interface ChainStepView extends ChainStep {
     // Names of the InformationObjects the information is in at this step
     objectNames: string[];
-    // The breaks in the chain at this step, the worst first
-    breaks: ChainBreak[];
+    // The problems at this step, the worst first
+    problems: ChainProblem[];
     // This step is the source of the information
     isSource: boolean;
 }
@@ -99,17 +99,17 @@ export interface ChainHolder {
 // What can be wrong at a step is what the information problems service finds at that place. Only the chain knows the
 // whole route, so it finds sourceNotHeld, sourceMissing and notConnected itself. The service finds noSource at the places
 // where the information starts, the chain once for the information as a whole
-export interface ChainBreak {
+export interface ChainProblem {
     kind: ProblemKind;
     severity: ProblemSeverity;
     // For the user. It names the place
     text: string;
-    // The step of the chain where the break is; undefined when it is about the information as a whole
+    // The step of the chain where the problem is; undefined when it is about the information as a whole
     stepKey?: string;
 }
 
-// complete: a source is set and there are no breaks. broken: there is an error.
-// noSource: nothing is broken, but no source is set. warning: a source is set, but there are other warnings
+// complete: a source is set and there are no problems. broken: there is an error.
+// noSource: there is no error, but no source is set. warning: a source is set, but there are other warnings
 export type ChainStatus = 'complete' | 'noSource' | 'warning' | 'broken';
 
 export interface InformationChain {
@@ -123,7 +123,7 @@ export interface InformationChain {
     // The objects that have it in their definition
     containingObjectNames: string[];
     holders: ChainHolder[];
-    breaks: ChainBreak[];
+    problems: ChainProblem[];
     status: ChainStatus;
 }
 
@@ -133,13 +133,13 @@ export function stepKey(step: ChainStep) {
 }
 
 // A problem that only the chain finds, since it knows the whole route
-function toRouteBreak(kind: ProblemKind, text: string, stepKey?: string): ChainBreak {
+function toRouteProblem(kind: ProblemKind, text: string, stepKey?: string): ChainProblem {
     return { kind, severity: getSeverity(kind), text, stepKey };
 }
 
 // The chain of a piece of information through the architecture: the flows it travels through (a script is a step
-// like any other: CRM -> script -> table), the endpoints on the way, every place that holds it, and the places where
-// the chain is broken
+// like any other: CRM -> script -> table), the endpoints on the way, every place that holds it, and what is
+// wrong on the way
 export function useInformationChainService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
@@ -167,9 +167,9 @@ export function useInformationChainService() {
         const holders = getHolders(kind, id);
         // In an object it has flows of its own as well, next to those of the object
         const flows = informationFlowStore.getInformationFlows(id);
-        // Only flows link the steps: where no flow goes, the chain is broken
+        // Only flows link the steps: where no flow goes, the chain stops
         const edges = getEdges(flows);
-        const holderBreaks = getBreaks(kind, id, source, flows, holders);
+        const knownProblems = getKnownProblems(kind, id, source, flows, holders);
 
         const steps = new Map<string, ChainStep>();
         edges.forEach(edge => {
@@ -194,26 +194,26 @@ export function useInformationChainService() {
         const unconnectedSteps = sourceStep ? getUnconnectedSteps(sourceStep, flowEdges, [...looseSteps.values()]) : [];
         const unconnectedEdges: ChainEdge[] = unconnectedSteps.map(target => ({ source: sourceStep!, target, carriedByObjectIds: [], unconnected: true }));
 
-        const breaks: ChainBreak[] = [
-            ...holderBreaks,
-            ...sourceStep ? getNotConnectedBreaks(kind, sourceStep, unconnectedSteps, holders, holderBreaks) : []
+        const problems: ChainProblem[] = [
+            ...knownProblems,
+            ...sourceStep ? getNotConnectedProblems(kind, sourceStep, unconnectedSteps, holders, knownProblems) : []
         ];
 
         const chains = buildChains(
             [...flowEdges, ...unconnectedEdges],
             [...looseSteps.values()],
             step => getStepObjectIds(step, id),
-            key => worstFirst(breaks.filter(chainBreak => chainBreak.stepKey === key)),
+            key => worstFirst(problems.filter(problem => problem.stepKey === key)),
             sourceStep && stepKey(sourceStep)
         );
 
         let status: ChainStatus = 'complete';
-        if (getWorstSeverity(breaks) === 'error') status = 'broken';
+        if (getWorstSeverity(problems) === 'error') status = 'broken';
         // Of the information itself: that a part of an object has no source is a warning like any other
-        else if (breaks.some(chainBreak => chainBreak.kind === 'noSource' && !chainBreak.stepKey)) status = 'noSource';
-        else if (breaks.length) status = 'warning';
+        else if (problems.some(problem => problem.kind === 'noSource' && !problem.stepKey)) status = 'noSource';
+        else if (problems.length) status = 'warning';
 
-        return { kind, id, name, steps: [...steps.values()], edges, chains, branches: mergeChains(chains), containingObjectNames: informationObjectStore.getContainingObjects(id).map(object => object.objectName), holders, breaks, status };
+        return { kind, id, name, steps: [...steps.values()], edges, chains, branches: mergeChains(chains), containingObjectNames: informationObjectStore.getContainingObjects(id).map(object => object.objectName), holders, problems, status };
     }
 
     // ---- The source ----
@@ -254,7 +254,7 @@ export function useInformationChainService() {
         return isOwnInput ? flow.filter(edge => stepKey(edge.source) !== inputKey) : flow;
     }
 
-    // The first steps of everything the source does not reach: these get a broken arrow from the source.
+    // The first steps of everything the source does not reach: these get a dashed arrow from the source.
     // Steps that only a loop leads to have no first step, so the first of them that is left is used
     function getUnconnectedSteps(sourceStep: ChainStep, edges: ChainEdge[], looseSteps: ChainStep[]): ChainStep[] {
         const steps = new Map<string, ChainStep>(looseSteps.map(step => [stepKey(step), step]));
@@ -355,7 +355,7 @@ export function useInformationChainService() {
         edges: ChainEdge[],
         looseSteps: ChainStep[],
         getStepObjectIdsOf: (step: ChainStep) => string[],
-        getStepBreaks: (key: string) => ChainBreak[],
+        getStepProblems: (key: string) => ChainProblem[],
         sourceKey?: string
     ): Chain[] {
         const steps = new Map<string, ChainStep>(looseSteps.map(step => [stepKey(step), step]));
@@ -398,7 +398,7 @@ export function useInformationChainService() {
                     return {
                         ...step,
                         objectNames: getObjectNames(getStepObjectIdsOf(step)),
-                        breaks: getStepBreaks(key),
+                        problems: getStepProblems(key),
                         isSource: key === sourceKey
                     };
                 }),
@@ -510,7 +510,7 @@ export function useInformationChainService() {
         );
     }
 
-    // ---- Breaks ----
+    // ---- Problems ----
 
     // The problems of the information at a place, and of what is in it there. A table has no entry for an object, only
     // columns: there they are the problems of the columns that make it hold the object
@@ -526,34 +526,35 @@ export function useInformationChainService() {
             .flatMap(entry => informationProblemsService.getEntryProblems(partId, dataSection, entry));
     }
 
-    function getBreaks(
+    // Everything but notConnected, which depends on these
+    function getKnownProblems(
         kind: InformationKind,
         id: string,
         sourceRef: InformationSource | null,
         flows: InformationFlow[],
         holders: ChainHolder[]
-    ): ChainBreak[] {
-        const breaks: ChainBreak[] = [];
+    ): ChainProblem[] {
+        const problems: ChainProblem[] = [];
         const noun = kind === 'field' ? 'field' : 'object';
         const sourceId = sourceRef?.resourceId ?? null;
 
         // The source: set, still in the architecture, and holding the information. An application also has what its scripts have
         const source = sourceId ? resourceStore.getResource(sourceId) : undefined;
         if (!source) {
-            breaks.push(toRouteBreak('noSource', `No source is set for this ${noun}`));
+            problems.push(toRouteProblem('noSource', `No source is set for this ${noun}`));
         }
         else if (!holders.some(holder =>
             (getPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
             holder.role !== 'endpoint'
         )) {
-            breaks.push(toRouteBreak('sourceNotHeld', `The source, ${source.name}, does not have this ${noun}`));
+            problems.push(toRouteProblem('sourceNotHeld', `The source, ${source.name}, does not have this ${noun}`));
         }
 
         // What is wrong at each place, as in the details
         for (const holder of holders) {
             const place = getPlaceLabel(holder);
             const key = stepKey(holderToStep(holder));
-            breaks.push(...getHolderProblems(kind, id, holder).map(problem =>
+            problems.push(...getHolderProblems(kind, id, holder).map(problem =>
                 ({ kind: problem.kind, severity: problem.severity, text: `${place}: ${problem.text}`, stepKey: key })));
         }
 
@@ -571,22 +572,22 @@ export function useInformationChainService() {
             const key = stepKey(step);
             if (missingAt.has(key)) continue;
             missingAt.add(key);
-            breaks.push(toRouteBreak('sourceMissing', `${getStepLabel(step)} sends this ${noun} on, but no longer has it`, key));
+            problems.push(toRouteProblem('sourceMissing', `${getStepLabel(step)} sends this ${noun} on, but no longer has it`, key));
         }
 
-        return breaks;
+        return problems;
     }
 
     // The places of which it is not known how the information gets there from the source: those that cannot receive it,
     // and the first steps of what the source does not reach. One gap gives one message, so not where an error already
     // says that the route is broken
-    function getNotConnectedBreaks(
+    function getNotConnectedProblems(
         kind: InformationKind,
         sourceStep: ChainStep,
         unconnectedSteps: ChainStep[],
         holders: ChainHolder[],
-        holderBreaks: ChainBreak[]
-    ): ChainBreak[] {
+        knownProblems: ChainProblem[]
+    ): ChainProblem[] {
         const cannotReceive = holders.filter(holder => {
             const type = resourceStore.getResource(getPartId(holder))?.type;
             return type && !canArriveIn(type, holder.dataSection);
@@ -597,9 +598,9 @@ export function useInformationChainService() {
             ...cannotReceive.map(holder => ({ step: holderToStep(holder), label: getPlaceLabel(holder) }))
         ].map(place => [stepKey(place.step), place]));
 
-        const keysWithRouteError = new Set(holderBreaks
-            .filter(chainBreak => chainBreak.kind === 'notBrought' || chainBreak.kind === 'sourceMissing')
-            .map(chainBreak => chainBreak.stepKey));
+        const keysWithRouteError = new Set(knownProblems
+            .filter(problem => problem.kind === 'notBrought' || problem.kind === 'sourceMissing')
+            .map(problem => problem.stepKey));
         // An object never goes to a table itself, only its fields do: the problems of the columns say whether they get there
         const heldByColumns = new Set(kind === 'object'
             ? holders.filter(holder => holder.role === 'column').map(holder => stepKey(holderToStep(holder)))
@@ -609,7 +610,7 @@ export function useInformationChainService() {
             .filter(([key, { step }]) => !keysWithRouteError.has(key) && !heldByColumns.has(key)
                 // At another place in the source itself nothing has to bring it
                 && getPartId(step) !== getPartId(sourceStep))
-            .map(([key, { label }]) => toRouteBreak('notConnected',
+            .map(([key, { label }]) => toRouteProblem('notConnected',
                 `It is not known yet how this ${kind} gets from ${getStepLabel(sourceStep)} to ${label}`, key));
     }
 
