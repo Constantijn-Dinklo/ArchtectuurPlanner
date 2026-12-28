@@ -53,8 +53,8 @@
     <template v-for="item in sorted(items)" :key="item.key">
         <div
             class="detail-row information-row"
-            :class="[item.problems?.severity, { expandable: item.kind === 'object', muted: item.muted }]"
-            :title="item.problems?.text"
+            :class="[item.problemSummary?.severity, { expandable: item.kind === 'object', muted: item.muted }]"
+            :title="item.problemSummary?.text"
             @click="toggle(item)"
         >
             <i

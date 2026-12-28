@@ -2,6 +2,7 @@
     import { computed } from 'vue';
     import { vCollapsible } from '../../directives/collapsible';
     import { usePartService } from '../../services/part.service';
+    import { getSeverity } from '../../services/informationProblems.service';
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { getConnectionKindInfo, getConnectionKindRule, type Connection } from '../../types/connection.types';
 
@@ -96,7 +97,7 @@
             v-for="row in rows"
             :key="row.key"
             class="detail-row"
-            :class="{ unknown: row.unknown }"
+            :class="row.unknown && getSeverity('unknownWay')"
             :title="row.description"
         >
             <i :class="row.icon" class="detail-row-icon" />
@@ -130,8 +131,13 @@
 }
 
 /* Nobody knows yet how it gets there */
-.detail-row.unknown .detail-row-icon,
-.detail-row.unknown .connection-kind {
+.detail-row.error .detail-row-icon,
+.detail-row.error .connection-kind {
+    color: #dc2626;
+}
+
+.detail-row.warning .detail-row-icon,
+.detail-row.warning .connection-kind {
     color: #d97706;
 }
 </style>

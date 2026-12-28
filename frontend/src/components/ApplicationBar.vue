@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import { useApiStore, type Api } from '../stores/api.store';
 import { useResourceStore } from '../stores/resources/resource.store';
-import { useInformationProblemsService } from '../services/informationProblems.service';
+import { getSeverity, useInformationProblemsService } from '../services/informationProblems.service';
 
 const resourceStore = useResourceStore();
 const applications = computed(() => resourceStore.getByType('application'));
@@ -135,7 +135,8 @@ function deleteApi(id: string) {
                         <!-- Also visible while the API urls are hidden -->
                         <span
                             v-if="getUnusedApiCount(application.id)"
-                            class="sidebar-warning-badge"
+                            class="sidebar-problem-badge"
+                            :class="getSeverity('unusedApi')"
                             :title="`${getUnusedApiCount(application.id)} API url(s) not used in any API connection`"
                         >
                             <i class="pi pi-exclamation-triangle" />

@@ -53,7 +53,7 @@ A **problem** is an **error** or a **warning** (`GLOSSARY.md`). The same problem
 | Nothing brings it here, and it has no source | warning | everywhere; the chain also says it once at the top, the data catalogue on the card |
 | Sent through an api that does not carry it | error | everywhere, also on the arrow |
 | Nothing uses it (an output, or what an external element provides) | warning | everywhere |
-| Not known yet how a connection works | warning | on the arrow, and at the connection in the details; not on the information itself |
+| Not known yet how a connection works | warning | on the arrow, and at the connection in the details and the connection table; not on the information itself |
 | No known information goes through a connection (of any kind) | warning | on the arrow, and at the connection in its details |
 | The owner of the api no longer has it | error | on the api, in the details of the arrow, and on the arrow |
 | Nobody uses it through any connection of the api | warning | on the api and in the details of the arrow; it does not colour the arrow |
@@ -83,7 +83,7 @@ Check all of these when changing how information works:
   - `NewInformationRow.vue`: new information in a data section, an object, an external element or a definition
 - Using the picker: `OutputSection.vue` (forwarding from the input), `UsesSection.vue` (an endpoint), `ExternalDetails.vue` (what an external element provides)
 - Only showing: `EdgeConnectionsDetail.vue` (what goes through a connection, and on an api connection the rest of what the api carries)
-- Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and problems on the canvas), `ExternalNode.vue` (problems on the canvas), `ConnectionEdge.vue` with `ConnectionProblems.vue` (problems of an arrow), `ApplicationBar.vue` (apis that no connection uses), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
+- Elsewhere: `DataCatalogueCard.vue` (definition, deleting, source), `ApplicationNode.vue` with `NodeInformationItem.vue` (dragging and problems on the canvas), `ExternalNode.vue` (problems on the canvas), `ConnectionEdge.vue` with `ConnectionProblems.vue` (problems of an arrow), `ApplicationBar.vue` (apis that no connection uses), `ViaConnection.vue`, `ConnectionsDetail.vue` and `ConnectionTable.vue` (a connection of which nobody knows yet how it works), the information chain (`informationChain.service.ts`) and the canvas search (`canvas.projection.ts`). Those two treat a table as holding an object when it has a column for each field of the object
 
 ## Step 2: One backend operation per user action
 

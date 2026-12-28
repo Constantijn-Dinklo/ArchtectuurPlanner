@@ -7,6 +7,7 @@
   import { useConnectionStore } from '../stores/connection.store';
   import { useApiStore } from '../stores/api.store';
   import { useResourceStore } from '../stores/resources/resource.store';
+  import { getSeverity } from '../services/informationProblems.service';
   import { usePartService } from '../services/part.service';
   import { CONNECTION_END_TYPES } from '../types/resource.type';
   import { getConnectionKindInfo, getConnectionKindRule, getKindOptions, getKindWhenConnecting, type Connection, type ConnectionKind, type PartType } from '../types/connection.types';
@@ -203,7 +204,7 @@
           <div class="cell-kind">
             <select
               class="detail-select kind-select"
-              :class="{ unknown: data.kind === 'unknown' }"
+              :class="data.kind === 'unknown' && getSeverity('unknownWay')"
               :value="choosingApiFor === data.id ? 'api' : data.kind"
               @change="changeKind(data, ($event.target as HTMLSelectElement).value as ConnectionKind)"
             >
@@ -214,7 +215,7 @@
             <select
               v-if="data.kind === 'api' || choosingApiFor === data.id"
               class="detail-select kind-select"
-              :class="{ unknown: data.kind !== 'api' }"
+              :class="{ 'to-choose': data.kind !== 'api' }"
               :value="data.kind === 'api' ? data.apiId : ''"
               @change="changeApi(data, ($event.target as HTMLSelectElement).value)"
             >
@@ -228,6 +229,7 @@
             <i
               v-if="data.kind === 'unknown'"
               class="pi pi-exclamation-triangle unknown-icon"
+              :class="getSeverity('unknownWay')"
               :title="`Not known yet how this goes: ${getConnectionKindInfo(data.kind).label.toLowerCase()}`"
             />
           </div>
@@ -305,15 +307,30 @@
   }
 
   /* Nobody knows yet how it goes */
-  .kind-select.unknown {
+  .kind-select.error {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+
+  /* to-choose: the api still has to be chosen */
+  .kind-select.warning,
+  .kind-select.to-choose {
     border-color: #fcd34d;
     background: #fffbeb;
     color: #b45309;
   }
 
   .unknown-icon {
-    color: #d97706;
     font-size: 11px;
+  }
+
+  .unknown-icon.error {
+    color: #dc2626;
+  }
+
+  .unknown-icon.warning {
+    color: #d97706;
   }
 
   .description-input {

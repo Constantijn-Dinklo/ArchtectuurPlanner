@@ -6,7 +6,7 @@
     import { useCanvasEndService, type ConnectionPiece } from '../../services/canvasEnd.service';
     import { usePartService } from '../../services/part.service';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { getRowProblems, getSeverity, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getProblemSummary, getSeverity, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { getConnectionKindInfo, type Connection } from '../../types/connection.types';
@@ -77,13 +77,13 @@
     // connection, but does through another one, is no problem: it is only shown for context, in grey
     function toTreeItem(card: EdgeCard, item: RowItem): TreeItem<RowItem> {
         const api = getApiOf(card);
-        const problems = api && item.apiEntry && getRowProblems(getApiEntryProblems(api, item.apiEntry));
+        const problemSummary = api && item.apiEntry && getProblemSummary(getApiEntryProblems(api, item.apiEntry));
         return {
             key: item.key,
             kind: item.kind,
             label: item.label,
-            muted: !item.flowIds.length && !problems,
-            problems,
+            muted: !item.flowIds.length && !problemSummary,
+            problemSummary,
             children: item.children.map(child => toTreeItem(card, child)),
             data: item
         };
@@ -172,7 +172,7 @@
                 role="button"
                 tabindex="0"
                 class="edge-connection-header"
-                :class="{ unknown: card.connection.kind === 'unknown' }"
+                :class="card.connection.kind === 'unknown' && getSeverity('unknownWay')"
                 @click="toggleCard(card)"
                 @keydown.enter="toggleCard(card)"
             >
@@ -261,11 +261,19 @@
 }
 
 /* Nobody knows yet how it gets there */
-.edge-connection-header.unknown {
+.edge-connection-header.error {
+    color: #b91c1c;
+}
+
+.edge-connection-header.error .connection-icon {
+    color: #dc2626;
+}
+
+.edge-connection-header.warning {
     color: #92400e;
 }
 
-.edge-connection-header.unknown .connection-icon {
+.edge-connection-header.warning .connection-icon {
     color: #d97706;
 }
 

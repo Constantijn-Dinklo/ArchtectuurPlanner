@@ -2,7 +2,7 @@ import type { ProblemSeverity } from './informationProblem.types';
 import type { Kind } from './resource.type';
 
 // The problems of a row of information together: the text of all of them, and the severity of the worst
-export interface RowProblems {
+export interface ProblemSummary {
     text: string;
     severity: ProblemSeverity;
 }
@@ -15,7 +15,7 @@ export interface TreeItem<T = unknown> {
     label: string;
     // Sets it apart from the same information elsewhere in the tree, e.g. where it came from
     hint?: string;
-    problems?: RowProblems;
+    problemSummary?: ProblemSummary;
     // Shown before the name of a field, e.g. ↳ for what arrived through a flow
     marker?: string;
     // Shown greyed: it is not really there, e.g. what an api carries but does not go through a connection

@@ -3,7 +3,7 @@
     import { vCollapsible } from '../../directives/collapsible';
     import { useApiStore, type Api } from '../../stores/api.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
-    import { getRowProblems, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getProblemSummary, getSeverity, useInformationProblemsService } from '../../services/informationProblems.service';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
 
     // The api urls a resource (an application or an external element) offers, and what is sent through each of them.
@@ -21,7 +21,7 @@
     const cards = computed(() => apiStore.getOwnerApis(props.resourceId).map(api => ({
         api,
         unused: getUnusedApiProblem(api),
-        carriedProblems: getRowProblems(getApiProblems(api).filter(problem => problem.kind !== 'unusedApi'))
+        carriedSummary: getProblemSummary(getApiProblems(api).filter(problem => problem.kind !== 'unusedApi'))
     })));
 
     const unusedApiCount = computed(() => cards.value.filter(card => card.unused).length);
@@ -62,6 +62,7 @@
             <span
                 v-if="unusedApiCount"
                 class="unused-api-count"
+                :class="getSeverity('unusedApi')"
                 :title="`${unusedApiCount} API url(s) not used in any API connection or script`"
             >
                 <i class="pi pi-exclamation-triangle" />
@@ -77,10 +78,10 @@
         </div>
 
         <div
-            v-for="{ api, unused, carriedProblems } in cards"
+            v-for="{ api, unused, carriedSummary } in cards"
             :key="api.id"
             class="api-card"
-            :class="{ unused }"
+            :class="unused?.severity"
         >
             <div
                 class="api-header"
@@ -106,16 +107,17 @@
                 <span
                     v-if="unused"
                     class="api-unused-badge"
+                    :class="unused.severity"
                     :title="unused.text"
                 >
                     Not used
                 </span>
 
                 <i
-                    v-if="carriedProblems"
+                    v-if="carriedSummary"
                     class="pi pi-exclamation-triangle api-problem-icon"
-                    :class="carriedProblems.severity"
-                    :title="carriedProblems.text"
+                    :class="carriedSummary.severity"
+                    :title="carriedSummary.text"
                 />
 
                 <span
@@ -194,12 +196,22 @@
     padding: 0 6px;
     border-radius: 999px;
 
-    background: #fef3c7;
-    color: #b45309;
     font-size: 10px;
     letter-spacing: normal;
     line-height: 16px;
     text-transform: none;
+}
+
+.unused-api-count.error,
+.api-unused-badge.error {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.unused-api-count.warning,
+.api-unused-badge.warning {
+    background: #fef3c7;
+    color: #b45309;
 }
 
 .unused-api-count .pi {
@@ -215,7 +227,12 @@
     background: #f8fafc;
 }
 
-.api-card.unused {
+.api-card.error {
+    border-color: #fca5a5;
+    background: #fef2f2;
+}
+
+.api-card.warning {
     border-color: #fcd34d;
     background: #fffbeb;
 }
@@ -258,11 +275,14 @@
     padding: 0 6px;
     border-radius: 999px;
 
-    background: #fef3c7;
-    color: #b45309;
     font-size: 10px;
     font-weight: 600;
     line-height: 16px;
+}
+
+.api-auth-badge {
+    background: #fef3c7;
+    color: #b45309;
 }
 
 .api-body {

@@ -6,7 +6,7 @@ import { useInformationFlowStore, type InformationFlow } from "../stores/informa
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { getConnectionKindInfo, type Connection } from "../types/connection.types";
-import type { RowProblems } from "../types/informationTree.types";
+import type { ProblemSummary } from "../types/informationTree.types";
 import type { ApiProblem, ArrowProblem, ArrowProblemKind, InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { canArriveIn, findDataSection, getDataSectionRule, getSendingDataSection, type DataSection, type Entry, type InformationItem, type InformationPath } from "../types/resource.type";
 import { useCarriedInformationService } from "./carriedInformation.service";
@@ -53,7 +53,7 @@ export function getProblemsText(problems: { text: string }[]): string | undefine
 }
 
 // What a row in the details shows: every problem, in the colour of the worst
-export function getRowProblems(problems: { severity: ProblemSeverity, text: string }[]): RowProblems | undefined {
+export function getProblemSummary(problems: { severity: ProblemSeverity, text: string }[]): ProblemSummary | undefined {
     const severity = getWorstSeverity(problems);
     const text = getProblemsText(problems);
     return severity && text ? { text, severity } : undefined;

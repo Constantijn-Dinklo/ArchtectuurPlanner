@@ -333,7 +333,7 @@ import ExternalBar from '../ExternalBar.vue';
     color: #d97706;
 }
 
-.sidebar-warning-badge {
+.sidebar-problem-badge {
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
@@ -341,14 +341,22 @@ import ExternalBar from '../ExternalBar.vue';
     padding: 0 6px;
     border-radius: 999px;
 
-    background: #fef3c7;
-    color: #b45309;
     font-size: 10px;
     font-weight: 600;
     line-height: 16px;
 }
 
-.sidebar-warning-badge .pi {
+.sidebar-problem-badge.error {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.sidebar-problem-badge.warning {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.sidebar-problem-badge .pi {
     font-size: 9px;
 }
 

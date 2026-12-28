@@ -4,7 +4,7 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
-    import { getRowProblems, useInformationProblemsService } from '../../services/informationProblems.service';
+    import { getProblemSummary, useInformationProblemsService } from '../../services/informationProblems.service';
     import { useFlowItemsService } from '../../services/flowItems.service';
     import { useFlowRepairService, type FlowRepair, type FlowSender } from '../../services/flowRepair.service';
     import type { InformationFlow } from '../../stores/information/informationFlow.store';
@@ -72,7 +72,7 @@
             // In an object, the object already says which one it is
             hint: inObject ? undefined : dataSectionInformationService.getEntryHint(props.resourceId, props.dataSection, entry),
             // The same as on the canvas
-            problems: getRowProblems(informationProblemsService.getEntryProblems(props.resourceId, props.dataSection, entry)),
+            problemSummary: getProblemSummary(informationProblemsService.getEntryProblems(props.resourceId, props.dataSection, entry)),
             marker: flows.length ? '↳' : undefined,
             children: resourceStore.getChildEntries(entry.entryId).map(child => toItem(child, true)),
             data: {
