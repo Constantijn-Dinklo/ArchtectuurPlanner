@@ -1,11 +1,11 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { useToast } from "primevue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
 import type { DataSection, Kind } from "../../types/resource.type";
-import { refreshAfterChange, refreshWithApis } from "../../services/refresh";
+import { refreshAfterChange } from "../../services/refresh";
+import { useActionStore } from "../action.store";
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
 // entryId }. It is the entry of the information itself, also when that is in an object
@@ -58,7 +58,7 @@ export type ChosenWay = { kind: 'api'; apiId: string } | { kind: 'unknown' };
 
 export const useInformationFlowStore = defineStore('informationFlow', () => {
     const flows = ref<InformationFlow[]>([]);
-    const toast = useToast();
+    const actionStore = useActionStore();
 
     const fetchInformationFlows = shareRequest(async () => {
         const res = await api.get<InformationFlow[]>('/informationFlows');
@@ -126,15 +126,8 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         await refreshAfterChange();
     }
 
-    async function comeFrom(request: ComesFrom) {
-        try {
-            await api.post('/informationFlows/comesFrom', request);
-            // Through an api, what is copied is added to the api as well; a connection without a way gets the chosen one
-            await refreshWithApis();
-        }
-        catch (error: any) {
-            toast.add({ severity: 'warn', summary: error.response?.data?.error ?? 'Could not say where it comes from', life: 3000 });
-        }
+    function comeFrom(request: ComesFrom) {
+        return actionStore.run(() => api.post('/informationFlows/comesFrom', request));
     }
 
     async function removeFlows(flowIds: string[]) {

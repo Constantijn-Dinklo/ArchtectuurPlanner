@@ -108,8 +108,8 @@ The operations:
 For 2, 3, 4 and 7: what is already gone counts as removed, and is not an error.
 
 The frontend:
-- [ ] 9. One place that sends an action, and afterwards always reloads the resources, flows, connections and apis, also after a refusal, and shows why something was refused
-- [ ] 10. **Never an error while the backend is still working**: a request that changes something has no time limit (now 5 seconds for every request, in `helpers/axios.ts`), and the screen shows that it is busy. When the network drops nobody knows whether it was saved: say that, not that it failed, and reload to show what is there
+- [x] 9. One place that sends an action (`action.store.ts`), and afterwards always reloads the resources, flows, connections and apis, also after a refusal, and shows why something was refused. "Comes from" uses it; each operation above starts using it when it is built
+- [x] 10. **Never an error while the backend is still working**: a request that changes something has no time limit (only reading has one, in `helpers/axios.ts`), and the screen shows that it is busy. When the network drops nobody knows whether it was saved: say that, not that it failed, and reload to show what is there
 - [ ] 11. The picker stays open until the backend agrees, so the picks are kept after a refusal
 
 And:

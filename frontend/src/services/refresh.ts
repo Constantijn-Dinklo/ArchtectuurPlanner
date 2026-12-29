@@ -15,8 +15,8 @@ export async function refreshAfterChange() {
     ]);
 }
 
-// A change that also changes apis: a removed resource takes its apis with it (and what is inside it: its scripts,
-// endpoints, tables, ...), and "comes from" through an api adds what is copied to the api (connections are reloaded by refreshAfterChange)
+// Everything an action can change (stores/action.store.ts), also apis: a removed resource takes its apis with it (and
+// what is inside it: its scripts, endpoints, tables, ...), and "comes from" through an api adds what is copied to the api
 export async function refreshWithApis() {
     await Promise.all([
         refreshAfterChange(),
