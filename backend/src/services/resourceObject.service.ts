@@ -30,7 +30,7 @@ export async function getObjectContents(user: User, objectIds: string[]) {
     return { objects: [...objects.values()], objectIds: new Set(objects.keys()), fieldIds };
 }
 
-async function findName(user: User, kind: Kind, informationId: string) {
+export async function getInformationName(user: User, kind: Kind, informationId: string) {
     const filter = { _id: informationId, environmentId: user.environmentId };
     return kind === 'field'
         ? (await InformationField.findOne(filter))?.fieldName
@@ -42,7 +42,7 @@ async function findName(user: User, kind: Kind, informationId: string) {
 export async function addToObject(user: User, objectId: string, kind: Kind, informationId: string) {
     const object = await InformationObject.findOne({ _id: objectId, environmentId: user.environmentId });
     if(!object) throw new Error("Information object not found");
-    const name = await findName(user, kind, informationId);
+    const name = await getInformationName(user, kind, informationId);
     if(name === undefined) throw new Error(`Information ${kind} not found`);
     if(object.children.some((child) => child.id.toString() === informationId)) return object;
 

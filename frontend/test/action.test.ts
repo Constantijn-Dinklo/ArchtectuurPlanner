@@ -166,6 +166,23 @@ describe('"comes from"', () => {
     });
 });
 
+describe('moving information to another connection', () => {
+    it.each([
+        ['done', { status: 200 }, []],
+        ['refused', { status: 400, data: { error: 'email cannot go through this connection' } }, ['email cannot go through this connection']]
+    ])('is one action: one request, and it shows every flow as it is stored: %s', async (outcome, reply, shown) => {
+        const backend = fakeBackend(() => reply);
+        backend.stored = CHANGED;
+
+        expect(await useInformationFlowStore().moveFlowToConnection('flow', 'connection')).toBe(outcome);
+
+        const changes = backend.requests.filter(({ method }) => method !== 'get');
+        expect(changes.map((request) => [request.method, request.url, JSON.parse(request.data)])).toEqual([['patch', '/informationFlows/flow', { connectionId: 'connection' }]]);
+        expect(getShownIds()).toEqual(ALL_CHANGED);
+        expect(messages).toEqual(shown);
+    });
+});
+
 describe('removing', () => {
     it.each([
         ['the flows of an item', () => useInformationFlowStore().removeFlows(['flow-1', 'flow-2']), '/informationFlows/remove', { flowIds: ['flow-1', 'flow-2'] }],

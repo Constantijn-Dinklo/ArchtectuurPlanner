@@ -6,6 +6,7 @@ import { carryCopiedEntries, carryPath } from "./api.service";
 import { isInAnotherEnvironment } from "./environment.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
+import { getInformationName } from "./resourceObject.service";
 import { canHaveWays, getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getConnectionsBetween, getHolderIds, isConnectionInAnotherEnvironment, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -81,7 +82,8 @@ async function getFlowConnection(user: User, flow: { sourceId: string, targetId:
 async function checkConnectionAllows(user: User, connection: Connection, path: InformationPath) {
     const allows = await getConnectionAllows(user, connection);
     if(!allows(path)) {
-        throw new Error(`This ${path[path.length - 1]!.kind} cannot go through this connection: add it to what the connection carries first`);
+        const { kind, informationId } = path[path.length - 1]!;
+        throw new Error(`${await getInformationName(user, kind, informationId)} cannot go through this connection: add it to what the connection carries first`);
     }
     return allows;
 }
@@ -206,7 +208,7 @@ interface FlowRoute {
     connectionId: string | null;
 }
 
-function findFlowsFrom(user: User, sourceEntryId: string, { target, connectionId }: FlowRoute) {
+function findFlowsFrom(user: User, sourceEntryId: string, { target, connectionId }: Pick<FlowRoute, 'target' | 'connectionId'>) {
     return InformationFlow.find({
         environmentId: user.environmentId,
         'source.entryId': sourceEntryId,
@@ -393,23 +395,39 @@ async function copyComesFrom(user: User, { target, source }: ComesFrom, { entry,
     return flows[0]!;
 }
 
-// Moves the flow to another connection between the same two; an object with what is in it
-export async function setFlowConnection(user: User, flowId: string, connectionId: string) {
+// Moves the flow to another connection between the same two; an object with the flows of what is in it. What goes along
+// in an object does not move on its own, so the two never come through different connections. Refused when the
+// connection does not let everything through (nothing is added to its api), or when one of them already goes there
+// through it.
+// Run it in a transaction (runInTransaction): the flows are moved first, and checked where they are then
+export async function moveFlowToConnection(user: User, flowId: string, connectionId: string) {
     const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return undefined;
-
-    const path: InformationPath = [{ kind: flow.kind, informationId: flow.informationId.toString() }];
-    const allows = await checkFlowConnection(user, { path, sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
-    const contentFlows = await getContentFlows(user, flow);
-    // The objects around the one that moves do not go along
-    const around = (await getFlowPath(user, flow)).length - 1;
-    for(const content of contentFlows) {
-        if(!allows((await getFlowPath(user, content)).slice(around))) throw new Error("Not everything in the object can go through this connection: add it to what the connection carries first");
+    if((await getFlowPath(user, flow)).length > 1) {
+        throw new Error(`${await getInformationName(user, flow.kind, flow.informationId.toString())} goes along in an object: move the object instead`);
     }
-    await InformationFlow.updateMany({ _id: { $in: contentFlows.map((content) => content._id) } }, { $set: { connectionId } });
-    flow.connectionId = connectionId as any;
-    await flow.save();
-    return flow;
+    const connection = await getFlowConnection(user, { sourceId: flow.source.resourceId.toString(), targetId: flow.target.resourceId.toString() }, connectionId);
+
+    const movedIds = [flow, ...await getContentFlows(user, flow)].map((moved) => moved._id);
+    await InformationFlow.updateMany({ _id: { $in: movedIds }, environmentId: user.environmentId }, { $set: { connectionId } });
+
+    const movedFlows = await InformationFlow.find({ _id: { $in: movedIds }, environmentId: user.environmentId });
+    for(const moved of movedFlows) {
+        await checkConnectionAllows(user, connection, await getFlowPath(user, moved));
+        await checkOnlyFlowThere(user, moved);
+    }
+    return movedFlows.find((moved) => moved.id === flow.id);
+}
+
+// The same entry goes to the same data section through one connection only once
+async function checkOnlyFlowThere(user: User, flow: IInformationFlow & { _id: Types.ObjectId }) {
+    const { dataSection } = flow.target;
+    const resourceId = flow.target.resourceId.toString();
+    const flowsThere = await findFlowsFrom(user, flow.source.entryId.toString(), { target: { resourceId, dataSection }, connectionId: flow.connectionId?.toString() ?? null });
+    if(flowsThere.every((there) => there._id.equals(flow._id))) return;
+    const name = await getInformationName(user, flow.kind, flow.informationId.toString());
+    const target = await findResource(user, resourceId);
+    throw new Error(`${name} already goes from there to the ${dataSection} of ${target?.name} through this connection`);
 }
 
 // Only the flows go, for an object with the flows of everything that went along in it (worked out before any of them is

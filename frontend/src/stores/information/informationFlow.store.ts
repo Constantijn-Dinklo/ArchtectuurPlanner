@@ -111,11 +111,9 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return byInformation.value.get(informationId) ?? [];
     }
 
-    // Moves the flow to another connection between the same two resources
-    async function setFlowConnection(flowId: string, connectionId: string) {
-        const res = await api.patch<InformationFlow>(`/informationFlows/${flowId}`, { connectionId });
-        const flow = flows.value.find(existing => existing.id === flowId);
-        if(flow) Object.assign(flow, res.data);
+    // Moves the flow to another connection between the same two resources, an object with everything in it
+    function moveFlowToConnection(flowId: string, connectionId: string) {
+        return actionStore.run(() => api.patch(`/informationFlows/${flowId}`, { connectionId }));
     }
 
     // Adding a flow by hand also changes the receiver (the inputs of an application, the columns of a table, what an
@@ -140,5 +138,5 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return actionStore.run(() => api.post('/informationFlows/removeBetween', { sourceId, targetId }));
     }
 
-    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, comeFrom, removeFlows, removeFlowsBetween };
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, moveFlowToConnection, addFlow, comeFrom, removeFlows, removeFlowsBetween };
 });

@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, addInformationFlow, removeFlowsBetween, removeInformationFlows, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
+import { addComesFrom, addInformationFlow, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, ChosenWay } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 import { getDirection } from "./getDirection";
@@ -118,13 +118,15 @@ router.post('/removeBetween', async (req: AuthenticatedRequest, res: Response) =
     }
 });
 
-// Moves the flow to another connection between the same two resources
+// Moves the flow to another connection between the same two resources, an object with everything in it: { connectionId }
 router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        if(typeof req.body.connectionId !== 'string') throw new Error("Choose a connection");
-        const updated = await setFlowConnection(getUser(req), req.params.id as string, req.body.connectionId);
-        if(!updated) return res.status(404).json({ error: "Flow not found" });
-        res.json(updated);
+        const user = getUser(req);
+        const { connectionId } = req.body;
+        if(typeof connectionId !== 'string') throw new Error("Choose a connection");
+        const moved = await runInTransaction(() => moveFlowToConnection(user, req.params.id as string, connectionId));
+        if(!moved) return res.status(404).json({ error: "This information no longer goes there" });
+        res.json(moved);
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

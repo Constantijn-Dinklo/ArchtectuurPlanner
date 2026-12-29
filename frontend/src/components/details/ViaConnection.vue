@@ -1,5 +1,5 @@
 <script setup lang="ts">
-    import { computed } from 'vue';
+    import { computed, nextTick } from 'vue';
     import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
     import { useConnectionStore } from '../../stores/connection.store';
     import { getSeverity } from '../../services/informationProblems.service';
@@ -31,8 +31,12 @@
         informationSourceService.getCarryingConnections(props.flow.source.resourceId, props.flow.target.resourceId)
     );
 
-    function choose(connectionId: string) {
-        informationFlowStore.setFlowConnection(props.flow.id, connectionId);
+    // The browser shows the choice right away. When it is refused the flow does not change, so nothing is drawn again:
+    // the dropdown is put back to the connection the flow goes through
+    async function choose(select: HTMLSelectElement) {
+        await informationFlowStore.moveFlowToConnection(props.flow.id, select.value);
+        await nextTick();
+        select.value = props.flow.connectionId ?? '';
     }
 </script>
 
@@ -44,7 +48,7 @@
         :value="flow.connectionId ?? ''"
         title="The connection this information comes through"
         @click.stop
-        @change="choose(($event.target as HTMLSelectElement).value)"
+        @change="choose($event.target as HTMLSelectElement)"
     >
         <option
             v-for="candidate in candidates"

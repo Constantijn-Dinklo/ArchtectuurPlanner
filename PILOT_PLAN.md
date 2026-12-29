@@ -101,7 +101,7 @@ The operations:
 - [ ] 5. **Send everything that was picked in one go**, both groups of the picker together. When one pick is refused nothing is sent, and the message names it
   - The same information twice among what is "already here" (a loose `email`, and an `email` in a Form) is refused with a message, no longer skipped
   - What is already here is either **linked again** (the other end has the information already, only a flow is made) or **comes from** there (the information is added to the other end). The picker shows for each one which of the two it is, and the request says it too. When that is no longer right, because someone else changed it in the meantime, it is refused
-- [ ] 6. **Move to another connection**: an object with what goes along in it. Refused when the api does not carry it, and when the same flow is already there (not checked now). Linking again keeps adding to the api
+- [x] 6. **Move to another connection**: an object with what goes along in it, which never moves on its own. Refused when the api does not carry it, and when the same flow is already there. Linking again keeps adding to the api
 - [x] 7. **Remove an item from the list**: all flows it stands for
 - [x] 8. **"Comes from"** does the same as before, but in a transaction: the code that undid it by hand is gone
 
@@ -114,7 +114,7 @@ The frontend:
 
 And:
 - [ ] 12. HTTP tests for each operation, also for a refused one: nothing has changed then
-- [ ] 13. Take out what this solves: the bug in Step 3, and the last rare case (two picks of the same information)
+- [ ] 13. Take out what this solves: the last rare case (two picks of the same information)
 
 ## Step 3: Entries and flow records, each with one owner
 
@@ -124,9 +124,6 @@ In the backend, `informationFlow`, `resource`, `api` and `connection` (services)
 - [ ] 2. Move the entry tree (children, what is within, path, copy) to a module without database work, with tests that need no MongoDB
 - [ ] 3. Let one module own all flow records: what goes along with a flow, and what must go when something else goes
 - [ ] 4. Let `resource`, `connection` and `api` use that module, without imports back. The existing HTTP tests should keep passing unchanged, apart from what 1 changes
-
-A bug that Step 2 should solve (operation 6, and the reload in 9). Check that it is gone:
-- [ ] **Moving an object to another connection leaves the screen out of date**: the backend moves the flows in the object too, but `setFlowConnection` in the store only updates the one flow. A refused move shows no message
 
 ## Step 4: "Where can this come from, and which way?" in one place
 
