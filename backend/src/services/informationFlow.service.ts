@@ -427,8 +427,8 @@ export async function removeInformationFlows(user: User, flowIds: string[]) {
     await removeWithContents(user, await InformationFlow.find({ _id: { $in: flowIds }, environmentId: user.environmentId }));
 }
 
-// What is removed between two resources goes in one direction, so it has to be clear which two
-async function checkBothResources(user: User, { sourceId, targetId }: Direction) {
+// Refuses a direction inside one resource, or with a resource of another environment. One that is already gone is fine
+async function checkDirection(user: User, { sourceId, targetId }: Direction) {
     if(sourceId === targetId) throw new Error("Choose two different resources");
     if(await isInAnotherEnvironment(user, Resource, [sourceId, targetId])) throw new Error("This resource is in another environment");
 }
@@ -437,7 +437,7 @@ async function checkBothResources(user: User, { sourceId, targetId }: Direction)
 // "Sends to"). The connection stays, also without flows, and so do the entries at both ends. What is already gone, also
 // one of the two resources, counts as removed
 export async function removeFlowsBetween(user: User, direction: Direction) {
-    await checkBothResources(user, direction);
+    await checkDirection(user, direction);
     await InformationFlow.deleteMany({ environmentId: user.environmentId, 'source.resourceId': direction.sourceId, 'target.resourceId': direction.targetId });
 }
 
@@ -474,7 +474,7 @@ export async function removeWay(user: User, connectionId: string) {
 // database or file location those of its tables or files. What is already gone, also one of the two resources, counts
 // as removed
 export async function disconnectResources(user: User, direction: Direction) {
-    await checkBothResources(user, direction);
+    await checkDirection(user, direction);
     for(const connection of await getConnectionsBetween(user, direction.sourceId, direction.targetId)) {
         await deleteConnectionWithFlows(user, connection.id);
     }
