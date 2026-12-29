@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import api from "../helpers/axios";
-import { shareRequest } from "../helpers/mergeById";
+import { mergeById, shareRequest } from "../helpers/mergeById";
 import { useToast } from "primevue";
 import { refreshAfterChange } from "../services/refresh";
 import type { Entry, Kind } from "../types/resource.type";
@@ -25,7 +25,7 @@ export const useApiStore = defineStore('api', () => {
     // Shared, so an answer from before a change never comes after the one from after it
     const fetchApis = shareRequest(async () => {
         const res = await api.get<Api[]>('/apis');
-        apis.value = res.data;
+        apis.value = mergeById(apis.value, res.data);
     });
 
     async function commitApi(ownerId: string, url: string){

@@ -161,6 +161,7 @@ Cases that seldom happen and are easy to break without noticing. Check them now 
 
 - [ ] **Two connections the same way between the same two**: nothing in the backend (`createConnection`, `updateConnection`) refuses a second connection through the same api, or a second `unknown` or `undecided` one, from App A to App B. Two undecided ones each get their own options in the dropdown, with the same labels. The Receives from picker and the "Where does it come from?" dropdown do not offer a way that is already taken, so it only happens through the api directly
 - [ ] **Two picks of the same information in the Receives from "comes from" group**: e.g. two loose `email` entries, or a loose `email` and an object with `email` in it. The first copies `email` into App A, after which the second can neither come from there nor be linked again (App A's `email` already sends to App B) and is skipped without a message
+- [ ] **The database drops while an action is being saved**: the routes answer every error with a 400, also one of the database itself. The screen then shows it as refused, while it may have been saved. An error that is not a refusal should be a 500: the frontend already says of those that it is not known
 
 ## Questions to the user (later)
 

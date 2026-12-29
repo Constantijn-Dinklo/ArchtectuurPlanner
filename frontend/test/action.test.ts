@@ -74,14 +74,15 @@ describe('an action that is refused', () => {
 describe('an action without an answer', () => {
     it.each([
         ['the network drops', 'no answer' as const],
-        ['something between the browser and the backend gives up waiting', { status: 504 }]
+        ['something between the browser and the backend gives up waiting', { status: 504 }],
+        ['the request took too long', { status: 408 }]
     ])('says that it is not known whether it was saved, and shows what is stored: %s', async (_, reply) => {
         fakeBackend(() => reply).stored = CHANGED;
 
         expect(await run()).toBe('unknown');
 
         expect(getShownIds()).toEqual(ALL_CHANGED);
-        expect(messages).toEqual(['It is not known whether this was saved. The screen shows what is stored now']);
+        expect(messages).toEqual(['It is not known whether this was saved. The screen shows what is stored now, but that can still change']);
     });
 });
 
