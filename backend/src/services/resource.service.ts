@@ -402,7 +402,7 @@ async function pullEntries(user: User, resourceId: string, dataSection: DataSect
 // What a resource no longer holds in a data section, no longer flows into or out of it. An object goes with everything
 // in it. The connections stay, and so
 // does the information that a flow from there brought further: it warns there that nothing brings it any more
-export async function removeEntry(user: User, resourceId: string, dataSection: DataSection, entryId: string) {
+async function removeEntry(user: User, resourceId: string, dataSection: DataSection, entryId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource) return;
     const entryIds = [new Types.ObjectId(entryId), ...getEntriesWithin(getEntries(resource, dataSection), entryId).map((entry) => entry.entryId)];

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import mongoose from 'mongoose';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 
 // From App B, say that a field or object it has (that nothing brings yet) comes from somewhere it is not yet
@@ -588,5 +589,91 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(refused.body.error).toMatch(/only holds fields/);
         expect(await getDataSection(table, 'contains')).toEqual([]);
         expect(await getFlows()).toEqual([]);
+    });
+
+    describe('when it fails half way', () => {
+        // Everything is checked before the first change, so no request fails half way by itself. Here the database refuses
+        // the flow of one piece of information, after the way was chosen and the information was copied
+        async function refuseFlowOf(informationId: string) {
+            await mongoose.connection.db!.command({
+                collMod: 'informationflows',
+                validator: { informationId: { $ne: new mongoose.Types.ObjectId(informationId) } }
+            });
+        }
+
+        afterEach(async () => {
+            await mongoose.connection.db!.command({ collMod: 'informationflows', validator: {} });
+        });
+
+        async function readEverything() {
+            const read = async (path: string) => (await client.get(path).expect(200)).body;
+            return {
+                resources: await read('/resources'),
+                flows: await read('/informationFlows'),
+                connections: await read('/connections'),
+                apis: await read('/apis')
+            };
+        }
+
+        it('leaves an undecided connection undecided, and everything else as it was', async () => {
+            const appA = await addResource('application', 'App A');
+            const appB = await addResource('application', 'App B');
+            const connectionId = await connectUndecided(appA, appB);
+            const form = await addEntry(appB, 'input', 'object', 'Form');
+            const email = await addEntry(appB, 'input', 'field', 'email', form.entryId);
+            const before = await readEverything();
+            await refuseFlowOf(email.informationId);
+
+            await client.post('/informationFlows/comesFrom', {
+                target: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+                source: { resourceId: appA, dataSection: 'output' },
+                connectionId,
+                way: { kind: 'unknown' }
+            }).expect(400);
+
+            expect(await getConnection(connectionId)).toMatchObject({ kind: 'undecided' });
+            expect(await readEverything()).toEqual(before);
+        });
+
+        it('leaves the api with what it carried before', async () => {
+            const appA = await addResource('application', 'App A');
+            const appB = await addResource('application', 'App B');
+            const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
+            const order = await addField(appA, 'output', 'order');
+            await client.post(`/apis/${api.id}/information`, { kind: 'field', informationId: order.fieldId }).expect(201);
+            const connectionId = await connectUndecided(appA, appB);
+            const form = await addEntry(appB, 'input', 'object', 'Form');
+            const email = await addEntry(appB, 'input', 'field', 'email', form.entryId);
+            const before = await readEverything();
+            await refuseFlowOf(email.informationId);
+
+            await client.post('/informationFlows/comesFrom', {
+                target: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+                source: { resourceId: appA, dataSection: 'output' },
+                connectionId,
+                way: { kind: 'api', apiId: api.id }
+            }).expect(400);
+
+            expect(await getApiInformation(api.id)).toEqual([expect.objectContaining({ informationId: order.fieldId })]);
+            expect(await readEverything()).toEqual(before);
+        });
+    });
+
+    it('happens once when it is asked twice at the same time', async () => {
+        const appA = await addResource('application', 'App A');
+        const appB = await addResource('application', 'App B');
+        const connectionId = await connect(appA, appB);
+        const email = await addField(appB, 'input', 'email');
+        const ask = () => comesFrom(
+            { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            { resourceId: appA, dataSection: 'output' },
+            connectionId
+        );
+
+        const answers = await Promise.all([ask(), ask()]);
+
+        expect(answers.map((answer) => answer.status).sort()).toEqual([201, 400]);
+        expect(await getDataSection(appA, 'output')).toHaveLength(1);
+        expect(await getFlows()).toHaveLength(1);
     });
 });

@@ -1,5 +1,6 @@
 import express, { Router, Response } from "express";
 
+import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
 import { addComesFrom, addInformationFlow, removeInformationFlow, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
@@ -74,12 +75,14 @@ router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
         const target = getEnd(req.body.target);
         if(!target.entryId) throw new Error("Choose the information it is about");
         const { resourceId, dataSection } = getEnd(req.body.source);
-        const flow = await addComesFrom(getUser(req), {
+        const user = getUser(req);
+        const comesFrom = {
             target: { resourceId: target.resourceId, dataSection: target.dataSection, entryId: target.entryId },
             source: { resourceId, dataSection },
             connectionId: typeof req.body.connectionId === 'string' ? req.body.connectionId : null,
             way: getWay(req.body.way)
-        });
+        };
+        const flow = await runInTransaction(() => addComesFrom(user, comesFrom));
         res.status(201).json(flow);
     }
     catch(err: any) {

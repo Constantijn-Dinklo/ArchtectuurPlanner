@@ -11,11 +11,13 @@ cd frontend
 npm run dev
 
 ## Run backend
+MongoDB has to be a replica set: the backend uses transactions, which do not work without one (see `docs/adr/0001-transactions-need-a-replica-set.md`). MongoDB Atlas always is one. A local MongoDB is one when it is started with `mongod --replSet rs0`, and `rs.initiate()` is run once in `mongosh`; then add `?replicaSet=rs0` to `MONGO_URI`.
+
 cd backend
 npm run dev
 
 ## Test backend
-The tests call the backend in-process against an in-memory MongoDB, so no running server, database or `.env` is needed. The first run downloads MongoDB once.
+The tests call the backend in-process against an in-memory MongoDB (a replica set of one), so no running server, database or `.env` is needed. The first run downloads MongoDB once.
 
 cd backend
 npm test
@@ -33,4 +35,4 @@ cd frontend
 npm run build
 
 ## Run backend in production
-The backend needs the address of the frontend in `CORS_ORIGINS`, and `NODE_ENV=production`. See `backend/.env.example` for all settings.
+The backend needs a MongoDB that is a replica set (see Run backend), the address of the frontend in `CORS_ORIGINS`, and `NODE_ENV=production`. See `backend/.env.example` for all settings.

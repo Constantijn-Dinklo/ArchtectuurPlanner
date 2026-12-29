@@ -2,9 +2,9 @@ import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
 import { IEntry, IResource } from "../models/resource.model";
-import { carryCopiedEntries, carryPath, removeCarriedEntries } from "./api.service";
+import { carryCopiedEntries, carryPath } from "./api.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
-import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, removeEntry, InformationPath } from "./resource.service";
+import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -285,9 +285,9 @@ export interface ComesFrom {
 }
 
 // "Comes from" (copyComesFrom). Everything about the entry and the sender is checked first. Then, through a connection of
-// which the way is not chosen yet, the chosen way fills it, the same way choosing an api in Receives from does; when the
-// information then still cannot come from there, the connection goes back to not chosen. A way is refused for a
-// connection that already has one, and where no connection is gone through
+// which the way is not chosen yet, the chosen way fills it, the same way choosing an api in Receives from does. A way is
+// refused for a connection that already has one, and where no connection is gone through.
+// Run it in a transaction (runInTransaction): when it fails half way, nothing here takes back what was already changed
 export async function addComesFrom(user: User, comesFrom: ComesFrom) {
     const checked = await checkComesFrom(user, comesFrom);
     const { way, source, target } = comesFrom;
@@ -298,14 +298,7 @@ export async function addComesFrom(user: User, comesFrom: ComesFrom) {
     if(getConnectionKindRule(connection.kind).carriesInformation) throw new Error("The way of this connection is already chosen");
 
     await updateConnection(user, connectionId, way);
-    try {
-        return await copyComesFrom(user, comesFrom, checked);
-    }
-    catch(err) {
-        // What went wrong is what people need to know, also when going back fails
-        await updateConnection(user, connectionId, { kind: connection.kind }).catch(() => undefined);
-        throw err;
-    }
+    return copyComesFrom(user, comesFrom, checked);
 }
 
 // The entry is still there and nothing brings it yet, the information may go from the sender's data section into it,
@@ -366,46 +359,31 @@ async function copyComesFrom(user: User, { target, source }: ComesFrom, { entry,
         : undefined;
     // Through an api the people chose it: what is copied goes in the api as well, so it may go through
     const apiId = connection && getConnectionKindRule(connection.kind).throughApiOfSource && 'apiId' in connection ? connection.apiId : null;
-    const checkCopiesMayGoThrough = async () => {
-        if(!connection) return;
-        for(const copiedPath of paths.values()) await checkConnectionAllows(user, connection, copiedPath);
-    };
-    // Before anything changes, unless what is copied is added to the api first
-    if(!apiId) await checkCopiesMayGoThrough();
 
     const copies: IEntry[] = [];
     const copyIds = new Map<string, string>();
-    let carriedIds: Types.ObjectId[] = [];
-    try {
-        for(const copiedEntry of toCopy) {
-            const entryId = copiedEntry.entryId.toString();
-            const parentCopyId = copiedEntry === entry ? sendingObjectId : copyIds.get(copiedEntry.parentEntryId!.toString())!;
-            const copyId = await pushEntry(user, source.resourceId, source.dataSection, copiedEntry.kind, copiedEntry.informationId.toString(), parentCopyId);
-            copyIds.set(entryId, copyId);
-            copies.push({ entryId: new Types.ObjectId(copyId), kind: copiedEntry.kind, informationId: copiedEntry.informationId, parentEntryId: parentCopyId ? new Types.ObjectId(parentCopyId) : null });
-        }
-        if(apiId) {
-            carriedIds = await carryCopiedEntries(user, apiId, objectPath, copies);
-            await checkCopiesMayGoThrough();
-        }
-        const route: FlowRoute = {
-            source: { resourceId: source.resourceId, dataSection: source.dataSection },
-            target: { resourceId: target.resourceId, dataSection: target.dataSection },
-            connectionId: throughConnectionId
-        };
-        const flows = [];
-        for(const copiedEntry of toCopy) {
-            const entryId = copiedEntry.entryId.toString();
-            flows.push(await insertFlow(user, copiedEntry.kind, copiedEntry.informationId.toString(), route, copyIds.get(entryId)!, entryId));
-        }
-        return flows[0]!;
+    for(const copiedEntry of toCopy) {
+        const entryId = copiedEntry.entryId.toString();
+        const parentCopyId = copiedEntry === entry ? sendingObjectId : copyIds.get(copiedEntry.parentEntryId!.toString())!;
+        const copyId = await pushEntry(user, source.resourceId, source.dataSection, copiedEntry.kind, copiedEntry.informationId.toString(), parentCopyId);
+        copyIds.set(entryId, copyId);
+        copies.push({ entryId: new Types.ObjectId(copyId), kind: copiedEntry.kind, informationId: copiedEntry.informationId, parentEntryId: parentCopyId ? new Types.ObjectId(parentCopyId) : null });
     }
-    catch(err) {
-        const copyId = copyIds.get(target.entryId);
-        if(copyId) await removeEntry(user, source.resourceId, source.dataSection, copyId);
-        if(carriedIds.length) await removeCarriedEntries(user, apiId!, carriedIds);
-        throw err;
+    if(apiId) await carryCopiedEntries(user, apiId, objectPath, copies);
+    if(connection) {
+        for(const copiedPath of paths.values()) await checkConnectionAllows(user, connection, copiedPath);
     }
+    const route: FlowRoute = {
+        source: { resourceId: source.resourceId, dataSection: source.dataSection },
+        target: { resourceId: target.resourceId, dataSection: target.dataSection },
+        connectionId: throughConnectionId
+    };
+    const flows = [];
+    for(const copiedEntry of toCopy) {
+        const entryId = copiedEntry.entryId.toString();
+        flows.push(await insertFlow(user, copiedEntry.kind, copiedEntry.informationId.toString(), route, copyIds.get(entryId)!, entryId));
+    }
+    return flows[0]!;
 }
 
 // Moves the flow to another connection between the same two; an object with what is in it

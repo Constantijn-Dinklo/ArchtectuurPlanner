@@ -171,12 +171,13 @@ export async function updateConnection(user: User, connectionId: string, body: a
     for(const flow of flows) if(!allows(await getFlowPath(user, flow))) blocked++;
     if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go this way: remove them first, or choose another way`);
 
-    // The new kind decides which fields the connection has: checked with its own schema, then stored in place
+    // The new kind decides which fields the connection has: checked with its own schema, then stored in place.
+    // Through the model, not the native collection: only then it is part of a transaction (config/transaction.ts)
     const replacement = new CONNECTION_MODELS[input.kind]({ _id: document._id, environmentId: document.environmentId, ...input });
     await replacement.validate();
-    await Connection.collection.replaceOne(
+    await Connection.replaceOne(
         { _id: document._id },
-        { ...replacement.toObject(), createdAt: document.get('createdAt'), updatedAt: new Date() }
+        { ...replacement.toObject(), createdAt: document.get('createdAt') }
     );
     return getConnection(user, connectionId);
 }

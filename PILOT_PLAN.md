@@ -92,7 +92,7 @@ One click is now often a loop of requests in the browser, so it can stop halfway
 Transactions need a replica set, which Atlas always is: see `docs/adr/0001-transactions-need-a-replica-set.md`. Other actions that take more than one request are in Later.
 
 First:
-- [ ] 1. Transactions in the backend, and a replica set for the tests (`test/setup/database.ts`). Mongoose can pass the transaction along by itself (`transactionAsyncLocalStorage`), but not to `Connection.collection.replaceOne` in `updateConnection`, which goes around Mongoose
+- [x] 1. Transactions in the backend, and a replica set for the tests (`test/setup/database.ts`). A route runs its operation with `runInTransaction` (`config/transaction.ts`)
 
 The operations:
 - [ ] 2. **Remove a table or file from the section**: the flows between this resource and that table or file go, in this direction. The connection stays, and so do the flows of the table or file with other resources
@@ -103,7 +103,7 @@ The operations:
   - What is already here is either **linked again** (the other end has the information already, only a flow is made) or **comes from** there (the information is added to the other end). The picker shows for each one which of the two it is, and the request says it too. When that is no longer right, because someone else changed it in the meantime, it is refused
 - [ ] 6. **Move to another connection**: an object with what goes along in it. Refused when the api does not carry it, and when the same flow is already there (not checked now). Linking again keeps adding to the api
 - [ ] 7. **Remove an item from the list**: all flows it stands for
-- [ ] 8. **"Comes from"** does the same as now, but in a transaction: the code that undoes it by hand goes away
+- [x] 8. **"Comes from"** does the same as before, but in a transaction: the code that undid it by hand is gone
 
 For 2, 3, 4 and 7: what is already gone counts as removed, and is not an error.
 
@@ -114,7 +114,7 @@ The frontend:
 
 And:
 - [ ] 12. HTTP tests for each operation, also for a refused one: nothing has changed then
-- [ ] 13. Take out what this solves: the two bugs in Step 3, and the last two rare cases (an undecided connection that fails half way, two picks of the same information)
+- [ ] 13. Take out what this solves: the two bugs in Step 3, and the last rare case (two picks of the same information)
 
 ## Step 3: Entries and flow records, each with one owner
 
@@ -160,8 +160,6 @@ The rules are in both `backend/src/types/` (`resource.type.ts`, `connection.type
 Cases that seldom happen and are easy to break without noticing. Check them now and then, by hand or with a test.
 
 - [ ] **Two connections the same way between the same two**: nothing in the backend (`createConnection`, `updateConnection`) refuses a second connection through the same api, or a second `unknown` or `undecided` one, from App A to App B. Two undecided ones each get their own options in the dropdown, with the same labels. The Receives from picker and the "Where does it come from?" dropdown do not offer a way that is already taken, so it only happens through the api directly
-- [ ] **"Comes from" through an undecided connection that fails half way**: the connection goes back to `undecided`. Going back is refused when a flow is left on the connection; the original error is still reported, but the connection then keeps its new way with nothing on it
-
 - [ ] **Two picks of the same information in the Receives from "comes from" group**: e.g. two loose `email` entries, or a loose `email` and an object with `email` in it. The first copies `email` into App A, after which the second can neither come from there nor be linked again (App A's `email` already sends to App B) and is skipped without a message
 
 ## Questions to the user (later)

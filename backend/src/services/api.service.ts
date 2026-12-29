@@ -78,7 +78,7 @@ export async function addApiInformation(user: User, apiId: string, kind: Kind, i
 
 // Entries the owner just got (by "comes from") go into the api as well, exactly these: the first one in the object at
 // the path in the api (loose without one), the others in the copies of the ones before them. What the api already
-// carries there stays as it is. Returns the entry ids it added, to take them out again when the rest fails
+// carries there stays as it is
 export async function carryCopiedEntries(user: User, apiId: string, objectPath: InformationPath, copied: IEntry[]) {
     const entries = [...(await getExistingApi(user, apiId)).information];
     const [object] = objectPath.length ? findByPath(entries, objectPath) : [];
@@ -97,7 +97,6 @@ export async function carryCopiedEntries(user: User, apiId: string, objectPath: 
         apiEntryIds.set(entry.entryId.toString(), carried.entryId);
     }
     await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $push: { information: { $each: added } } });
-    return added.map((entry) => entry.entryId);
 }
 
 // Linking an entry again through the api, by hand: when the api does not carry the information at the end of the path
@@ -111,11 +110,6 @@ export async function carryPath(user: User, apiId: string, path: InformationPath
     if(objectPath.length && !object) throw new Error("The object it goes in is not in the api");
     const { kind, informationId } = path[path.length - 1]!;
     await addApiInformation(user, apiId, kind, informationId, object?.entryId.toString() ?? null);
-}
-
-// Takes out entries that were just added (carryCopiedEntries), without touching the flows
-export async function removeCarriedEntries(user: User, apiId: string, entryIds: Types.ObjectId[]) {
-    await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $pull: { information: { entryId: { $in: entryIds } } } });
 }
 
 // The api no longer carries it, an object with everything in it. Then it no longer goes through its connections either
