@@ -592,7 +592,7 @@ describe('information that comes from somewhere it is not yet', () => {
     });
 
     describe('when it fails half way', () => {
-        // Everything is checked before the first change, so no request fails half way by itself. Here the database refuses
+        // Nearly everything is checked before the first change, so a request seldom fails half way. Here the database refuses
         // the flow of one piece of information, after the way was chosen and the information was copied
         async function refuseFlowOf(informationId: string) {
             await mongoose.connection.db!.command({
