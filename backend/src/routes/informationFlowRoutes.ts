@@ -6,6 +6,7 @@ import InformationFlow from "../models/information/informationFlow.model";
 import { addComesFrom, addInformationFlow, removeFlowsBetween, removeInformationFlows, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
+import { getDirection } from "./getDirection";
 
 const router: Router = express.Router();
 
@@ -108,9 +109,8 @@ router.post('/remove', async (req: AuthenticatedRequest, res: Response) => {
 router.post('/removeBetween', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
-        const { sourceId, targetId } = req.body;
-        if(typeof sourceId !== 'string' || typeof targetId !== 'string') throw new Error("Choose both resources");
-        await runInTransaction(() => removeFlowsBetween(user, { sourceId, targetId }));
+        const direction = getDirection(req.body);
+        await runInTransaction(() => removeFlowsBetween(user, direction));
         res.json({ message: "Flows removed" });
     }
     catch(err: any) {

@@ -10,6 +10,7 @@ import {
     updateConnection
 } from "../services/connection.service";
 import { deleteConnectionWithFlows, disconnectResources, removeWay } from "../services/informationFlow.service";
+import { getDirection } from "./getDirection";
 
 const router: Router = express.Router();
 
@@ -60,9 +61,8 @@ router.post('/removeWay', async (req: AuthenticatedRequest, res: Response) => {
 router.post('/disconnect', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
-        const { sourceId, targetId } = req.body;
-        if(typeof sourceId !== 'string' || typeof targetId !== 'string') throw new Error("Choose both resources");
-        await runInTransaction(() => disconnectResources(user, { sourceId, targetId }));
+        const direction = getDirection(req.body);
+        await runInTransaction(() => disconnectResources(user, direction));
         res.json({ message: "Resources disconnected" });
     }
     catch(err: any) {

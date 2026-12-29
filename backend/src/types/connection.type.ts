@@ -73,6 +73,12 @@ export function allowsEnds(kind: ConnectionKind, sourceType: ResourceType, targe
     return !getKindProblem(kind, sourceType, targetType);
 }
 
+// Whether there can be several ways from the one to the other, each a connection of its own, or none chosen yet
+// (undecided). A database or file location has one connection in each direction instead
+export function canHaveWays(sourceType: ResourceType, targetType: ResourceType) {
+    return allowsEnds('undecided', sourceType, targetType);
+}
+
 // The kind two resources get when they are connected without saying how: a database connection when a database is
 // involved, a file connection for a file location, otherwise undecided. Unknown when none of these fits
 export function getKindWhenConnecting(sourceType: ResourceType, targetType: ResourceType): ConnectionKind {

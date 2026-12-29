@@ -6,7 +6,7 @@ import { carryCopiedEntries, carryPath } from "./api.service";
 import { isInAnotherEnvironment } from "./environment.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
-import { allowsEnds, getConnectionKindRule } from "../types/connection.type";
+import { canHaveWays, getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getConnectionsBetween, getHolderIds, isConnectionInAnotherEnvironment, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
 import { Kind } from "../types/information.type";
@@ -33,7 +33,7 @@ import { Kind } from "../types/information.type";
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
 // From one resource to another
-interface Direction {
+export interface Direction {
     sourceId: string;
     targetId: string;
 }
@@ -458,14 +458,14 @@ export async function deleteConnectionWithFlows(user: User, connectionId: string
 }
 
 // Removes one way from one resource to another, with the flows through it. When it was the last connection in this
-// direction the two stay connected as undecided, so another way can be chosen. Only between resources that can be
-// undecided: a database or file location has one connection, not ways. What is already gone counts as removed
+// direction the two stay connected as undecided, so another way can be chosen. Only between resources that can
+// have ways (canHaveWays). What is already gone counts as removed
 export async function removeWay(user: User, connectionId: string) {
     if(await isConnectionInAnotherEnvironment(user, connectionId)) throw new Error("This connection is in another environment");
     const connection = await getConnection(user, connectionId);
     if(!connection) return;
     const { source, target } = connection;
-    if(!allowsEnds('undecided', source.type, target.type)) throw new Error("This connection is not one of several ways: remove the connected resource instead");
+    if(!canHaveWays(source.type, target.type)) throw new Error("This connection is not one of several ways: remove the connected resource instead");
     await deleteConnectionWithFlows(user, connectionId);
     await connectParts(user, source.id, target.id);
 }
