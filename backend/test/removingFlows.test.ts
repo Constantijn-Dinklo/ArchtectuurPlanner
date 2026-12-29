@@ -77,7 +77,7 @@ describe('removing a flow', () => {
         const [output, input] = [await getDataSection(appA, 'output'), await getDataSection(appB, 'input')];
         expect(input).toHaveLength(1);
 
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         expect(await getFlows()).toEqual([]);
         expect(await getDataSection(appA, 'output')).toEqual(output);
@@ -87,7 +87,7 @@ describe('removing a flow', () => {
     it('lets the entry that was kept be linked again', async () => {
         const { appA, appB, connectionId, email, flow } = await sendEmail();
         const { entryId } = flow.target;
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         await client.post(`/resources/${appB}/information/input/fields`, {
             informationField: { informationFieldId: email.informationId, source: { resourceId: appA, dataSection: 'output' }, connectionId, entryId }
@@ -102,7 +102,7 @@ describe('removing a flow', () => {
         const appC = await addResource('application', 'App C');
         const connectionId = await connect(appC, appB);
         const { entryId } = flow.target;
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         await client.post('/informationFlows/comesFrom', {
             target: { resourceId: appB, dataSection: 'input', entryId },
@@ -119,7 +119,7 @@ describe('removing a flow', () => {
 
     it('lets the entry that was kept be removed by hand', async () => {
         const { appB, flow } = await sendEmail();
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         await client.delete(`/resources/${appB}/information/input/${flow.target.entryId}`).expect(200);
 
@@ -138,7 +138,7 @@ describe('removing a flow', () => {
         expect(input).toHaveLength(3);
         expect(await getFlows()).toHaveLength(3);
 
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         expect(await getFlows()).toEqual([]);
         expect(await getDataSection(appA, 'output')).toEqual(output);
@@ -162,7 +162,7 @@ describe('removing a flow', () => {
         const forwarded = await forward(email.informationId, { resourceId: appB, dataSection: 'input' }, { resourceId: appB, dataSection: 'output' });
         expect(forwarded.source.entryId).toBe(flow.target.entryId);
 
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         expect(await getFlows()).toEqual([forwarded]);
         expect(await getDataSection(appB, 'output')).toEqual([expect.objectContaining({ entryId: forwarded.target.entryId })]);
@@ -174,7 +174,7 @@ describe('removing a flow', () => {
         const email = await addNew(app, 'output', 'field', 'email');
         const flow = await forward(email.informationId, { resourceId: app, dataSection: 'output' }, { resourceId: endpoint, dataSection: 'uses' });
 
-        await client.delete(`/informationFlows/${flow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
         expect(await getFlows()).toEqual([]);
         expect(await getDataSection(endpoint, 'uses')).toEqual([expect.objectContaining({ entryId: flow.target.entryId })]);
@@ -255,17 +255,17 @@ describe('removing a flow', () => {
         }
         type Sent = Awaited<ReturnType<typeof sendEmailToSupplier>>;
 
-        it.each<[string, (sent: Sent) => string]>([
-            ['the flow is removed by hand', ({ flow }) => `/informationFlows/${flow.id}`],
-            ['the connection is deleted', ({ connectionId }) => `/connections/${connectionId}`],
-            ['the sender no longer has it', ({ script, email }) => `/resources/${script}/information/output/${email.entryId}`],
-            ['the sender is deleted', ({ script }) => `/resources/${script}`]
-        ])('keeps what it receives when %s', async (_cause, getPath) => {
+        it.each<[string, (sent: Sent) => ReturnType<TestClient['delete']>]>([
+            ['the flow is removed by hand', ({ flow }) => client.post('/informationFlows/remove', { flowIds: [flow.id] })],
+            ['the connection is deleted', ({ connectionId }) => client.delete(`/connections/${connectionId}`)],
+            ['the sender no longer has it', ({ script, email }) => client.delete(`/resources/${script}/information/output/${email.entryId}`)],
+            ['the sender is deleted', ({ script }) => client.delete(`/resources/${script}`)]
+        ])('keeps what it receives when %s', async (_cause, remove) => {
             const sent = await sendEmailToSupplier();
             const received = await getDataSection(sent.supplier, 'receives');
             expect(received).toHaveLength(1);
 
-            await client.delete(getPath(sent)).expect(200);
+            await remove(sent).expect(200);
 
             expect(await getFlows()).toEqual([]);
             expect(await getDataSection(sent.supplier, 'receives')).toEqual(received);
@@ -290,7 +290,7 @@ describe('removing a flow', () => {
         it('lets what it kept be linked again', async () => {
             const { script, supplier, email, flow, connectionId } = await sendEmailToSupplier();
             const { entryId } = flow.target;
-            await client.delete(`/informationFlows/${flow.id}`).expect(200);
+            await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
             await client.post(`/resources/${supplier}/information/receives/fields`, {
                 informationField: { informationFieldId: email.informationId, source: { resourceId: script, dataSection: 'output' }, connectionId, entryId }
@@ -306,7 +306,7 @@ describe('removing a flow', () => {
         ])('lets what it receives be removed by hand %s', async (_when, isBrought) => {
             const { script, supplier, flow } = await sendEmailToSupplier();
             const output = await getDataSection(script, 'output');
-            if (!isBrought) await client.delete(`/informationFlows/${flow.id}`).expect(200);
+            if (!isBrought) await client.post('/informationFlows/remove', { flowIds: [flow.id] }).expect(200);
 
             await client.delete(`/resources/${supplier}/information/receives/${flow.target.entryId}`).expect(200);
 
@@ -516,7 +516,7 @@ describe('removing a flow', () => {
 
         it('removes the rest when one is already gone', async () => {
             const { formFlows, nameFlow } = await sendFormTwice();
-            await client.delete(`/informationFlows/${formFlows[0]}`).expect(200);
+            await client.post('/informationFlows/remove', { flowIds: [formFlows[0]] }).expect(200);
             const before = await getStored();
             expect(before.flows).toHaveLength(3);
 

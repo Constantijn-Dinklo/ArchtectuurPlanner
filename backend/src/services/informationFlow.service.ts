@@ -1,10 +1,11 @@
 import { Types } from "mongoose";
 import { UserJwtPayload } from "../middelware";
 import InformationFlow, { IInformationFlow } from "../models/information/informationFlow.model";
-import { IEntry, IResource } from "../models/resource.model";
+import Resource, { IEntry, IResource } from "../models/resource.model";
 import { carryCopiedEntries, carryPath } from "./api.service";
+import { isInAnotherEnvironment } from "./environment.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
-import { checkNotOfAnotherEnvironment, findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
+import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -405,28 +406,18 @@ export async function setFlowConnection(user: User, flowId: string, connectionId
     return flow;
 }
 
-// Only the flow goes, for an object with the flows of everything that went along in it. The entries at both ends stay:
-// the one it arrived at shows that nothing brings it any more
-export async function removeInformationFlow(user: User, flowId: string) {
-    const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
-    if(!flow) return { status: 404, message: "Flow not found" };
-    await removeWithContents(user, [flow]);
-    return { status: 200, message: "Flow removed" };
-}
-
-// Which flows go along is worked out before any of them is removed
+// Only the flows go, for an object with the flows of everything that went along in it (worked out before any of them is
+// removed). The entries at both ends stay: the one it arrived at shows that nothing brings it any more
 async function removeWithContents(user: User, flows: (IInformationFlow & { _id: Types.ObjectId })[]) {
     const contentFlows = [];
     for(const flow of flows) contentFlows.push(...await getContentFlows(user, flow));
     await InformationFlow.deleteMany({ environmentId: user.environmentId, _id: { $in: [...flows, ...contentFlows].map((removed) => removed._id) } });
 }
 
-// Removes these flows the way removeInformationFlow removes one (an item in the list stands for several). What is already
+// Removes one or more flows (an item in the list can stand for several), each with what went along in it. What is already
 // gone counts as removed
 export async function removeInformationFlows(user: User, flowIds: string[]) {
-    if(await InformationFlow.exists({ _id: { $in: flowIds }, environmentId: { $ne: user.environmentId } })) {
-        throw new Error("This flow is in another environment");
-    }
+    if(await isInAnotherEnvironment(user, InformationFlow, flowIds)) throw new Error("This flow is in another environment");
     await removeWithContents(user, await InformationFlow.find({ _id: { $in: flowIds }, environmentId: user.environmentId }));
 }
 
@@ -435,7 +426,7 @@ export async function removeInformationFlows(user: User, flowIds: string[]) {
 // one of the two resources, counts as removed
 export async function removeFlowsBetween(user: User, { sourceId, targetId }: { sourceId: string, targetId: string }) {
     if(sourceId === targetId) throw new Error("Choose two different resources");
-    await checkNotOfAnotherEnvironment(user, [sourceId, targetId]);
+    if(await isInAnotherEnvironment(user, Resource, [sourceId, targetId])) throw new Error("This resource is in another environment");
     await InformationFlow.deleteMany({ environmentId: user.environmentId, 'source.resourceId': sourceId, 'target.resourceId': targetId });
 }
 
@@ -444,11 +435,9 @@ export async function removeFlowsBetween(user: User, { sourceId, targetId }: { s
 export async function removeFlowsNotAllowed(user: User, connection: Connection) {
     const allows = await getConnectionAllows(user, connection);
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId: connection.id });
-    const notAllowed: string[] = [];
-    for(const flow of flows) if(!allows(await getFlowPath(user, flow))) notAllowed.push(flow._id.toString());
-    for(const flowId of notAllowed) {
-        await removeInformationFlow(user, flowId);
-    }
+    const notAllowed: typeof flows = [];
+    for(const flow of flows) if(!allows(await getFlowPath(user, flow))) notAllowed.push(flow);
+    await removeWithContents(user, notAllowed);
 }
 
 // A connection goes with the flows through it. What they brought stays where it arrived

@@ -219,7 +219,7 @@ describe('information that comes from somewhere it is not yet', () => {
             connectionId
         }));
         // It goes with the flow of the object
-        await client.delete(`/informationFlows/${formFlow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [formFlow.id] }).expect(200);
         expect(await getFlows()).toEqual([]);
     });
 
@@ -260,7 +260,7 @@ describe('information that comes from somewhere it is not yet', () => {
         }
         // What is in the object goes with the flow of the object
         const formFlow = flows.find((flow: any) => flow.target.entryId === form.entryId);
-        await client.delete(`/informationFlows/${formFlow.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [formFlow.id] }).expect(200);
         expect(await getFlows()).toEqual([]);
     });
 

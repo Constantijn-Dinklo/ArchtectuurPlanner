@@ -61,7 +61,7 @@ describe('an entry that arrives from more than one place', () => {
     it('keeps the entry when one of the flows is removed', async () => {
         const { appB, appC, first } = await sendEmailFromTwoPlaces();
 
-        await client.delete(`/informationFlows/${first.id}`).expect(200);
+        await client.post('/informationFlows/remove', { flowIds: [first.id] }).expect(200);
 
         const input = await getInput(appB);
         expect(input).toHaveLength(1);

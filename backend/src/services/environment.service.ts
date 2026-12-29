@@ -1,10 +1,16 @@
-import { Types } from "mongoose";
+import { Model, Types } from "mongoose";
 import { getEnvironmentRole, UserJwtPayload } from "../middelware";
 import Environment from "../models/environment.model";
 import EnvironmentMember from "../models/environmentMember.model";
 import Organisation from "../models/organisatie.model";
 import User, { ACTIVE_USER, VISIBLE_USER } from "../models/user.model";
 import View from "../models/canvas/view.model";
+
+// Whether one of these (resources, flows, ...) is in another environment than the one the user works in. One that no longer
+// exists is not
+export async function isInAnotherEnvironment(user: Pick<UserJwtPayload, 'environmentId'>, model: Model<any>, ids: string[]) {
+    return !!await model.exists({ _id: { $in: ids }, environmentId: { $ne: user.environmentId } });
+}
 
 // Creates an environment owned by the organisation of the user, with the user as its admin and a first view
 export async function createEnvironment(user: Pick<UserJwtPayload, 'id' | 'organisationId'>, name: string) {

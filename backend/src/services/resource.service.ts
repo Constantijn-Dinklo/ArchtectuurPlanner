@@ -38,13 +38,6 @@ export async function findResource(user: User, resourceId: string) {
     return Resource.findOne({ _id: resourceId, environmentId: user.environmentId });
 }
 
-// A resource that is gone is fine here, one of another environment is not
-export async function checkNotOfAnotherEnvironment(user: User, resourceIds: string[]) {
-    if(await Resource.exists({ _id: { $in: resourceIds }, environmentId: { $ne: user.environmentId } })) {
-        throw new Error("This resource is in another environment");
-    }
-}
-
 async function getExistingResource(user: User, resourceId: string) {
     const resource = await findResource(user, resourceId);
     if(!resource) throw new Error("Resource not found");

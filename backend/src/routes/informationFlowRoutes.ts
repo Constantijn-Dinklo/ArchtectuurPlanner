@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, addInformationFlow, removeFlowsBetween, removeInformationFlow, removeInformationFlows, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
+import { addComesFrom, addInformationFlow, removeFlowsBetween, removeInformationFlows, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
@@ -90,7 +90,7 @@ router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Removes several flows, each with what went along in it: { flowIds }
+// Removes one or more flows, each with what went along in it: { flowIds }
 router.post('/remove', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
@@ -125,17 +125,6 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
         const updated = await setFlowConnection(getUser(req), req.params.id as string, req.body.connectionId);
         if(!updated) return res.status(404).json({ error: "Flow not found" });
         res.json(updated);
-    }
-    catch(err: any) {
-        res.status(400).json({ error: err.message });
-    }
-});
-
-router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const result = await removeInformationFlow(getUser(req), req.params.id as string);
-        if(result.status !== 200) return res.status(result.status).json({ error: result.message });
-        res.json({ message: result.message });
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
