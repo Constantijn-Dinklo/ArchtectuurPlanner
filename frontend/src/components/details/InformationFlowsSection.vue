@@ -84,6 +84,7 @@
             const key = `${target.resourceId}:${target.connectionId ?? ''}`;
             const end: FlowEnd = byKey.get(key) ?? {
                 ...target,
+                key,
                 items: [],
                 flows: []
             };
@@ -245,7 +246,7 @@
 
     // Only existing information is received or sent: new information is made in the inputs or outputs. What goes in an
     // object that already goes this way arrives in it there. All of it is one action. Returns whether it was saved.
-    // What is already here (pickedExtra) still goes on its own afterwards, one by one
+    // What is already here (pickedExtra) still goes on its own afterwards, one by one, and how that ends does not count yet
     async function sendPicked(end: ConnectionEnd, picked: Picked[], pickedExtra: Picked[]) {
         const flowEnds = getFlowEnds(end.resourceId);
         if (!flowEnds) return false;
@@ -259,7 +260,7 @@
                     informationId: pick.node.informationId,
                     // Out of a data section, so it always has its entry (fromEntries)
                     entryId: pick.node.entryId!,
-                    parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.target) : undefined,
+                    parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.target, end.connectionId) : undefined,
                     leaveOut: pick.leaveOut.map(left => left.entryId!)
                 }))
             });

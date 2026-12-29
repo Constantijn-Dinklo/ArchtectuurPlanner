@@ -126,11 +126,6 @@
         });
     });
 
-    // Stays the same when other parts come or go, so an open picker never ends up at another part
-    function getPartKey({ resourceId, connectionId }: ConnectionEnd) {
-        return `${resourceId}:${connectionId ?? ''}`;
-    }
-
     function informationCount(end: ConnectionEnd) {
         return end.items.length;
     }
@@ -181,10 +176,10 @@
         >
             <div v-if="!connected.parts.length" class="detail-empty">{{ connected.spec.emptyText }}</div>
 
-            <!-- 2. A part of it -->
+            <!-- 2. A part of it. By its own key, not its index: an open picker never ends up at another part -->
             <ExpandableDetailRow
                 v-for="part in connected.parts"
-                :key="getPartKey(part.end)"
+                :key="part.end.key"
                 :icon="part.icon"
                 :label="part.label"
                 :count="informationCount(part.end)"

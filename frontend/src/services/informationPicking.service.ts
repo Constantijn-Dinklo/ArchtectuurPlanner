@@ -96,10 +96,12 @@ export function useInformationPickingService() {
         return picked.leaveOut.map(node => node.key.split('/').slice(1).join('/'));
     }
 
-    // The entry information arrived at from this entry in another data section
-    function getArrivalOf(sourceEntryId: string, target: { resourceId: string, dataSection: string }) {
+    // The entry information arrived at from this entry in another data section. connectionId: only through that
+    // connection, as it can go there several ways, each to an entry of its own
+    function getArrivalOf(sourceEntryId: string, target: { resourceId: string, dataSection: string }, connectionId?: string | null) {
         return informationFlowStore.getFlowsOutOfEntry(sourceEntryId).find(flow =>
-            flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection
+            flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection &&
+            (!connectionId || flow.connectionId === connectionId)
         )?.target.entryId;
     }
 

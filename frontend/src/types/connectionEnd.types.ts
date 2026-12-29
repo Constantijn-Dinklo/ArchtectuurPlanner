@@ -17,6 +17,8 @@ export interface ConnectionEndTarget {
 // The information is what is read from this end or written to it: a row per piece of information that goes, with its
 // flows as data, and in an object what goes along in it
 export interface ConnectionEnd extends ConnectionEndTarget {
+    // Stays the same when other ends come or go
+    key: string;
     items: TreeItem<string[]>[];
 }
 

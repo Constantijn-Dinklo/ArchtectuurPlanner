@@ -148,7 +148,7 @@ async function describeInformation(user: User, { kind, informationId }: Pick<Flo
 }
 
 // The flow goes between the two data sections it names. They have to allow it (checkFlowRoute), and the source has to
-// have the information in its data section. Returns the path the flow takes, the entry it leaves from and the target
+// have the information in its data section. A chosen entry or object in the target has to be there still. Returns the path the flow takes, the entry it leaves from and the target
 async function checkFlowEnds(user: User, flow: FlowToCreate) {
     const { path, source, target } = await checkFlowRoute(user, flow);
     const sourceEntry = findHoldingEntry(source, flow.source.dataSection, flow.kind, flow.informationId, flow.source.entryId);
