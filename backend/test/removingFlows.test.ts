@@ -363,4 +363,203 @@ describe('removing a flow', () => {
             expect(await getDataSection(supplier, 'receives')).toEqual([form, email, phone]);
         });
     });
+
+    // Everything that removing flows could change
+    async function getStored() {
+        const { resources } = (await client.get('/resources').expect(200)).body;
+        const connections = (await client.get('/connections').expect(200)).body;
+        return { resources, connections, flows: await getFlows() };
+    }
+
+    describe('everything from one resource to another', () => {
+        function removeBetween(sourceId: string, targetId: string) {
+            return client.post('/informationFlows/removeBetween', { sourceId, targetId });
+        }
+
+        // App A writes Form, with email in it, and phone to a file, and reads name from it. App B reads name as well
+        async function shareFile() {
+            const appA = await addResource('application', 'App A');
+            const appB = await addResource('application', 'App B');
+            const location = await addResource('fileLocation', 'Shared drive');
+            const file = await addResource('file', 'Orders', location);
+            const form = await addNew(appA, 'output', 'object', 'Form');
+            await addNew(appA, 'output', 'field', 'email', form.entryId);
+            const phone = await addNew(appA, 'output', 'field', 'phone');
+            const name = await addNew(file, 'contains', 'field', 'name');
+            await send('object', form.informationId, appA, file, 'contains');
+            await send('field', phone.informationId, appA, file, 'contains');
+            const read = [];
+            for(const reader of [appA, appB]) {
+                read.push((await client.post('/informationFlows', {
+                    kind: 'field',
+                    informationId: name.informationId,
+                    source: { resourceId: file, dataSection: 'contains' },
+                    target: { resourceId: reader, dataSection: 'input' }
+                }).expect(201)).body);
+            }
+            expect(await getFlows()).toHaveLength(5);
+            return { appA, appB, file, read };
+        }
+
+        it('removes the flows of an object and other information to a file, and nothing else', async () => {
+            const { appA, file, read } = await shareFile();
+            const before = await getStored();
+
+            await removeBetween(appA, file).expect(200);
+
+            expect(await getStored()).toEqual({ ...before, flows: read });
+        });
+
+        it('removes the flows of an object and other information from a file, and nothing else', async () => {
+            const { appB, file } = await shareFile();
+            const form = (await getDataSection(file, 'contains')).find((entry) => entry.kind === 'object');
+            await client.post('/informationFlows', {
+                kind: 'object',
+                informationId: form.informationId,
+                source: { resourceId: file, dataSection: 'contains' },
+                target: { resourceId: appB, dataSection: 'input' }
+            }).expect(201);
+            const before = await getStored();
+            expect(before.flows).toHaveLength(7);
+
+            await removeBetween(file, appB).expect(200);
+
+            expect(await getStored()).toEqual({ ...before, flows: before.flows.filter((flow) => flow.target.resourceId !== appB) });
+        });
+
+        it('is done when there are no flows any more', async () => {
+            const { appA, file } = await shareFile();
+            await removeBetween(appA, file).expect(200);
+            const before = await getStored();
+
+            await removeBetween(appA, file).expect(200);
+
+            expect(await getStored()).toEqual(before);
+        });
+
+        it('is done when the file is gone', async () => {
+            const { appA, file } = await shareFile();
+            await client.delete(`/resources/${file}`).expect(200);
+            const before = await getStored();
+
+            await removeBetween(appA, file).expect(200);
+
+            expect(await getStored()).toEqual(before);
+        });
+
+        it('is refused from another environment, and changes nothing', async () => {
+            const { appA, file } = await shareFile();
+            const before = await getStored();
+            const other = await client.inNewEnvironment();
+
+            const refused = await other.post('/informationFlows/removeBetween', { sourceId: appA, targetId: file }).expect(400);
+
+            expect(refused.body.error).toMatch(/another environment/);
+            expect(await getStored()).toEqual(before);
+        });
+
+        it.each([
+            ['without the other end', (appA: string) => ({ sourceId: appA })],
+            ['inside one resource', (appA: string) => ({ sourceId: appA, targetId: appA })]
+        ])('is refused %s, and changes nothing', async (_what, getBody) => {
+            const { appA } = await shareFile();
+            const before = await getStored();
+
+            await client.post('/informationFlows/removeBetween', getBody(appA)).expect(400);
+
+            expect(await getStored()).toEqual(before);
+        });
+    });
+
+    describe('several flows together', () => {
+        function removeFlows(flowIds: unknown) {
+            return client.post('/informationFlows/remove', { flowIds });
+        }
+
+        // App A has Form, with email in it, twice in its output: loose and in Order. It sends both on their own to App B:
+        // one item in the list that stands for two flows. It also sends name
+        async function sendFormTwice() {
+            const appA = await addResource('application', 'App A');
+            const appB = await addResource('application', 'App B');
+            await connect(appA, appB);
+            const form = await addNew(appA, 'output', 'object', 'Form');
+            await addNew(appA, 'output', 'field', 'email', form.entryId);
+            const order = await addNew(appA, 'output', 'object', 'Order');
+            await client.post(`/resources/${appA}/information/output/objects`, {
+                informationObject: { informationObjectId: form.informationId, parentEntryId: order.entryId }
+            }).expect(201);
+            const second = (await getDataSection(appA, 'output')).find((entry) => entry.informationId === form.informationId && entry.entryId !== form.entryId);
+            const formFlows = [];
+            for(const entryId of [form.entryId, second.entryId]) {
+                formFlows.push((await client.post('/informationFlows', {
+                    kind: 'object',
+                    informationId: form.informationId,
+                    source: { resourceId: appA, dataSection: 'output', entryId },
+                    target: { resourceId: appB, dataSection: 'input' }
+                }).expect(201)).body.id as string);
+            }
+            const name = await addNew(appA, 'output', 'field', 'name');
+            const nameFlow = await send('field', name.informationId, appA, appB);
+            expect(new Set(formFlows).size).toBe(2);
+            expect(await getFlows()).toHaveLength(5);
+            return { formFlows, nameFlow };
+        }
+
+        it('removes them with what went along in them, and nothing else', async () => {
+            const { formFlows, nameFlow } = await sendFormTwice();
+            const before = await getStored();
+
+            await removeFlows(formFlows).expect(200);
+
+            expect(await getStored()).toEqual({ ...before, flows: [nameFlow] });
+        });
+
+        it('removes the rest when one is already gone', async () => {
+            const { formFlows, nameFlow } = await sendFormTwice();
+            await client.delete(`/informationFlows/${formFlows[0]}`).expect(200);
+            const before = await getStored();
+            expect(before.flows).toHaveLength(3);
+
+            await removeFlows(formFlows).expect(200);
+
+            expect(await getStored()).toEqual({ ...before, flows: [nameFlow] });
+        });
+
+        it('is done when all are already gone', async () => {
+            const { formFlows, nameFlow } = await sendFormTwice();
+            await removeFlows(formFlows).expect(200);
+
+            await removeFlows(formFlows).expect(200);
+
+            expect(await getFlows()).toEqual([nameFlow]);
+        });
+
+        it('is refused when one is in another environment, and changes nothing in either', async () => {
+            const { formFlows } = await sendFormTwice();
+            const before = await getStored();
+            const first = client;
+            client = await first.inNewEnvironment();
+            viewId = (await client.get('/views').expect(200)).body[0].id;
+            const { flow } = await sendEmail();
+
+            const refused = await removeFlows([flow.id, formFlows[0]]).expect(400);
+
+            expect(refused.body.error).toMatch(/another environment/);
+            expect(await getFlows()).toEqual([flow]);
+            client = first;
+            expect(await getStored()).toEqual(before);
+        });
+
+        it.each([
+            ['no list', undefined],
+            ['a list with something else in it', (flowId: string) => [flowId, { $ne: null }]]
+        ])('is refused for %s, and changes nothing', async (_what, getFlowIds) => {
+            const { formFlows } = await sendFormTwice();
+            const before = await getStored();
+
+            await removeFlows(getFlowIds?.(formFlows[0]!)).expect(400);
+
+            expect(await getStored()).toEqual(before);
+        });
+    });
 });

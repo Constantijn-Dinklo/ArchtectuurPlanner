@@ -17,6 +17,8 @@ export interface TestClient {
     post(path: string, body?: object): request.Test;
     patch(path: string, body?: object): request.Test;
     delete(path: string): request.Test;
+    // The same user in a new environment
+    inNewEnvironment(): Promise<TestClient>;
 }
 
 // Adds a test user to a fresh environment and logs it in. There is no public signup, so the user and its organisation
@@ -38,8 +40,10 @@ export async function logInToFreshEnvironment(): Promise<TestClient> {
 
     // An organisation without environments gets a first one when its environments are read
     const environments = await request(app).get('/environments').set('Cookie', accessToken).expect(200);
-    const environmentId: string = environments.body[0].id;
+    return createClient(accessToken, environments.body[0].id);
+}
 
+function createClient(accessToken: string, environmentId: string): TestClient {
     const call = (method: Method, path: string, body?: object) => {
         const test = request(app)[method](path).set('Cookie', accessToken).set('X-Environment-Id', environmentId);
         return body ? test.send(body) : test;
@@ -50,6 +54,10 @@ export async function logInToFreshEnvironment(): Promise<TestClient> {
         get: (path) => call('get', path),
         post: (path, body) => call('post', path, body),
         patch: (path, body) => call('patch', path, body),
-        delete: (path) => call('delete', path)
+        delete: (path) => call('delete', path),
+        inNewEnvironment: async () => {
+            const environments = await call('post', '/environments', { name: 'Other environment' }).expect(201);
+            return createClient(accessToken, environments.body.find((environment: any) => environment.name === 'Other environment').id);
+        }
     };
 }

@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, addInformationFlow, removeInformationFlow, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
+import { addComesFrom, addInformationFlow, removeFlowsBetween, removeInformationFlow, removeInformationFlows, setFlowConnection, ChosenWay } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 
@@ -84,6 +84,34 @@ router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
         };
         const flow = await runInTransaction(() => addComesFrom(user, comesFrom));
         res.status(201).json(flow);
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Removes several flows, each with what went along in it: { flowIds }
+router.post('/remove', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const user = getUser(req);
+        const { flowIds } = req.body;
+        if(!Array.isArray(flowIds) || !flowIds.every((id) => typeof id === 'string')) throw new Error("Choose the flows to remove");
+        await runInTransaction(() => removeInformationFlows(user, flowIds));
+        res.json({ message: "Flows removed" });
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Removes all flows from one resource to another: { sourceId, targetId }
+router.post('/removeBetween', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const user = getUser(req);
+        const { sourceId, targetId } = req.body;
+        if(typeof sourceId !== 'string' || typeof targetId !== 'string') throw new Error("Choose both resources");
+        await runInTransaction(() => removeFlowsBetween(user, { sourceId, targetId }));
+        res.json({ message: "Flows removed" });
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

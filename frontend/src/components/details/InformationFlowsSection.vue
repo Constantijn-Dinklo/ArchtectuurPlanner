@@ -230,7 +230,7 @@
             return;
         }
         pending.value = pending.value.filter(target => target.resourceId !== end.resourceId);
-        await informationFlowStore.removeFlows(end.flows.map(flow => flow.id));
+        await informationFlowStore.removeFlowsBetween(...getEnds(end.resourceId));
     }
 
     // The data sections the information goes between, from the type table: out of the data section of the sender that

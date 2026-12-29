@@ -130,16 +130,15 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return actionStore.run(() => api.post('/informationFlows/comesFrom', request));
     }
 
-    async function removeFlows(flowIds: string[]) {
-        try {
-            for (const flowId of flowIds) {
-                await api.delete(`/informationFlows/${flowId}`);
-            }
-        }
-        finally {
-            await refreshAfterChange();
-        }
+    // Each goes with what went along in it
+    function removeFlows(flowIds: string[]) {
+        return actionStore.run(() => api.post('/informationFlows/remove', { flowIds }));
     }
 
-    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, comeFrom, removeFlows };
+    // Everything that goes from one resource to another, in this direction. The connection stays
+    function removeFlowsBetween(sourceId: string, targetId: string) {
+        return actionStore.run(() => api.post('/informationFlows/removeBetween', { sourceId, targetId }));
+    }
+
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, setFlowConnection, addFlow, comeFrom, removeFlows, removeFlowsBetween };
 });

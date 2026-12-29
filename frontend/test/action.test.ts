@@ -165,3 +165,20 @@ describe('"comes from"', () => {
         expect(messages).toEqual(['App A already has it']);
     });
 });
+
+describe('removing flows', () => {
+    it.each([
+        ['an item', () => useInformationFlowStore().removeFlows(['flow-1', 'flow-2']), '/informationFlows/remove', { flowIds: ['flow-1', 'flow-2'] }],
+        ['a table or file', () => useInformationFlowStore().removeFlowsBetween('app', 'table'), '/informationFlows/removeBetween', { sourceId: 'app', targetId: 'table' }]
+    ])('of %s is one action: one request, and it shows what is stored, also after a refusal', async (_what, remove, url, body) => {
+        const backend = fakeBackend(() => ({ status: 400, data: { error: 'This is in another environment' } }));
+        backend.stored = CHANGED;
+
+        expect(await remove()).toBe('refused');
+
+        const changes = backend.requests.filter(({ method }) => method !== 'get');
+        expect(changes.map((request) => [request.method, request.url, JSON.parse(request.data)])).toEqual([['post', url, body]]);
+        expect(getShownIds()).toEqual(ALL_CHANGED);
+        expect(messages).toEqual(['This is in another environment']);
+    });
+});

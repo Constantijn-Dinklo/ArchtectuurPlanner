@@ -4,7 +4,7 @@ import InformationFlow, { IInformationFlow } from "../models/information/informa
 import { IEntry, IResource } from "../models/resource.model";
 import { carryCopiedEntries, carryPath } from "./api.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
-import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
+import { checkNotOfAnotherEnvironment, findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
 import { getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
@@ -410,9 +410,33 @@ export async function setFlowConnection(user: User, flowId: string, connectionId
 export async function removeInformationFlow(user: User, flowId: string) {
     const flow = await InformationFlow.findOne({ _id: flowId, environmentId: user.environmentId });
     if(!flow) return { status: 404, message: "Flow not found" };
-    const flows = [flow, ...await getContentFlows(user, flow)];
-    await InformationFlow.deleteMany({ _id: { $in: flows.map((removed) => removed._id) } });
+    await removeWithContents(user, [flow]);
     return { status: 200, message: "Flow removed" };
+}
+
+// Which flows go along is worked out before any of them is removed
+async function removeWithContents(user: User, flows: (IInformationFlow & { _id: Types.ObjectId })[]) {
+    const contentFlows = [];
+    for(const flow of flows) contentFlows.push(...await getContentFlows(user, flow));
+    await InformationFlow.deleteMany({ environmentId: user.environmentId, _id: { $in: [...flows, ...contentFlows].map((removed) => removed._id) } });
+}
+
+// Removes these flows the way removeInformationFlow removes one (an item in the list stands for several). What is already
+// gone counts as removed
+export async function removeInformationFlows(user: User, flowIds: string[]) {
+    if(await InformationFlow.exists({ _id: { $in: flowIds }, environmentId: { $ne: user.environmentId } })) {
+        throw new Error("This flow is in another environment");
+    }
+    await removeWithContents(user, await InformationFlow.find({ _id: { $in: flowIds }, environmentId: user.environmentId }));
+}
+
+// Removes all flows from one resource to another, in this direction only (a table or file taken out of "Receives from" or
+// "Sends to"). The connection stays, also without flows, and so do the entries at both ends. What is already gone, also
+// one of the two resources, counts as removed
+export async function removeFlowsBetween(user: User, { sourceId, targetId }: { sourceId: string, targetId: string }) {
+    if(sourceId === targetId) throw new Error("Choose two different resources");
+    await checkNotOfAnotherEnvironment(user, [sourceId, targetId]);
+    await InformationFlow.deleteMany({ environmentId: user.environmentId, 'source.resourceId': sourceId, 'target.resourceId': targetId });
 }
 
 // Removes the flows through the connection for information it no longer lets through (what its api stopped carrying).

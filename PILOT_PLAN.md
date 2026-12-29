@@ -95,14 +95,14 @@ First:
 - [x] 1. Transactions in the backend, and a replica set for the tests (`test/setup/database.ts`). A route runs its operation with `runInTransaction` (`config/transaction.ts`)
 
 The operations:
-- [ ] 2. **Remove a table or file from the section**: the flows between this resource and that table or file go, in this direction. The connection stays, and so do the flows of the table or file with other resources
+- [x] 2. **Remove a table or file from the section**: the flows between this resource and that table or file go, in this direction. The connection stays, and so do the flows of the table or file with other resources
 - [ ] 3. **Remove a way** (a connection between applications, external elements or scripts): the connection goes with its flows. When it was the last one, the two stay connected as `undecided`
 - [ ] 4. **Remove a connected resource**: all connections from the one to the other go, with their flows. The other direction stays
 - [ ] 5. **Send everything that was picked in one go**, both groups of the picker together. When one pick is refused nothing is sent, and the message names it
   - The same information twice among what is "already here" (a loose `email`, and an `email` in a Form) is refused with a message, no longer skipped
   - What is already here is either **linked again** (the other end has the information already, only a flow is made) or **comes from** there (the information is added to the other end). The picker shows for each one which of the two it is, and the request says it too. When that is no longer right, because someone else changed it in the meantime, it is refused
 - [ ] 6. **Move to another connection**: an object with what goes along in it. Refused when the api does not carry it, and when the same flow is already there (not checked now). Linking again keeps adding to the api
-- [ ] 7. **Remove an item from the list**: all flows it stands for
+- [x] 7. **Remove an item from the list**: all flows it stands for
 - [x] 8. **"Comes from"** does the same as before, but in a transaction: the code that undid it by hand is gone
 
 For 2, 3, 4 and 7: what is already gone counts as removed, and is not an error.
@@ -114,7 +114,7 @@ The frontend:
 
 And:
 - [ ] 12. HTTP tests for each operation, also for a refused one: nothing has changed then
-- [ ] 13. Take out what this solves: the two bugs in Step 3, and the last rare case (two picks of the same information)
+- [ ] 13. Take out what this solves: the bug in Step 3, and the last rare case (two picks of the same information)
 
 ## Step 3: Entries and flow records, each with one owner
 
@@ -125,8 +125,7 @@ In the backend, `informationFlow`, `resource`, `api` and `connection` (services)
 - [ ] 3. Let one module own all flow records: what goes along with a flow, and what must go when something else goes
 - [ ] 4. Let `resource`, `connection` and `api` use that module, without imports back. The existing HTTP tests should keep passing unchanged, apart from what 1 changes
 
-Two bugs that Step 2 should solve (operations 2, 6 and 7, and the reload in 9). Check that they are gone:
-- [ ] **Removing a table or file end that receives or sends an object can stop halfway**: `removeEnd` sends a delete for every flow, also those in the object. The backend already removed those with the object and answers 404, and the loop in `removeFlows` stops. Other flows on that end can stay
+A bug that Step 2 should solve (operation 6, and the reload in 9). Check that it is gone:
 - [ ] **Moving an object to another connection leaves the screen out of date**: the backend moves the flows in the object too, but `setFlowConnection` in the store only updates the one flow. A refused move shows no message
 
 ## Step 4: "Where can this come from, and which way?" in one place
