@@ -166,6 +166,34 @@ describe('"comes from"', () => {
     });
 });
 
+describe('sending what was picked', () => {
+    const toSend = {
+        source: { resourceId: 'app-a', dataSection: 'output' as const },
+        target: { resourceId: 'app-b', dataSection: 'input' as const },
+        connectionId: 'connection',
+        picks: [
+            { type: 'send' as const, kind: 'field' as const, informationId: 'email', entryId: 'entry-1' },
+            { type: 'send' as const, kind: 'object' as const, informationId: 'form', entryId: 'entry-2', leaveOut: ['entry-3'] }
+        ]
+    };
+
+    it.each([
+        ['done', { status: 201 }, []],
+        ['refused', { status: 400, data: { error: 'App A does not have email in its output' } }, ['App A does not have email in its output']],
+        ['unknown', 'no answer' as const, ['It is not known whether this was saved. The screen shows what is stored now, but that can still change']]
+    ])('is one action: one request for all picks, and it shows what is stored: %s', async (outcome, reply, shown) => {
+        const backend = fakeBackend(() => reply);
+        backend.stored = CHANGED;
+
+        expect(await useInformationFlowStore().sendPicks(toSend)).toBe(outcome);
+
+        const changes = backend.requests.filter(({ method }) => method !== 'get');
+        expect(changes.map((request) => [request.method, request.url, JSON.parse(request.data)])).toEqual([['post', '/informationFlows/sendPicks', toSend]]);
+        expect(getShownIds()).toEqual(ALL_CHANGED);
+        expect(messages).toEqual(shown);
+    });
+});
+
 describe('moving information to another connection', () => {
     it.each([
         ['done', { status: 200 }, []],

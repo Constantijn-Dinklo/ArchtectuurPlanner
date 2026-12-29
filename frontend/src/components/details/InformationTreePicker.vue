@@ -1,31 +1,35 @@
 <script setup lang="ts">
     import { computed, ref } from 'vue';
     import { Popover } from 'primevue';
-    import type { PickGroup, PickNode, Picked } from '../../types/informationTree.types';
+    import type { PickGroup, PickNode, Picked, SendPicked } from '../../types/informationTree.types';
 
     // Picks information out of a tree, several at once. Each checkbox counts on its own:
     // - ticking an object ticks everything in it; unticking a part of it then leaves that part out of the object
     // - ticking a part of an object that is not ticked picks that part on its own
     // - what is already there is ticked and cannot be unticked, but what is new in it can be picked: it goes in there
-    // An extra group, below the nodes under a title of its own, is picked for something else (addExtra). An object
-    // ticked there is taken whole: what is in it is ticked along and cannot be unticked
+    // An extra group, below the nodes under a title of its own, is picked for something else. An object ticked there is
+    // taken whole: what is in it is ticked along and cannot be unticked
+    // With send the picker stays open until the picks are saved, and keeps them when they are not. Without it, it emits
+    // what was picked and closes right away
     const props = withDefaults(defineProps<{
         nodes: PickNode[];
         placeholder?: string;
         emptyMessage?: string;
         // The title of the nodes, shown only next to an extra group
         title?: string;
+        // Only together with send
         extra?: PickGroup;
+        send?: SendPicked;
     }>(), {
         placeholder: '+ Add…',
         emptyMessage: 'Nothing to pick',
         title: 'Can be picked',
-        extra: undefined
+        extra: undefined,
+        send: undefined
     });
 
     const emit = defineEmits<{
         add: [picked: Picked[]];
-        addExtra: [picked: Picked[]];
     }>();
 
     const popover = ref<InstanceType<typeof Popover>>();
@@ -36,9 +40,16 @@
     const extraNodes = computed(() => props.extra?.nodes ?? []);
     const hasNodes = computed(() => props.nodes.length > 0 || extraNodes.value.length > 0);
 
+    const isSending = ref(false);
+    // The picks were not saved: they are still there when the picker is opened again
+    const keepsPicks = ref(false);
+
     function open(event: Event) {
-        ticked.value = new Set();
-        search.value = '';
+        if (isSending.value) return;
+        if (!keepsPicks.value) {
+            ticked.value = new Set();
+            search.value = '';
+        }
         popover.value?.toggle(event);
     }
 
@@ -58,7 +69,7 @@
     // What is in those goes along with them
     const takenAlong = computed(() => new Set(tickedExtra.value.flatMap(within).map(node => node.key)));
 
-    const canTick = (node: PickNode) => !node.present && !node.unpickable && !takenAlong.value.has(node.key);
+    const canTick = (node: PickNode) => !isSending.value && !node.present && !node.unpickable && !takenAlong.value.has(node.key);
 
     function toggle(node: PickNode, isExtra: boolean) {
         if (!canTick(node)) return;
@@ -102,11 +113,23 @@
 
     const pickedCount = computed(() => picked.value.length + pickedExtra.value.length);
 
-    function add() {
-        if (!pickedCount.value) return;
-        if (picked.value.length) emit('add', picked.value);
-        if (pickedExtra.value.length) emit('addExtra', pickedExtra.value);
-        popover.value?.hide();
+    async function add() {
+        if (!pickedCount.value || isSending.value) return;
+        if (!props.send) {
+            emit('add', picked.value);
+            popover.value?.hide();
+            return;
+        }
+        isSending.value = true;
+        keepsPicks.value = true;
+        try {
+            if (!await props.send(picked.value, pickedExtra.value)) return;
+            keepsPicks.value = false;
+            popover.value?.hide();
+        }
+        finally {
+            isSending.value = false;
+        }
     }
 
     // <-- Searching: what matches, with the objects it is in -->
@@ -161,7 +184,7 @@
         <i class="pi pi-chevron-down" />
     </button>
 
-    <Popover ref="popover">
+    <Popover ref="popover" :dismissable="!isSending" :close-on-escape="!isSending">
         <div class="tree-picker">
             <input v-model="search" type="text" class="detail-input tree-picker-search" placeholder="Search" />
 
@@ -205,7 +228,7 @@
             </div>
 
             <div class="tree-picker-footer">
-                <button type="button" class="tree-picker-add" :disabled="!pickedCount" @click="add">
+                <button type="button" class="tree-picker-add" :disabled="!pickedCount || isSending" @click="add">
                     Add{{ pickedCount ? ` ${pickedCount}` : '' }}
                 </button>
             </div>

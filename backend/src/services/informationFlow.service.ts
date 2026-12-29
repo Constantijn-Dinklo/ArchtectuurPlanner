@@ -142,21 +142,30 @@ async function checkFlowRoute(user: User, flow: Pick<FlowToCreate, 'source' | 't
     return { path, source, target };
 }
 
+// The information a message is about: its name, so it is clear which of several picks is refused
+async function describeInformation(user: User, { kind, informationId }: Pick<FlowToCreate, 'kind' | 'informationId'>) {
+    return await getInformationName(user, kind, informationId) ?? `this ${kind}`;
+}
+
 // The flow goes between the two data sections it names. They have to allow it (checkFlowRoute), and the source has to
 // have the information in its data section. Returns the path the flow takes, the entry it leaves from and the target
 async function checkFlowEnds(user: User, flow: FlowToCreate) {
     const { path, source, target } = await checkFlowRoute(user, flow);
     const sourceEntry = findHoldingEntry(source, flow.source.dataSection, flow.kind, flow.informationId, flow.source.entryId);
     if(!sourceEntry) {
-        throw new Error(`${source.name} does not have this ${flow.kind} in its ${flow.source.dataSection}, so it cannot send it`);
+        throw new Error(`${source.name} does not have ${await describeInformation(user, flow)} in its ${flow.source.dataSection}, so it cannot send it`);
     }
     if(flow.kind === 'object' && isOnlyFields(target.type, flow.target.dataSection)) {
-        throw new Error(`${describeType(target.type, true)} only holds fields: send the fields of the object instead`);
+        throw new Error(`${describeType(target.type, true)} only holds fields: send the fields of ${await describeInformation(user, flow)} instead`);
     }
-    if(flow.target.entryId && !getEntries(target, flow.target.dataSection).some((entry) =>
+    const targetEntries = getEntries(target, flow.target.dataSection);
+    if(flow.target.entryId && !targetEntries.some((entry) =>
         entry.entryId.toString() === flow.target.entryId && isEntryOf(entry, flow.kind, flow.informationId)
     )) {
-        throw new Error(`${target.name} no longer has this ${flow.kind} in its ${flow.target.dataSection}`);
+        throw new Error(`${target.name} no longer has ${await describeInformation(user, flow)} in its ${flow.target.dataSection}`);
+    }
+    if(flow.target.parentEntryId && !targetEntries.some((entry) => entry.entryId.toString() === flow.target.parentEntryId)) {
+        throw new Error(`${await describeInformation(user, flow)} cannot go in the object it was picked for: that is no longer in the ${flow.target.dataSection} of ${target.name}`);
     }
     return { path, sourceEntryId: sourceEntry.entryId.toString(), source, target };
 }
@@ -188,7 +197,7 @@ export async function createFlow(user: User, flow: FlowToCreate) {
         return entryId ? arrivedAt === entryId : !inParent || inParent.includes(arrivedAt);
     });
     // The same information from the same place can only be sent once this way: not to a second entry as well
-    if(!existing && flowsThere.length) throw new Error(`This ${flow.kind} already goes from there to the ${flow.target.dataSection} of ${target.name}`);
+    if(!existing && flowsThere.length) throw new Error(`${await describeInformation(user, flow)} already goes from there to the ${flow.target.dataSection} of ${target.name}`);
 
     const allows = connectionId
         ? await checkFlowConnection(user, { path: informationPath, sourceId: flow.source.resourceId, targetId: flow.target.resourceId }, connectionId, { addToApi: flow.addToApi })
@@ -266,19 +275,50 @@ async function getContentFlows(user: User, flow: IInformationFlow) {
     });
 }
 
-// Information one resource receives from another, added by hand. Without a chosen connection it goes through a
-// connection between the two, made when there is none. With several, it can be moved to another one afterwards
-export async function addInformationFlow(user: UserJwtPayload, flow: FlowToCreate) {
-    if(flow.source.resourceId === flow.target.resourceId) throw new Error("A resource cannot receive from itself");
+// The connection information goes through when none is chosen: the first between the two that carries information, made
+// when there is none. Between a table or file and another resource that is the one of its database or file location
+async function getConnectionToUse(user: User, { sourceId, targetId }: Direction) {
+    const connection = (await getCarryingConnections(user, sourceId, targetId))
+        .find((candidate) => getConnectionKindRule(candidate.kind).carriesInformation);
+    return connection?.id ?? (await connectParts(user, sourceId, targetId)).id;
+}
 
-    let connectionId = flow.connectionId ?? null;
-    if(!connectionId) {
-        const connection = (await getCarryingConnections(user, flow.source.resourceId, flow.target.resourceId))
-            .find((candidate) => getConnectionKindRule(candidate.kind).carriesInformation);
-        connectionId = connection?.id ?? (await connectParts(user, flow.source.resourceId, flow.target.resourceId)).id;
+// Information one resource receives from another, added by hand. Without a chosen connection it goes through the one
+// between the two (getConnectionToUse). With several, it can be moved to another one afterwards
+export async function addInformationFlow(user: User, flow: FlowToCreate) {
+    const direction = { sourceId: flow.source.resourceId, targetId: flow.target.resourceId };
+    if(direction.sourceId === direction.targetId) throw new Error("A resource cannot receive from itself");
+    return createFlow(user, { ...flow, connectionId: flow.connectionId ?? await getConnectionToUse(user, direction) });
+}
+
+// One thing that was picked to go from one data section to another. The type says what is done with it:
+// - send: an entry of the source goes to the target, an object without what is left out of it. parentEntryId: the object
+//   in the target it arrives in; without it, it arrives loose
+export type PickToSend = { type: 'send', kind: Kind, informationId: string, entryId: string, parentEntryId?: string | null, leaveOut?: string[] };
+
+// Everything picked at once, between two data sections and through one connection
+export interface PicksToSend {
+    source: { resourceId: string, dataSection: DataSection };
+    target: { resourceId: string, dataSection: DataSection };
+    connectionId?: string | null;
+    picks: PickToSend[];
+}
+
+// Handles the picks in order, each with the result of the ones before. The first that is refused refuses all of them.
+// Run it in a transaction (runInTransaction): nothing here takes back what the picks before it did
+export async function sendPicks(user: User, { source, target, connectionId, picks }: PicksToSend) {
+    const flows = [];
+    for(const { kind, informationId, entryId, parentEntryId, leaveOut } of picks) {
+        flows.push(await addInformationFlow(user, {
+            kind,
+            informationId,
+            source: { ...source, entryId },
+            target: { ...target, parentEntryId },
+            connectionId,
+            leaveOut
+        }));
     }
-
-    return createFlow(user, { ...flow, connectionId });
+    return flows;
 }
 
 // The way "comes from" gives a connection of which the way is not chosen yet (undecided): one of the sender's apis, or

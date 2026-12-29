@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, addInformationFlow, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, ChosenWay } from "../services/informationFlow.service";
+import { addComesFrom, addInformationFlow, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, sendPicks, ChosenWay, PickToSend } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 import { getDirection } from "./getDirection";
@@ -55,6 +55,41 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
             leaveOut: getLeaveOut(req.body.leaveOut)
         });
         res.status(201).json(flow);
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// One thing that was picked: { type, ... }. The type says what is done with it, and so what else it has
+function getPick(value: any): PickToSend {
+    if(value?.type !== 'send') throw new Error("Unknown kind of pick");
+    if(typeof value.informationId !== 'string' || typeof value.entryId !== 'string') throw new Error("Choose the information to send");
+    return {
+        type: 'send',
+        kind: getKind(value.kind),
+        informationId: value.informationId,
+        entryId: value.entryId,
+        parentEntryId: typeof value.parentEntryId === 'string' ? value.parentEntryId : null,
+        leaveOut: getLeaveOut(value.leaveOut)
+    };
+}
+
+// Everything that was picked to go from one data section to another: { source, target, connectionId?, picks }
+router.post('/sendPicks', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const user = getUser(req);
+        const { connectionId, picks } = req.body;
+        if(!Array.isArray(picks) || !picks.length) throw new Error("Choose the information to send");
+        const source = getEnd(req.body.source);
+        const target = getEnd(req.body.target);
+        const toSend = {
+            source: { resourceId: source.resourceId, dataSection: source.dataSection },
+            target: { resourceId: target.resourceId, dataSection: target.dataSection },
+            connectionId: typeof connectionId === 'string' ? connectionId : null,
+            picks: picks.map(getPick)
+        };
+        res.status(201).json(await runInTransaction(() => sendPicks(user, toSend)));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

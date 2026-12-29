@@ -2,7 +2,7 @@
     import { computed, ref, watch } from 'vue';
     import { useConnectionStore } from '../../stores/connection.store';
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
-    import { useInformationFlowStore, type InformationFlow } from '../../stores/information/informationFlow.store';
+    import { useInformationFlowStore, type InformationFlow, type PickToSend } from '../../stores/information/informationFlow.store';
     import { useCarriedInformationService } from '../../services/carriedInformation.service';
     import { useFlowItemsService, type FlowItem } from '../../services/flowItems.service';
     import { usePartService } from '../../services/part.service';
@@ -244,21 +244,29 @@
     }
 
     // Only existing information is received or sent: new information is made in the inputs or outputs. What goes in an
-    // object that already goes this way arrives in it there
-    async function addPicked(index: number, picked: Picked[]) {
-        const end = ends.value[index];
-        const flowEnds = end && getFlowEnds(end.resourceId);
-        if (!end || !flowEnds) return;
-        for (const { node, into, leaveOut } of picked) {
-            await informationFlowStore.addFlow({
-                kind: node.kind,
-                informationId: node.informationId,
-                source: { ...flowEnds.source, entryId: node.entryId },
-                target: { ...flowEnds.target, parentEntryId: into?.entryId ? pickingService.getArrivalOf(into.entryId, flowEnds.target) : undefined },
+    // object that already goes this way arrives in it there. All of it is one action. Returns whether it was saved.
+    // What is already here (pickedExtra) still goes on its own afterwards, one by one
+    async function sendPicked(end: ConnectionEnd, picked: Picked[], pickedExtra: Picked[]) {
+        const flowEnds = getFlowEnds(end.resourceId);
+        if (!flowEnds) return false;
+        if (picked.length) {
+            const outcome = await informationFlowStore.sendPicks({
+                ...flowEnds,
                 connectionId: end.connectionId ?? null,
-                leaveOut: leaveOut.map(left => left.entryId).filter((id): id is string => !!id)
+                picks: picked.map((pick): PickToSend => ({
+                    type: 'send',
+                    kind: pick.node.kind,
+                    informationId: pick.node.informationId,
+                    // Out of a data section, so it always has its entry (fromEntries)
+                    entryId: pick.node.entryId!,
+                    parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.target) : undefined,
+                    leaveOut: pick.leaveOut.map(left => left.entryId!)
+                }))
             });
+            if (outcome !== 'done') return false;
         }
+        await addFromThere(end, pickedExtra);
+        return true;
     }
 
     // <-- What this resource already has that nothing brings, said to come from the other end -->
@@ -296,10 +304,9 @@
     }
 
     // Each picked one is brought from the other end: linked again, or it comes from there
-    async function addFromThere(index: number, picked: Picked[]) {
-        const end = ends.value[index];
-        const target = end && getFlowEnds(end.resourceId)?.target;
-        if (!end || !target) return;
+    async function addFromThere(end: ConnectionEnd, picked: Picked[]) {
+        const target = getFlowEnds(end.resourceId)?.target;
+        if (!target) return;
         for (const { node } of picked) {
             const entry = resourceStore.getEntry(node.entryId);
             const chosen = entry && getFromThere(end, entry);
@@ -347,13 +354,12 @@
         :pick-empty="texts.pickEmpty"
         :pick-title="texts.pickTitle"
         :get-extra-group="getBroughtFromThereGroup"
+        :send-picked="sendPicked"
         :get-part-spec="getPartSpec"
         :exclude-resource-id="resourceId"
         @connect="connect"
         @disconnect="disconnect"
         @remove-end="removeEnd"
-        @add="addPicked"
-        @add-extra="addFromThere"
         @remove="(_, item) => removeItem(item)"
     >
         <template #part-settings="{ end }">

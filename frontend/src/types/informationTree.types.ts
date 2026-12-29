@@ -47,6 +47,10 @@ export interface PickGroup {
     nodes: PickNode[];
 }
 
+// Sends what was picked, with what was picked in the extra group. Returns whether it was saved: only then the picker
+// closes and forgets the picks
+export type SendPicked = (picked: Picked[], pickedExtra: Picked[]) => Promise<boolean>;
+
 // What was picked: a field, or an object without what was left out of it. into: the object it goes in, when that is
 // already there; otherwise it goes on its own
 export interface Picked {

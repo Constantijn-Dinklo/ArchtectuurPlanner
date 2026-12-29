@@ -36,8 +36,10 @@
         pickEmpty?: string;
         // The title of what can be picked, next to an extra group
         pickTitle?: string;
-        // A group of its own in the picker of a part, picked for something else (addExtra)
+        // A group of its own in the picker of a part, picked for something else
         getExtraGroup?: (end: ConnectionEnd) => PickGroup | undefined;
+        // Sends what was picked for a part (SendPicked)
+        sendPicked: (end: ConnectionEnd, picked: Picked[], pickedExtra: Picked[]) => Promise<boolean>;
         // The resource itself, which cannot be picked
         excludeResourceId?: string;
     }>(), {
@@ -53,8 +55,6 @@
         disconnect: [resourceId: string];
         // index: the position of the end in ends
         removeEnd: [index: number];
-        add: [index: number, picked: Picked[]];
-        addExtra: [index: number, picked: Picked[]];
         remove: [index: number, item: TreeItem<string[]>];
     }>();
 
@@ -126,6 +126,11 @@
         });
     });
 
+    // Stays the same when other parts come or go, so an open picker never ends up at another part
+    function getPartKey({ resourceId, connectionId }: ConnectionEnd) {
+        return `${resourceId}:${connectionId ?? ''}`;
+    }
+
     function informationCount(end: ConnectionEnd) {
         return end.items.length;
     }
@@ -179,7 +184,7 @@
             <!-- 2. A part of it -->
             <ExpandableDetailRow
                 v-for="part in connected.parts"
-                :key="part.index"
+                :key="getPartKey(part.end)"
                 :icon="part.icon"
                 :label="part.label"
                 :count="informationCount(part.end)"
@@ -198,8 +203,7 @@
                     :pick-title="pickTitle"
                     :extra="getExtraGroup?.(part.end)"
                     :remove-title="item => item.data.length ? 'Remove: this no longer goes through it' : undefined"
-                    @add="picked => emit('add', part.index, picked)"
-                    @add-extra="picked => emit('addExtra', part.index, picked)"
+                    :send="(picked, pickedExtra) => sendPicked(part.end, picked, pickedExtra)"
                     @remove="item => emit('remove', part.index, item)"
                 />
             </ExpandableDetailRow>

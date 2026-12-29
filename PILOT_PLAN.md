@@ -98,7 +98,7 @@ The operations:
 - [x] 2. **Remove a table or file from the section**: the flows between this resource and that table or file go, in this direction. The connection stays, and so do the flows of the table or file with other resources
 - [x] 3. **Remove a way** (a connection between applications, external elements or scripts): the connection goes with its flows. When it was the last one, the two stay connected as `undecided`
 - [x] 4. **Remove a connected resource**: all connections from the one to the other go, with their flows. The other direction stays
-- [ ] 5. **Send everything that was picked in one go**, both groups of the picker together. When one pick is refused nothing is sent, and the message names it
+- [ ] 5. **Send everything that was picked in one go**, both groups of the picker together. When one pick is refused nothing is sent, and the message names it. What the other end sends goes in one request (`sendPicks`); what is "already here" still goes one by one, until it is added to that request
   - The same information twice among what is "already here" (a loose `email`, and an `email` in a Form) is refused with a message, no longer skipped
   - What is already here is either **linked again** (the other end has the information already, only a flow is made) or **comes from** there (the information is added to the other end). The picker shows for each one which of the two it is, and the request says it too. When that is no longer right, because someone else changed it in the meantime, it is refused
 - [x] 6. **Move to another connection**: an object with what goes along in it, which never moves on its own. Refused when the api does not carry it, and when the same flow is already there. Linking again keeps adding to the api
@@ -110,7 +110,7 @@ For 2, 3, 4 and 7: what is already gone counts as removed, and is not an error.
 The frontend:
 - [x] 9. One place that sends an action (`action.store.ts`), and afterwards always reloads the resources, flows, connections and apis, also after a refusal, and shows why something was refused. "Comes from" uses it; each operation above starts using it when it is built
 - [x] 10. **Never an error while the backend is still working**: a request that changes something has no time limit (only reading has one, in `helpers/axios.ts`), and the screen shows that it is busy. When the network drops nobody knows whether it was saved: say that, not that it failed, and reload to show what is there
-- [ ] 11. The picker stays open until the backend agrees, so the picks are kept after a refusal
+- [x] 11. The picker stays open until the backend agrees, so the picks are kept after a refusal
 
 And:
 - [ ] 12. HTTP tests for each operation, also for a refused one: nothing has changed then

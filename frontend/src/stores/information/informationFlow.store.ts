@@ -4,7 +4,6 @@ import { computed, ref } from "vue";
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
 import type { DataSection, Kind } from "../../types/resource.type";
-import { refreshAfterChange } from "../../services/refresh";
 import { useActionStore } from "../action.store";
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
@@ -14,10 +13,6 @@ export interface FlowEnd {
     dataSection: DataSection;
     entryId: string;
 }
-
-// An end of a flow to make. Without an entry it leaves from the first one that has the information, and arrives at one
-// that nothing brings yet, or a new one. parentEntryId: the object there it arrives in; without it, it arrives loose
-export type FlowEndToAdd = Omit<FlowEnd, 'entryId'> & { entryId?: string, parentEntryId?: string | null };
 
 // One piece of information moving from one data section to another, through one connection. A flow inside one
 // resource (from its input to its output) has the same resource on both ends, and no connection
@@ -32,15 +27,18 @@ export interface InformationFlow {
     connectionId: string | null;
 }
 
-export interface FlowToAdd {
-    kind: Kind;
-    informationId: string;
-    // Both ends name their data section: it is never worked out afterwards
-    source: FlowEndToAdd;
-    target: FlowEndToAdd;
-    connectionId?: string | null;
-    // Entries in an object that stay behind, with what is in them
-    leaveOut?: string[];
+// One thing that was picked. The type says what is done with it:
+// - send: an entry of the source goes to the target. parentEntryId: the object there it arrives in; without it, it
+//   arrives loose. leaveOut: entries in an object that stay behind, with what is in them
+export type PickToSend = { type: 'send'; kind: Kind; informationId: string; entryId: string; parentEntryId?: string; leaveOut?: string[] };
+
+// Everything picked at once, to go from one data section to another. Without a connection it goes through the one between
+// the two (a table or file: that of its database or file location)
+export interface PicksToSend {
+    source: Omit<FlowEnd, 'entryId'>;
+    target: Omit<FlowEnd, 'entryId'>;
+    connectionId: string | null;
+    picks: PickToSend[];
 }
 
 // "Comes from": an entry that nothing brings yet gets its information from a data section that does not have it yet.
@@ -116,12 +114,9 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return actionStore.run(() => api.patch(`/informationFlows/${flowId}`, { connectionId }));
     }
 
-    // Adding a flow by hand also changes the receiver (the inputs of an application, the columns of a table, what an
-    // external element receives) and can make a connection: refreshAfterChange reloads those
-    // Information one resource receives from another. Without a connection it goes through one between the two
-    async function addFlow(flow: FlowToAdd) {
-        await api.post('/informationFlows', flow);
-        await refreshAfterChange();
+    // All of them, or none when one is refused
+    function sendPicks(toSend: PicksToSend) {
+        return actionStore.run(() => api.post('/informationFlows/sendPicks', toSend));
     }
 
     function comeFrom(request: ComesFrom) {
@@ -138,5 +133,5 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return actionStore.run(() => api.post('/informationFlows/removeBetween', { sourceId, targetId }));
     }
 
-    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, moveFlowToConnection, addFlow, comeFrom, removeFlows, removeFlowsBetween };
+    return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, moveFlowToConnection, sendPicks, comeFrom, removeFlows, removeFlowsBetween };
 });
