@@ -96,8 +96,8 @@ First:
 
 The operations:
 - [x] 2. **Remove a table or file from the section**: the flows between this resource and that table or file go, in this direction. The connection stays, and so do the flows of the table or file with other resources
-- [ ] 3. **Remove a way** (a connection between applications, external elements or scripts): the connection goes with its flows. When it was the last one, the two stay connected as `undecided`
-- [ ] 4. **Remove a connected resource**: all connections from the one to the other go, with their flows. The other direction stays
+- [x] 3. **Remove a way** (a connection between applications, external elements or scripts): the connection goes with its flows. When it was the last one, the two stay connected as `undecided`
+- [x] 4. **Remove a connected resource**: all connections from the one to the other go, with their flows. The other direction stays
 - [ ] 5. **Send everything that was picked in one go**, both groups of the picker together. When one pick is refused nothing is sent, and the message names it
   - The same information twice among what is "already here" (a loose `email`, and an `email` in a Form) is refused with a message, no longer skipped
   - What is already here is either **linked again** (the other end has the information already, only a flow is made) or **comes from** there (the information is added to the other end). The picker shows for each one which of the two it is, and the request says it too. When that is no longer right, because someone else changed it in the meantime, it is refused
@@ -160,6 +160,7 @@ Cases that seldom happen and are easy to break without noticing. Check them now 
 
 - [ ] **Two connections the same way between the same two**: nothing in the backend (`createConnection`, `updateConnection`) refuses a second connection through the same api, or a second `unknown` or `undecided` one, from App A to App B. Two undecided ones each get their own options in the dropdown, with the same labels. The Receives from picker and the "Where does it come from?" dropdown do not offer a way that is already taken, so it only happens through the api directly
 - [ ] **Two picks of the same information in the Receives from "comes from" group**: e.g. two loose `email` entries, or a loose `email` and an object with `email` in it. The first copies `email` into App A, after which the second can neither come from there nor be linked again (App A's `email` already sends to App B) and is skipped without a message
+- [ ] **Two people remove the last two ways between the same two at the same moment**: each action still sees the way the other one removes, so neither makes the `undecided` connection, and the two are no longer connected
 - [ ] **The database drops while an action is being saved**: the routes answer every error with a 400, also one of the database itself. The screen then shows it as refused, while it may have been saved. An error that is not a refusal should be a 500: the frontend already says of those that it is not known
 
 ## Questions to the user (later)

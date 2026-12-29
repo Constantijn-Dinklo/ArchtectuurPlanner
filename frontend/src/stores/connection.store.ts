@@ -5,11 +5,13 @@ import api from "../helpers/axios";
 import { mergeById, shareRequest } from "../helpers/mergeById";
 import type { Connection, ConnectionInput, ConnectionPatch } from "../types/connection.types";
 import { refreshAfterChange } from "../services/refresh";
+import { useActionStore } from "./action.store";
 
 export const useConnectionStore = defineStore('connection', () => {
     const connections = ref<Connection[]>([]);
 
     const toast = useToast();
+    const actionStore = useActionStore();
 
     const fetchConnections = shareRequest(async () => {
         const res = await api.get<Connection[]>('/connections');
@@ -113,6 +115,16 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
+    // One way from one resource to another, with its flows. After the last one the two stay connected as undecided
+    function removeWay(connectionId: string) {
+        return actionStore.run(() => api.post('/connections/removeWay', { connectionId }));
+    }
+
+    // Every connection from one resource to another, in this direction, with their flows
+    function disconnect(sourceId: string, targetId: string) {
+        return actionStore.run(() => api.post('/connections/disconnect', { sourceId, targetId }));
+    }
+
     return {
         connections,
         fetchConnections,
@@ -124,6 +136,8 @@ export const useConnectionStore = defineStore('connection', () => {
         createConnection,
         connectParts,
         updateConnection,
-        deleteConnection
+        deleteConnection,
+        removeWay,
+        disconnect
     };
 });

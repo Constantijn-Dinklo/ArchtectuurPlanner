@@ -1,5 +1,6 @@
 import express, { Router, Response } from "express";
 
+import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import {
     connectParts,
@@ -8,7 +9,7 @@ import {
     parseConnectionInput,
     updateConnection
 } from "../services/connection.service";
-import { deleteConnectionWithFlows } from "../services/informationFlow.service";
+import { deleteConnectionWithFlows, disconnectResources, removeWay } from "../services/informationFlow.service";
 
 const router: Router = express.Router();
 
@@ -35,6 +36,34 @@ router.post('/connect', async (req: AuthenticatedRequest, res: Response) => {
     try {
         if(typeof req.body.sourceId !== 'string' || typeof req.body.targetId !== 'string') throw new Error("Choose what to connect");
         res.status(201).json(await connectParts(getUser(req), req.body.sourceId, req.body.targetId));
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Removes one way from one resource to another, with its flows: { connectionId }. After the last one the two stay connected
+router.post('/removeWay', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const user = getUser(req);
+        const { connectionId } = req.body;
+        if(typeof connectionId !== 'string') throw new Error("Choose the connection to remove");
+        await runInTransaction(() => removeWay(user, connectionId));
+        res.json({ message: "Connection removed" });
+    }
+    catch(err: any) {
+        res.status(400).json({ error: err.message });
+    }
+});
+
+// Removes all connections from one resource to another, with their flows: { sourceId, targetId }
+router.post('/disconnect', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+        const user = getUser(req);
+        const { sourceId, targetId } = req.body;
+        if(typeof sourceId !== 'string' || typeof targetId !== 'string') throw new Error("Choose both resources");
+        await runInTransaction(() => disconnectResources(user, { sourceId, targetId }));
+        res.json({ message: "Resources disconnected" });
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

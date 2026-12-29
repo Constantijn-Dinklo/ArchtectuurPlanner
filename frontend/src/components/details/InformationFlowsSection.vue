@@ -208,13 +208,10 @@
         await connectionStore.createConnection({ ...method, source: toPart(sourceId), target: toPart(targetId) } as ConnectionInput);
     }
 
-    // connectionId: the other resource. Its connections go, with everything that goes through them
-    async function disconnect(connectionId: string) {
-        pending.value = pending.value.filter(target => partService.getContainerId(target.resourceId) !== connectionId);
-        const [sourceId, targetId] = getEnds(connectionId);
-        for (const connection of informationSourceService.getCarryingConnections(sourceId, targetId)) {
-            await connectionStore.deleteConnection(connection.id);
-        }
+    // The connections with the other resource in this direction go, with everything that goes through them
+    async function disconnect(otherId: string) {
+        pending.value = pending.value.filter(target => partService.getContainerId(target.resourceId) !== otherId);
+        await connectionStore.disconnect(...getEnds(otherId));
     }
 
     // A connection, with what goes through it, or a table of a database or file of a file location. Like a database
@@ -224,9 +221,7 @@
         const end = ends.value[index];
         if (!end) return;
         if (end.connectionId) {
-            const isLast = getConnectionsWith(end.resourceId).length === 1;
-            await connectionStore.deleteConnection(end.connectionId);
-            if (isLast) await connectionStore.connectParts(...getEnds(end.resourceId));
+            await connectionStore.removeWay(end.connectionId);
             return;
         }
         pending.value = pending.value.filter(target => target.resourceId !== end.resourceId);

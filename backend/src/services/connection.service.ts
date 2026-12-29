@@ -5,6 +5,7 @@ import InformationFlow from "../models/information/informationFlow.model";
 import { getFlowPath } from "./informationFlow.service";
 import { findResource, getResourceType, InformationPath } from "./resource.service";
 import { getApiCarries } from "./api.service";
+import { isInAnotherEnvironment } from "./environment.service";
 import { getChildRule } from "../types/resource.type";
 import {
     Connection as ConnectionType,
@@ -48,6 +49,11 @@ export async function getConnections(user: User) {
 export async function getConnection(user: User, connectionId: string) {
     const document = await Connection.findOne({ _id: connectionId, environmentId: user.environmentId });
     return document ? toConnection(document) : undefined;
+}
+
+// Whether the connection is in another environment. One that is already gone is not
+export function isConnectionInAnotherEnvironment(user: User, connectionId: string) {
+    return isInAnotherEnvironment(user, Connection, [connectionId]);
 }
 
 // The connections from source to target, or in both directions

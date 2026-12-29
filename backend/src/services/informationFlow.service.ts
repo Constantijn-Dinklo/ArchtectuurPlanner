@@ -6,8 +6,8 @@ import { carryCopiedEntries, carryPath } from "./api.service";
 import { isInAnotherEnvironment } from "./environment.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
-import { getConnectionKindRule } from "../types/connection.type";
-import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getHolderIds, updateConnection } from "./connection.service";
+import { allowsEnds, getConnectionKindRule } from "../types/connection.type";
+import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getConnectionsBetween, getHolderIds, isConnectionInAnotherEnvironment, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
 import { Kind } from "../types/information.type";
 
@@ -31,6 +31,12 @@ import { Kind } from "../types/information.type";
 // data sections alone, however it goes: the entry stays without a flow, so the gap shows where it was received.
 
 type User = Pick<UserJwtPayload, 'environmentId'>;
+
+// From one resource to another
+interface Direction {
+    sourceId: string;
+    targetId: string;
+}
 
 // One end of a flow to make: always a chosen data section of a resource. Without a chosen entry it leaves from the first
 // entry that has the information, and arrives at one that nothing brings yet, or a new one.
@@ -421,13 +427,18 @@ export async function removeInformationFlows(user: User, flowIds: string[]) {
     await removeWithContents(user, await InformationFlow.find({ _id: { $in: flowIds }, environmentId: user.environmentId }));
 }
 
+// What is removed between two resources goes in one direction, so it has to be clear which two
+async function checkBothResources(user: User, { sourceId, targetId }: Direction) {
+    if(sourceId === targetId) throw new Error("Choose two different resources");
+    if(await isInAnotherEnvironment(user, Resource, [sourceId, targetId])) throw new Error("This resource is in another environment");
+}
+
 // Removes all flows from one resource to another, in this direction only (a table or file taken out of "Receives from" or
 // "Sends to"). The connection stays, also without flows, and so do the entries at both ends. What is already gone, also
 // one of the two resources, counts as removed
-export async function removeFlowsBetween(user: User, { sourceId, targetId }: { sourceId: string, targetId: string }) {
-    if(sourceId === targetId) throw new Error("Choose two different resources");
-    if(await isInAnotherEnvironment(user, Resource, [sourceId, targetId])) throw new Error("This resource is in another environment");
-    await InformationFlow.deleteMany({ environmentId: user.environmentId, 'source.resourceId': sourceId, 'target.resourceId': targetId });
+export async function removeFlowsBetween(user: User, direction: Direction) {
+    await checkBothResources(user, direction);
+    await InformationFlow.deleteMany({ environmentId: user.environmentId, 'source.resourceId': direction.sourceId, 'target.resourceId': direction.targetId });
 }
 
 // Removes the flows through the connection for information it no longer lets through (what its api stopped carrying).
@@ -441,7 +452,30 @@ export async function removeFlowsNotAllowed(user: User, connection: Connection) 
 }
 
 // A connection goes with the flows through it. What they brought stays where it arrived
-export async function deleteConnectionWithFlows(user: UserJwtPayload, connectionId: string) {
+export async function deleteConnectionWithFlows(user: User, connectionId: string) {
     await InformationFlow.deleteMany({ environmentId: user.environmentId, connectionId });
     return deleteConnection(user, connectionId);
+}
+
+// Removes one way from one resource to another, with the flows through it. When it was the last connection in this
+// direction the two stay connected as undecided, so another way can be chosen. Only between resources that can be
+// undecided: a database or file location has one connection, not ways. What is already gone counts as removed
+export async function removeWay(user: User, connectionId: string) {
+    if(await isConnectionInAnotherEnvironment(user, connectionId)) throw new Error("This connection is in another environment");
+    const connection = await getConnection(user, connectionId);
+    if(!connection) return;
+    const { source, target } = connection;
+    if(!allowsEnds('undecided', source.type, target.type)) throw new Error("This connection is not one of several ways: remove the connected resource instead");
+    await deleteConnectionWithFlows(user, connectionId);
+    await connectParts(user, source.id, target.id);
+}
+
+// Removes all connections from one resource to another, in this direction only, with the flows through them: for a
+// database or file location those of its tables or files. What is already gone, also one of the two resources, counts
+// as removed
+export async function disconnectResources(user: User, direction: Direction) {
+    await checkBothResources(user, direction);
+    for(const connection of await getConnectionsBetween(user, direction.sourceId, direction.targetId)) {
+        await deleteConnectionWithFlows(user, connection.id);
+    }
 }
