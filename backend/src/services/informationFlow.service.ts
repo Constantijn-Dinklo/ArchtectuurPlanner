@@ -414,17 +414,18 @@ export async function moveFlowToConnection(user: User, flowId: string, connectio
     const movedFlows = await InformationFlow.find({ _id: { $in: movedIds }, environmentId: user.environmentId });
     for(const moved of movedFlows) {
         await checkConnectionAllows(user, connection, await getFlowPath(user, moved));
-        await checkOnlyFlowThere(user, moved);
+        await checkNotThereYet(user, moved, movedFlows);
     }
     return movedFlows.find((moved) => moved.id === flow.id);
 }
 
-// The same entry goes to the same data section through one connection only once
-async function checkOnlyFlowThere(user: User, flow: IInformationFlow & { _id: Types.ObjectId }) {
+// The same entry does not go to the same data section through the connection of the moved flow already. What moved
+// together does not count: an entry can arrive twice in one object
+async function checkNotThereYet(user: User, flow: IInformationFlow, movedFlows: { _id: Types.ObjectId }[]) {
     const { dataSection } = flow.target;
     const resourceId = flow.target.resourceId.toString();
     const flowsThere = await findFlowsFrom(user, flow.source.entryId.toString(), { target: { resourceId, dataSection }, connectionId: flow.connectionId?.toString() ?? null });
-    if(flowsThere.every((there) => there._id.equals(flow._id))) return;
+    if(flowsThere.every((there) => movedFlows.some((moved) => moved._id.equals(there._id)))) return;
     const name = await getInformationName(user, flow.kind, flow.informationId.toString());
     const target = await findResource(user, resourceId);
     throw new Error(`${name} already goes from there to the ${dataSection} of ${target?.name} through this connection`);

@@ -54,14 +54,13 @@ describe('moving information to another connection', () => {
     type Sent = { kind: string, informationId: string, entryId: string };
 
     // From the output of App A to the input of App B
-    async function send({ kind, informationId, entryId }: Sent, connectionId: string, leaveOut?: string[]) {
+    async function send({ kind, informationId, entryId }: Sent, connectionId: string) {
         return (await client.post('/informationFlows', {
             kind,
             informationId,
             source: { resourceId: appA, dataSection: 'output', entryId },
             target: { resourceId: appB, dataSection: 'input' },
-            connectionId,
-            leaveOut
+            connectionId
         }).expect(201)).body;
     }
 
@@ -109,6 +108,20 @@ describe('moving information to another connection', () => {
             ...before,
             flows: before.flows.map((flow) => flow.id === phoneFlow.id ? flow : { ...flow, connectionId: unknown })
         });
+    });
+
+    it('moves an object in which the same entry arrives twice', async () => {
+        const { form, email } = await addForm();
+        const emailFlow = await send(email, byHand);
+        const formFlow = await send(form, byHand);
+        // The loose email of App B goes in its Form, that already has the email that came along
+        await client.patch(`/resources/${appB}/information/input/${emailFlow.target.entryId}`, { parentEntryId: formFlow.target.entryId }).expect(200);
+
+        await move(formFlow.id, unknown).expect(200);
+
+        const flows = await getFlows();
+        expect(flows).toHaveLength(5);
+        expect(flows.every((flow) => flow.connectionId === unknown)).toBe(true);
     });
 
     it('goes through an api that carries everything in the object', async () => {
