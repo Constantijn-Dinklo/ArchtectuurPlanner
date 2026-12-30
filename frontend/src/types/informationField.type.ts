@@ -1,4 +1,4 @@
-import type { DataSection } from "./resource.type";
+import type { DataSectionRef } from "./resource.type";
 
 
 export type AddInformationFieldRequest =
@@ -8,7 +8,7 @@ export type AddInformationFieldRequest =
     | {
           informationFieldId: string;
           // Where it comes from; without a data section the routes decide
-          source: { resourceId: string, dataSection: DataSection };
+          source: DataSectionRef;
           // The connection the information comes through; none inside one resource
           connectionId?: string | null;
       };

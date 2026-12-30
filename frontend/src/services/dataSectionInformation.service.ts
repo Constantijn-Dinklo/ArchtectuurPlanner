@@ -1,6 +1,6 @@
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
-import type { DataSection, Entry } from "../types/resource.type";
+import type { DataSection, DataSectionRef, Entry } from "../types/resource.type";
 import type { Picked } from "../types/informationTree.types";
 import { useInformationPickingService } from "./informationPicking.service";
 
@@ -76,7 +76,7 @@ export function useDataSectionInformationService() {
     }
 
     // Whether the entry already goes to the data section
-    function goesTo(entryId: string, to: { resourceId: string, dataSection: DataSection }) {
+    function goesTo(entryId: string, to: DataSectionRef) {
         return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
             flow.target.resourceId === to.resourceId && flow.target.dataSection === to.dataSection
         );
@@ -84,7 +84,7 @@ export function useDataSectionInformationService() {
 
     // What can be picked out of a data section (from) for another one that needs no connection to it (to): an output from
     // its input, an endpoint from the output of its application
-    function getPickNodes(from: { resourceId: string, dataSection: DataSection }, to: { resourceId: string, dataSection: DataSection }, fieldsOnly = false) {
+    function getPickNodes(from: DataSectionRef, to: DataSectionRef, fieldsOnly = false) {
         return pickingService.fromEntries(resourceStore.getLooseEntries(from.resourceId, from.dataSection), {
             isPresent: entry => goesTo(entry.entryId, to),
             fieldsOnly,
@@ -94,7 +94,7 @@ export function useDataSectionInformationService() {
 
     // Gives each picked one a flow from there; what goes in an object that is already there arrives in it. One by one: it
     // stops at the first that is refused. Returns whether all of them were saved (SendPicked)
-    async function addPicked(from: { resourceId: string, dataSection: DataSection }, to: { resourceId: string, dataSection: DataSection }, picked: Picked[]) {
+    async function addPicked(from: DataSectionRef, to: DataSectionRef, picked: Picked[]) {
         for (const { node, into, leaveOut } of picked) {
             const source = { resourceId: from.resourceId, dataSection: from.dataSection, entryId: node.entryId };
             const parentEntryId = into?.entryId ? pickingService.getArrivalOf(into.entryId, to) : undefined;

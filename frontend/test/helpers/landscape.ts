@@ -8,7 +8,7 @@ import { useInformationFieldStore } from '../../src/stores/information/informati
 import { useInformationFlowStore } from '../../src/stores/information/informationFlow.store';
 import { useInformationObjectStore } from '../../src/stores/information/informationObject.store';
 import { useResourceStore } from '../../src/stores/resources/resource.store';
-import { getDataSectionNames, type DataSection, type Entry, type Kind, type ResourceType } from '../../src/types/resource.type';
+import { getDataSectionNames, type DataSection, type DataSectionRef, type Entry, type Kind, type ResourceType } from '../../src/types/resource.type';
 
 // Information as the stores know it: a field or an object
 interface Information {
@@ -31,7 +31,7 @@ export function createLandscape() {
     let lastId = 0;
     const newId = (name: string) => `${name}-${++lastId}`;
     // Where each entry was put, so a flow only needs its two entries
-    const places = new Map<string, { resourceId: string, dataSection: DataSection }>();
+    const places = new Map<string, DataSectionRef>();
 
     function toEntry({ kind, id }: Information, parent?: Entry): Entry {
         return { entryId: newId('entry'), kind, informationId: id, parentEntryId: parent?.entryId ?? null };

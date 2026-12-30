@@ -1,5 +1,5 @@
 import type { InformationSource, SourceMethod } from "./informationField.type";
-import type { DataSection, Kind } from "./resource.type";
+import type { DataSectionRef, Kind } from "./resource.type";
 
 export type AddInformationObjectRequest =
     | {
@@ -8,7 +8,7 @@ export type AddInformationObjectRequest =
     | {
           informationObjectId: string;
           // Where it comes from; without a data section the routes decide
-          source: { resourceId: string, dataSection: DataSection };
+          source: DataSectionRef;
           // The connection the information comes through; none inside one resource
           connectionId?: string | null;
       };

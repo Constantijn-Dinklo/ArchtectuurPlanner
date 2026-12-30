@@ -3,14 +3,12 @@ import { computed, ref } from "vue";
 
 import api from "../../helpers/axios";
 import { mergeById, shareRequest } from "../../helpers/mergeById";
-import type { DataSection, Kind } from "../../types/resource.type";
+import type { DataSectionRef, Kind } from "../../types/resource.type";
 import { useActionStore } from "../action.store";
 
 // One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
 // entryId }. It is the entry of the information itself, also when that is in an object
-export interface FlowEnd {
-    resourceId: string;
-    dataSection: DataSection;
+export interface FlowEnd extends DataSectionRef {
     entryId: string;
 }
 
@@ -35,8 +33,8 @@ export type PickToSend = { type: 'send'; kind: Kind; informationId: string; entr
 // Everything picked at once, to go from one data section to another. Without a connection it goes through the one between
 // the two (a table or file: that of its database or file location)
 export interface PicksToSend {
-    source: Omit<FlowEnd, 'entryId'>;
-    target: Omit<FlowEnd, 'entryId'>;
+    source: DataSectionRef;
+    target: DataSectionRef;
     connectionId: string | null;
     picks: PickToSend[];
 }
@@ -47,7 +45,7 @@ export interface PicksToSend {
 // way it is given first: one of the sender's apis, or unknown
 export interface ComesFrom {
     target: FlowEnd;
-    source: { resourceId: string; dataSection: DataSection };
+    source: DataSectionRef;
     connectionId: string | null;
     way?: ChosenWay;
 }

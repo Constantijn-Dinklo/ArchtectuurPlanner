@@ -4,7 +4,7 @@ import InformationFlow, { IInformationFlow } from "../models/information/informa
 import Resource, { IEntry, IResource } from "../models/resource.model";
 import { carryCopiedEntries, carryPath } from "./api.service";
 import { isInAnotherEnvironment } from "./environment.service";
-import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, FlowPath } from "../types/resource.type";
+import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, DataSectionRef, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
 import { getInformationName } from "./resourceObject.service";
 import { canHaveWays, getConnectionKindRule } from "../types/connection.type";
@@ -42,9 +42,7 @@ export interface Direction {
 // One end of a flow to make: always a chosen data section of a resource. Without a chosen entry it leaves from the first
 // entry that has the information, and arrives at one that nothing brings yet, or a new one.
 // parentEntryId: the object in the target it arrives in; without it, it arrives loose
-export interface FlowEndToCreate {
-    resourceId: string;
-    dataSection: DataSection;
+export interface FlowEndToCreate extends DataSectionRef {
     entryId?: string | null;
     parentEntryId?: string | null;
 }
@@ -212,8 +210,8 @@ export async function createFlow(user: User, flow: FlowToCreate) {
 
 // The two data sections a flow goes between, and the connection it goes through
 interface FlowRoute {
-    source: { resourceId: string, dataSection: DataSection };
-    target: { resourceId: string, dataSection: DataSection };
+    source: DataSectionRef;
+    target: DataSectionRef;
     connectionId: string | null;
 }
 
@@ -291,8 +289,8 @@ export type PickToSend = { type: 'send', kind: Kind, informationId: string, entr
 // Everything picked at once, between two data sections and through one connection. Without a chosen connection it goes
 // through the one between the two (getConnectionToUse). With several, it can be moved to another one afterwards
 export interface PicksToSend {
-    source: { resourceId: string, dataSection: DataSection };
-    target: { resourceId: string, dataSection: DataSection };
+    source: DataSectionRef;
+    target: DataSectionRef;
     connectionId?: string | null;
     picks: PickToSend[];
 }
@@ -322,8 +320,8 @@ export async function sendPicks(user: User, { source, target, connectionId, pick
 export type ChosenWay = { kind: 'api', apiId: string } | { kind: 'unknown' };
 
 export interface ComesFrom {
-    target: { resourceId: string, dataSection: DataSection, entryId: string };
-    source: { resourceId: string, dataSection: DataSection };
+    target: DataSectionRef & { entryId: string };
+    source: DataSectionRef;
     connectionId?: string | null;
     // Only for a connection that carries nothing yet
     way?: ChosenWay | null;

@@ -42,6 +42,12 @@ export const DATA_ROLES: Record<DataRole, DataRoleRule> = {
 export const DATA_SECTION_NAMES = ['input', 'output', 'contains', 'provides', 'receives', 'uses'] as const;
 export type DataSection = typeof DATA_SECTION_NAMES[number];
 
+// A data section of a resource
+export interface DataSectionRef {
+    resourceId: string;
+    dataSection: DataSection;
+}
+
 export interface DataSectionRule {
     name: DataSection;
     role: DataRole;

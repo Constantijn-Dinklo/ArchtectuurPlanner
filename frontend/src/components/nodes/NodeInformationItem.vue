@@ -3,7 +3,7 @@
     import { useInformationDragService } from '../../services/informationDrag.service';
     import { getProblemsText, getWorstSeverity } from '../../services/informationProblems.service';
     import type { InformationProblem } from '../../types/informationProblem.types';
-    import type { DataSection, InformationItem } from '../../types/resource.type';
+    import type { DataSectionRef, InformationItem } from '../../types/resource.type';
 
     // A field or object inside a node on the canvas. An object opens to show what is in it, with the same component.
     // With dragIn it can be dragged, and an object takes what is dropped on it
@@ -12,7 +12,7 @@
         // What is wrong with it: shown in the colour of the worst. Without it, it has no colour (a script, an endpoint)
         problemsOf?: (item: InformationItem) => InformationProblem[];
         // The data section it is in, when it can be dragged
-        dragIn?: { resourceId: string, dataSection: DataSection };
+        dragIn?: DataSectionRef;
         nested?: boolean;
     }>();
 

@@ -14,14 +14,10 @@ import {
     isHolder,
     isOnlyFields,
     type DataSection,
+    type DataSectionRef,
     type Entry
 } from "../types/resource.type";
 import { useDataSectionInformationService } from "./dataSectionInformation.service";
-
-interface DataSectionRef {
-    resourceId: string;
-    dataSection: DataSection;
-}
 
 // Where an entry that nothing brings can come from, in two groups:
 // - "Already has it": a data section that holds the information and may send it here. Picking one links it again: the
@@ -32,7 +28,7 @@ interface DataSectionRef {
 export interface FlowRepair {
     key: string;
     label: string;
-    source: { resourceId: string; dataSection: DataSection; entryId: string };
+    source: DataSectionRef & { entryId: string };
     connectionId: string | null;
 }
 
