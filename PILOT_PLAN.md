@@ -19,7 +19,7 @@ The rules for places and ways are spread over `InformationFlowsSection.vue`, `fl
 
 - [ ] 1. One module that says which places can send something and which ways are free, and carries out the chosen one
 - [ ] 2. `InformationFlowsSection.vue` only shows what the module offers
-- [ ] 3. Move the checks per type (`isScript`, `isPerConnection`) to the type table. Do this together with "Written by and Read by as `InformationFlowsSection`" (Later)
+- [ ] 3. Move the checks per type (`isScript`, `isPerConnection`) to the type table. Do this together with "The details per type of resource" (Later)
 - [ ] 4. Tests: a way that is not valid, or already taken, is never offered
 
 ## The type and role tables, once
@@ -70,7 +70,8 @@ Until these are built, the default is used without asking.
 - [ ] **Removing information from its own source**: now the source stays set, and the chain gives the error that the source does not have it. Decide whether to refuse it, ask first, or clear the source
 - [ ] **Editing connections in the connection card again**: how it goes, the description, removing it or what goes through it. They were taken out for now. Also: adding to the api from an api connection
 - [ ] **Picking existing information without a flow** in an input or in what a table or file contains: now only new information can be made there, which gives a new id. An external element can already pick existing information
-- [ ] **Written by and Read by as `InformationFlowsSection`** (`FileDetails.vue`): make the section work for resources reached through their parent (a file through its file location, a table through its database). The verbs per type (`isScript`) and which other ends are shown per connection (`isPerConnection`) should come from the type table
+- [ ] **The details per type of resource**: decide for each type which sections it has, and how people connect it and send information there. Now a table or file cannot be connected to another one on the screen. The verbs per type (`isScript`) and which other ends are shown per connection (`isPerConnection`) should come from the type table
+- [ ] **New connections on the screen**: the connection table offers every resource, with only the targets that the type table allows. On the canvas, an arrow between two tables in one database, and between the rows of two files in one file location. No arrow between a resource and its parent, and those between servers are only the ones people made
 - [ ] **A warning about duplicate information** in one data section
 - [ ] **Colours on the canvas for scripts, endpoints, tables and files**: their problems are only in the details and the chain now
 - [ ] **Who writes the text of a problem**: the module gives a standard text, but the chain puts the place in front and writes its own for what only it finds. Decide whether the module or each view writes it
@@ -82,4 +83,4 @@ Until these are built, the default is used without asking.
 - [ ] **Merging two fields or objects that are the same**: made twice, so with two ids. One becomes the other in every data section, flow, api and object definition
 - [ ] **How information arrives where it already is, still to be worked out**: flows go from entry to entry. `email` in App C's Form arrives with the Form from App A: two entries in App C (Form and `email` in it) and two flows. When App B also sends `email` to App C, does that go to the `email` entry in the Form (a second flow into it) or to an entry of its own? Sending forward now makes an entry of its own (`getArrivalEntry`), "comes from" will use the entry that is there. Make both directions follow one rule
 - [ ] **Linking an object again through an api that does not carry it adds all of it**: the api gets the object with everything App A has in it (`addApiInformation`), not only what App B has in it or what goes through the flow. "Comes from" adds exactly what was copied. Decide whether linking again should add only what is sent, or ask what to add
-- [ ] **Connections as dependencies**: does a flow between two resources keep its `connectionId`, or is it enough that they are connected? How do two tables in one database depend on each other (a view on a table)?
+- [ ] **Work out the connection kinds**: which there are and between which types. For example, two servers are now only `undecided`

@@ -8,6 +8,13 @@ Plans the architecture of an organisation: which resources there are, and how in
 A part of the organisation's landscape: a server, application, script, endpoint, database, table, file location, file or external element. An **Api** is not a resource.
 _Avoid_: node (only its drawing on the canvas)
 
+**Parent**:
+The one **Resource** that another resource is in, such as the database of a table. Being in a resource is not a **Connection**.
+_Avoid_: host, holder, container
+
+**Endpoint**:
+A **Resource** that is marked as a place where people use the information, so it does not have to go any further. It is not a type: any resource with a **Data section** can be one.
+
 **Data section**:
 A place in a **Resource** that holds information, such as the input and output of an application or what a table contains.
 _Avoid_: slot, data container
@@ -18,7 +25,7 @@ _Avoid_: resource container
 
 **Api**:
 What an application or external element publishes to send information through. It carries information of its own choosing, which can be less than its owner has.
-_Avoid_: endpoint (a **Resource** inside an application)
+_Avoid_: endpoint (a **Resource** where people use the information)
 
 ## Information
 
@@ -47,12 +54,8 @@ _Avoid_: lineage
 ## Connections and flows
 
 **Connection**:
-Says that one resource depends on another, in one direction. It can exist without any **Flows**.
-_Avoid_: link, relation
-
-**Way**:
-How information gets from one application, external element or script to another, in one direction: through an api, by hand, or not known yet. Two resources can have several.
-_Avoid_: method, route, channel
+Says that one resource depends on another, in one direction. Its kind says how, such as through an api or by hand, and two resources can have several. It can exist without any **Flows**.
+_Avoid_: link, relation, way
 
 **Flow**:
 One **Field** or **Object** going from one place to another, usually through a **Connection**.
