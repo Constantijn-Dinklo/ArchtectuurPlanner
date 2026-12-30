@@ -30,3 +30,5 @@ Work for the future is in `PILOT_PLAN.md`, what is being worked on in the GitHub
 ### Coding standards
 
 How code is written here, such as the names to use: `CODING_STANDARDS.md` at the repo root. Read it before writing or reviewing code.
+
+- When reporting information to me, be extremely concise and sacrifice grammer for the sake of concision.
