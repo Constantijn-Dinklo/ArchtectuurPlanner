@@ -6,7 +6,7 @@ Issues are tracked in this repo's GitHub Issues (Constantijn-Dinklo/ArchtectuurP
 
 ### Triage labels
 
-The five default triage labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+The labels and what they mean: `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
@@ -14,7 +14,7 @@ Single-context: one `GLOSSARY.md` and one `docs/adr/` at the repo root. See `doc
 
 ### How the app behaves
 
-The documents below say what is meant to happen; the code says what does happen. When they differ, tell the user instead of choosing one. When you change behaviour, update the document in the same change.
+The documents below say what is meant to happen; the code says what does happen. When they differ, tell the user instead of choosing one. When you change behaviour, update the document in the same change. Each fact is in one document only: when another one needs it, point to it instead of repeating it.
 
 - `docs/information-model.md`: how resources, information, flows, connections and apis behave. Read it before changing what adding, sending, moving or removing something does.
 - `docs/problems.md`: every error and warning, and where it shows. Read it before changing what is flagged as wrong, or its colour.
@@ -25,7 +25,7 @@ The documents below say what is meant to happen; the code says what does happen.
 
 ### Plan
 
-`PILOT_PLAN.md` has work for the future only. What is being worked on is in the GitHub issues.
+Work for the future is in `PILOT_PLAN.md`, what is being worked on in the GitHub issues.
 
 ### Coding standards
 

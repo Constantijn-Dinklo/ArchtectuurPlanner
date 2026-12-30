@@ -24,7 +24,7 @@ The rules for places and ways are spread over `InformationFlowsSection.vue`, `fl
 
 ## The type and role tables, once
 
-The rules are in both `backend/src/types/` (`resource.type.ts`, `connection.type.ts`) and `frontend/src/types/` (`resource.type.ts`, `connection.types.ts`). They are kept equal by hand, and nothing checks that they are. The review found no differences in the rules.
+The backend and the frontend each have these tables (`docs/code-map.md`), kept equal by hand. The review found no differences in the rules.
 
 - [ ] 1. A test that compares the tables of both sides: cheap, and useful right away
 - [ ] 2. Decide whether one shared module is worth it: the two packages build separately (CommonJS and ESM)
@@ -33,7 +33,7 @@ The rules are in both `backend/src/types/` (`resource.type.ts`, `connection.type
 
 ## One canvas projection, with layout and search inside
 
-`CanvasView.vue` creates the canvas projection twice, once for the nodes and once for the edges, so the nodes and the layout are worked out twice. The rule for when a table holds an object is in both `canvas.projection.ts` and `informationChain.service.ts`. This is the least certain step: whether the double work is noticeable was not measured.
+`CanvasView.vue` creates the canvas projection twice, once for the nodes and once for the edges, so the nodes and the layout are worked out twice. The rule for when a table holds an object is in two places as well (`docs/code-map.md`). This is the least certain step: whether the double work is noticeable was not measured.
 
 - [ ] 1. Use one projection in `CanvasView.vue`: a two-line change, worth doing anyway
 - [ ] 2. One answer to "who holds this information", shared by the canvas search and the information chain

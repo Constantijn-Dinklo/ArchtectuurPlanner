@@ -11,9 +11,10 @@ Never only `source` or `target`: the name says what is at that end.
 
 ## Where rules live
 
-- **What a type of resource, data section or connection allows** is in the tables in `resource.type.ts` and `connection.type.ts` / `connection.types.ts`. Ask the table; don't check for a type or kind in the code that uses it.
-- **The backend and the frontend each have these tables.** Change a rule in both: nothing checks that they are equal.
-- **Which problems there are and how severe they are** is decided in `informationProblems.service.ts`. Everything else only shows them. The one exception is a problem that only a whole information chain can have: `informationChain.service.ts` finds it, and takes the severity from `getSeverity`.
+- **What a type of resource, data section or connection allows** is in the type and role tables. Ask the table; don't check for a type or kind in the code that uses it.
+- **Which problems there are and how severe they are** is decided in one place. Everything else only shows them.
+
+Which files these are is in `docs/code-map.md`.
 
 ## Database
 
@@ -26,7 +27,7 @@ Never only `source` or `target`: the name says what is at that end.
 
 ## User actions
 
-- **One user action is one request**, never a loop of requests in the browser. The route runs it in one transaction with `runInTransaction`, so it happens completely or not at all (`docs/adr/0001-transactions-need-a-replica-set.md`).
+- **One user action is one request**, never a loop of requests in the browser. The route runs it in one transaction with `runInTransaction` (why: `docs/adr/0001-transactions-need-a-replica-set.md`).
 - **When a part of an action is refused, nothing is saved**, and the message says which part and why.
 - **Removing what is already gone** is not an error: it counts as removed.
 - **The frontend sends an action through `run` in `action.store.ts`**, which reloads the data and shows the message. Callers don't do that themselves.

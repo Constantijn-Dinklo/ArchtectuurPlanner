@@ -14,13 +14,13 @@ Routes check the request and call a service. In `backend/src/services/`:
 
 ## When you change a type or role table
 
-The backend and frontend each have one: `backend/src/types/resource.type.ts` and `connection.type.ts`, `frontend/src/types/resource.type.ts` and `connection.types.ts`.
+The backend and frontend each have one: `backend/src/types/resource.type.ts` and `connection.type.ts`, `frontend/src/types/resource.type.ts` and `connection.types.ts`. Change a rule in both: nothing checks that they are equal.
 
 ## When you change how information works
 
 Problems:
 - `informationProblems.service.ts` finds the problems and sets the severity; the kinds are in `informationProblem.types.ts`
-- `informationChain.service.ts` finds the problems that only a whole route has
+- `informationChain.service.ts` finds the problems that only a whole route has, and takes their severity from `getSeverity`
 
 Shared parts in the details:
 - `InformationTree.vue`: every tree of information
@@ -38,4 +38,4 @@ Views that use pickers or show information in their own way:
 - The canvas: `ApplicationNode.vue`, `ExternalNode.vue` and `ComponentRows.vue`, with `NodeInformationItem.vue`; dragging is in `informationDrag.service.ts`
 - The sidebar: `ApplicationBar.vue` (apis that no connection uses)
 
-A table holds an object when it has a column for each field of it. This rule is in two places: the canvas search (`canvas.projection.ts`) and the information chain (`informationChain.service.ts`).
+The rule for when a table holds an object is in two places: the canvas search (`canvas.projection.ts`) and the information chain (`informationChain.service.ts`).

@@ -1,6 +1,6 @@
 # An api has its own list of what it carries
 
-An api can publish only a part of what its owner has, such as an object without some of its fields. So it has entries of its own, copied from its owner when they are added and only changed by hand after that. Where the api and its owner differ is shown as a problem and never corrected automatically.
+An api can publish only a part of what its owner has, such as an object without some of its fields. So it has entries of its own, and a difference with its owner is shown as a problem instead of corrected automatically.
 
 ## Considered Options
 

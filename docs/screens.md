@@ -23,8 +23,7 @@ How the canvas, the details and the information chain show the architecture. How
 - **Only existing information can be sent or received there.** New information is made in the input, output, contains or provides.
 - **Picking an application, external element or script** connects the two as `undecided`, shown without a part. The first way that is chosen fills in that connection; every next way is a new one.
 - **A table or file that is picked but has no information yet** is only kept while the panel shows this resource.
-- **An unknown way can be filled in later.** It stays the same connection, so what goes through it stays.
-- **The details of a database list its connections.** Reading and writing are two connections, shown as one row.
+- **The details of a database list its connections.** Reading and writing are shown as one row.
 - **Deleting asks for a second click.**
 
 ## Picker
@@ -41,4 +40,3 @@ How the canvas, the details and the information chain show the architecture. How
 - **An application has two steps**, its input and its output. A script is one step, and scripts, files and endpoints are shown inside their parent.
 - **Information that is in a data section more than once** has a step for each.
 - **The input of an application that is the source** is left out when nothing feeds it.
-- **A table holds an object** when it has a column for each field of it.

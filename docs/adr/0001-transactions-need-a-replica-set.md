@@ -1,6 +1,6 @@
 # Actions that change several things run in a transaction, so MongoDB must be a replica set
 
-One action, such as sending several picks or removing a connected resource, changes resources, flows, connections and apis together. We run each action in a MongoDB transaction, so it happens completely or not at all. MongoDB only allows transactions on a replica set, so every database the app connects to has to be one: Atlas always is, a plain local MongoDB is not until it is started as one, and the tests start an in-memory replica set.
+One action, such as sending several picks or removing a connected resource, changes resources, flows, connections and apis together. We run each action in a MongoDB transaction, so it happens completely or not at all. MongoDB only allows transactions on a replica set, so every database the app connects to has to be one. How to start one is in the `README`.
 
 ## Considered Options
 
