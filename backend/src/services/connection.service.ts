@@ -25,8 +25,8 @@ type User = Pick<UserJwtPayload, 'environmentId'>;
 function toConnection(document: IConnection): ConnectionType {
     const base = {
         id: document._id.toString(),
-        source: { id: document.source.id.toString(), type: document.source.type },
-        target: { id: document.target.id.toString(), type: document.target.type },
+        sourceResource: { id: document.sourceResource.id.toString(), type: document.sourceResource.type },
+        targetResource: { id: document.targetResource.id.toString(), type: document.targetResource.type },
         description: document.description ?? ''
     };
     if(document.kind === 'api') return { ...base, kind: 'api', apiId: (document as any).apiId.toString() };
@@ -49,9 +49,9 @@ export function isConnectionInAnotherEnvironment(user: User, connectionId: strin
     return isInAnotherEnvironment(user, Connection, [connectionId]);
 }
 
-export async function getConnectionsBetween(user: User, sourceId: string, targetId: string, bothDirections = false) {
-    const ends = [{ 'source.id': sourceId, 'target.id': targetId }];
-    if(bothDirections) ends.push({ 'source.id': targetId, 'target.id': sourceId });
+export async function getConnectionsBetween(user: User, sourceResourceId: string, targetResourceId: string, bothDirections = false) {
+    const ends = [{ 'sourceResource.id': sourceResourceId, 'targetResource.id': targetResourceId }];
+    if(bothDirections) ends.push({ 'sourceResource.id': targetResourceId, 'targetResource.id': sourceResourceId });
     const documents = await Connection.find({ environmentId: user.environmentId, $or: ends });
     return documents.map(toConnection);
 }
@@ -59,7 +59,7 @@ export async function getConnectionsBetween(user: User, sourceId: string, target
 export async function getPartConnections(user: User, partId: string) {
     const documents = await Connection.find({
         environmentId: user.environmentId,
-        $or: [{ 'source.id': partId }, { 'target.id': partId }]
+        $or: [{ 'sourceResource.id': partId }, { 'targetResource.id': partId }]
     });
     return documents.map(toConnection);
 }
@@ -71,11 +71,11 @@ export async function getHolderIds(user: User, partId: string) {
     return parent && getChildRule(parent.type, resource.type)?.connectedThroughParent ? [partId, parent._id.toString()] : [partId];
 }
 
-export async function getCarryingConnections(user: User, sourceId: string, targetId: string) {
+export async function getCarryingConnections(user: User, sourceResourceId: string, targetResourceId: string) {
     const documents = await Connection.find({
         environmentId: user.environmentId,
-        'source.id': { $in: await getHolderIds(user, sourceId) },
-        'target.id': { $in: await getHolderIds(user, targetId) }
+        'sourceResource.id': { $in: await getHolderIds(user, sourceResourceId) },
+        'targetResource.id': { $in: await getHolderIds(user, targetResourceId) }
     });
     return documents.map(toConnection);
 }
@@ -99,30 +99,30 @@ function parseKind(value: unknown): ConnectionKind {
 
 export function parseConnectionInput(body: any): ConnectionInput {
     const kind = parseKind(body?.kind);
-    const source = parsePart(body?.source, 'source');
-    const target = parsePart(body?.target, 'target');
+    const sourceResource = parsePart(body?.sourceResource, 'source');
+    const targetResource = parsePart(body?.targetResource, 'target');
     const description = typeof body?.description === 'string' ? body.description : undefined;
     if(kind === 'api') {
         if(typeof body?.apiId !== 'string') throw new Error("Choose the api the connection goes through");
-        return { kind, source, target, description, apiId: body.apiId };
+        return { kind, sourceResource, targetResource, description, apiId: body.apiId };
     }
-    return { kind, source, target, description };
+    return { kind, sourceResource, targetResource, description };
 }
 
 async function checkConnection(user: User, input: ConnectionInput) {
-    if(input.source.id === input.target.id) throw new Error("A part cannot be connected to itself");
+    if(input.sourceResource.id === input.targetResource.id) throw new Error("A part cannot be connected to itself");
 
-    for(const [end, name] of [[input.source, 'source'], [input.target, 'target']] as const) {
+    for(const [end, name] of [[input.sourceResource, 'source'], [input.targetResource, 'target']] as const) {
         if(await getPartType(user, end.id) !== end.type) throw new Error(`The ${name} of the connection does not exist`);
     }
 
-    const problem = getKindProblem(input.kind, input.source.type, input.target.type);
+    const problem = getKindProblem(input.kind, input.sourceResource.type, input.targetResource.type);
     if(problem) throw new Error(problem);
 
     if(getConnectionKindRule(input.kind).throughApiOfSource) {
         const apiId = 'apiId' in input ? input.apiId : undefined;
         const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
-        if(!api || api.ownerId.toString() !== input.source.id) {
+        if(!api || api.ownerId.toString() !== input.sourceResource.id) {
             throw new Error("The api of an api connection belongs to its source");
         }
     }
@@ -170,7 +170,7 @@ export async function updateConnection(user: User, connectionId: string, body: a
     return getConnection(user, connectionId);
 }
 
-export async function connectParts(user: User, sourceId: string, targetId: string) {
+export async function connectParts(user: User, sourceResourceId: string, targetResourceId: string) {
     const toEnd = async (partId: string): Promise<PartRef> => {
         const holderIds = await getHolderIds(user, partId);
         const id = holderIds[holderIds.length - 1]!;
@@ -178,21 +178,21 @@ export async function connectParts(user: User, sourceId: string, targetId: strin
         if(!type) throw new Error("Unknown part to connect");
         return { id, type };
     };
-    const source = await toEnd(sourceId);
-    const target = await toEnd(targetId);
+    const sourceResource = await toEnd(sourceResourceId);
+    const targetResource = await toEnd(targetResourceId);
 
-    const [existing] = await getConnectionsBetween(user, source.id, target.id);
+    const [existing] = await getConnectionsBetween(user, sourceResource.id, targetResource.id);
     if(existing) return existing;
 
-    const kind = getKindWhenConnecting(source.type, target.type);
+    const kind = getKindWhenConnecting(sourceResource.type, targetResource.type);
     if(getConnectionKindRule(kind).throughApiOfSource) throw new Error("Choose the api the connection goes through");
-    return createConnection(user, { kind: kind as Exclude<ConnectionKind, 'api'>, source, target });
+    return createConnection(user, { kind: kind as Exclude<ConnectionKind, 'api'>, sourceResource, targetResource });
 }
 
 export async function deletePartConnections(user: User, partIds: string[]) {
     await Connection.deleteMany({
         environmentId: user.environmentId,
-        $or: [{ 'source.id': { $in: partIds } }, { 'target.id': { $in: partIds } }]
+        $or: [{ 'sourceResource.id': { $in: partIds } }, { 'targetResource.id': { $in: partIds } }]
     });
 }
 

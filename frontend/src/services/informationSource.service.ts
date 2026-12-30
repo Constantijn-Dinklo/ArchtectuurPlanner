@@ -17,11 +17,11 @@ export function useInformationSourceService() {
     const connectionStore = useConnectionStore();
     const { getHolderIds, getPart } = usePartService();
 
-    function getCarryingConnections(sourceId: string, targetId: string): Connection[] {
-        const sourceIds = getHolderIds(sourceId);
-        const targetIds = getHolderIds(targetId);
-        return sourceIds.flatMap(sourceId => connectionStore.getConnectionsOutOf(sourceId))
-            .filter(connection => targetIds.includes(connection.target.id));
+    function getCarryingConnections(sourceResourceId: string, targetResourceId: string): Connection[] {
+        const sourceResourceIds = getHolderIds(sourceResourceId);
+        const targetResourceIds = getHolderIds(targetResourceId);
+        return sourceResourceIds.flatMap(sourceResourceId => connectionStore.getConnectionsOutOf(sourceResourceId))
+            .filter(connection => targetResourceIds.includes(connection.targetResource.id));
     }
 
     function describeConnection(connection: Connection) {
@@ -36,26 +36,26 @@ export function useInformationSourceService() {
         return connection ? describeConnection(connection) : undefined;
     }
 
-    function fits(kind: ConnectionKind, sourceId: string, targetId: string) {
-        return allowsEnds(kind, getPart(sourceId)?.type, getPart(targetId)?.type);
+    function fits(kind: ConnectionKind, sourceResourceId: string, targetResourceId: string) {
+        return allowsEnds(kind, getPart(sourceResourceId)?.type, getPart(targetResourceId)?.type);
     }
 
-    function canGoThroughApi(sourceId: string, targetId: string) {
-        return CONNECTION_KIND_NAMES.some(kind => getConnectionKindRule(kind).throughApiOfSource && fits(kind, sourceId, targetId));
+    function canGoThroughApi(sourceResourceId: string, targetResourceId: string) {
+        return CONNECTION_KIND_NAMES.some(kind => getConnectionKindRule(kind).throughApiOfSource && fits(kind, sourceResourceId, targetResourceId));
     }
 
-    function getApiMethodOptions(sourceId: string, targetId: string): MethodOption[] {
-        if (!canGoThroughApi(sourceId, targetId)) return [];
-        return apiStore.getOwnerApis(sourceId).map(api => ({
+    function getApiMethodOptions(sourceResourceId: string, targetResourceId: string): MethodOption[] {
+        if (!canGoThroughApi(sourceResourceId, targetResourceId)) return [];
+        return apiStore.getOwnerApis(sourceResourceId).map(api => ({
             key: `api:${api.id}`, kind: 'api' as const, apiId: api.id, label: api.url, icon: getConnectionKindInfo('api').icon
         }));
     }
 
-    function getOtherMethodOptions(sourceId: string, targetId: string): MethodOption[] {
+    function getOtherMethodOptions(sourceResourceId: string, targetResourceId: string): MethodOption[] {
         return CONNECTION_KIND_NAMES
             .filter(kind => {
                 const rule = getConnectionKindRule(kind);
-                return rule.carriesInformation && !rule.throughApiOfSource && fits(kind, sourceId, targetId);
+                return rule.carriesInformation && !rule.throughApiOfSource && fits(kind, sourceResourceId, targetResourceId);
             })
             .map(getConnectionKindInfo)
             .map(option => ({ key: option.kind, kind: option.kind, apiId: null, label: option.label, icon: option.icon }));

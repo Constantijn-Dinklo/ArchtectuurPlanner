@@ -24,8 +24,8 @@ describe('moving information to another connection', () => {
         return (await client.post('/connections', {
             kind,
             apiId,
-            source: { id: appA, type: 'application' },
-            target: { id: appB, type: 'application' }
+            sourceResource: { id: appA, type: 'application' },
+            targetResource: { id: appB, type: 'application' }
         }).expect(201)).body.id as string;
     }
 

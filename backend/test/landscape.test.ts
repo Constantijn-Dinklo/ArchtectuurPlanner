@@ -15,7 +15,7 @@ describe('a small landscape', () => {
         const appA = await addApplication('App A');
         const appB = await addApplication('App B');
 
-        await client.post('/connections/connect', { sourceId: appA, targetId: appB }).expect(201);
+        await client.post('/connections/connect', { sourceResourceId: appA, targetResourceId: appB }).expect(201);
         await client.post(`/resources/${appA}/information/output/fields`, { informationField: { fieldName: 'email' } }).expect(201);
 
         const { resources, informationFields } = (await client.get('/resources').expect(200)).body;
@@ -23,8 +23,8 @@ describe('a small landscape', () => {
 
         const connections = (await client.get('/connections').expect(200)).body;
         expect(connections).toEqual([expect.objectContaining({
-            source: { id: appA, type: 'application' },
-            target: { id: appB, type: 'application' }
+            sourceResource: { id: appA, type: 'application' },
+            targetResource: { id: appB, type: 'application' }
         })]);
 
         const [email] = informationFields;

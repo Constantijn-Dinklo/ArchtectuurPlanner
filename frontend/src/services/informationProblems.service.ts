@@ -175,13 +175,13 @@ export function useInformationProblemsService() {
         notAtOwner: Set<Api>;
     }
 
-    const toArrowKey = (sourceId: string, targetId: string) => `${sourceId}>${targetId}`;
+    const toArrowKey = (sourceResourceId: string, targetResourceId: string) => `${sourceResourceId}>${targetResourceId}`;
 
     // Worked out once per change instead of once per arrow
     const problemsPerArrow = computed(() => {
         const arrows = new Map<string, OnArrow>();
-        const getOnArrow = (sourceId: string, targetId: string) => {
-            const key = toArrowKey(getVisibleEndId(sourceId), getVisibleEndId(targetId));
+        const getOnArrow = (sourceResourceId: string, targetResourceId: string) => {
+            const key = toArrowKey(getVisibleEndId(sourceResourceId), getVisibleEndId(targetResourceId));
             const onArrow = arrows.get(key) ?? { notCarried: [], unknownWay: [], nothingSent: [], notAtOwner: new Set() };
             arrows.set(key, onArrow);
             return onArrow;
@@ -192,10 +192,10 @@ export function useInformationProblemsService() {
         }
         const usedConnectionIds = new Set(informationFlowStore.flows.map(flow => flow.connectionId));
         for (const connection of connectionStore.connections) {
-            if (!usedConnectionIds.has(connection.id)) getOnArrow(connection.source.id, connection.target.id).nothingSent.push(connection);
+            if (!usedConnectionIds.has(connection.id)) getOnArrow(connection.sourceResource.id, connection.targetResource.id).nothingSent.push(connection);
             const api = connection.kind === 'api' && apiStore.getApi(connection.apiId);
             if (api && api.information.some(entry => !isAtOwner(api, entry))) {
-                getConnectionPieces(connection).forEach(({ sourceId, targetId }) => getOnArrow(sourceId, targetId).notAtOwner.add(api));
+                getConnectionPieces(connection).forEach(({ sourceResourceId, targetResourceId }) => getOnArrow(sourceResourceId, targetResourceId).notAtOwner.add(api));
             }
         }
         return arrows;
@@ -228,12 +228,12 @@ export function useInformationProblemsService() {
         return [getConnectionKindInfo(connection.kind).label, way].filter(Boolean).join(' · ');
     }
 
-    function getArrowProblems(sourceId: string, targetId: string): ArrowProblem[] {
-        const onArrow = problemsPerArrow.value.get(toArrowKey(sourceId, targetId));
+    function getArrowProblems(sourceResourceId: string, targetResourceId: string): ArrowProblem[] {
+        const onArrow = problemsPerArrow.value.get(toArrowKey(sourceResourceId, targetResourceId));
         if (!onArrow) return [];
-        const sourceName = resourceStore.getResource(sourceId)?.name ?? 'the source';
+        const sourceName = resourceStore.getResource(sourceResourceId)?.name ?? 'the source';
         const toProblem = (kind: ArrowProblemKind, items: string[], text: string, hint: string): ArrowProblem =>
-            ({ kind, severity: SEVERITIES[kind], place: { sourceId, targetId }, text, items, hint });
+            ({ kind, severity: SEVERITIES[kind], place: { sourceResourceId, targetResourceId }, text, items, hint });
 
         return worstFirst([
             toProblem('notCarried', getAffectedNames(onArrow.notCarried), 'Sent through an API that does not send it',

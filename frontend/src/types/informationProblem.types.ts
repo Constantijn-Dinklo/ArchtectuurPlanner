@@ -37,8 +37,8 @@ export interface ApiProblem {
 export type ArrowProblemKind = Extract<ProblemKind, 'notCarried' | 'unknownWay' | 'nothingSent' | 'notAtOwner'>;
 
 export interface ArrowPlace {
-    sourceId: string;
-    targetId: string;
+    sourceResourceId: string;
+    targetResourceId: string;
 }
 
 export interface ArrowProblem {

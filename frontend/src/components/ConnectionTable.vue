@@ -34,21 +34,21 @@
   }
 
   // <-- A new connection -->
-  const newSourceId = ref<string>();
-  const newTargetId = ref<string>();
+  const newSourceResourceId = ref<string>();
+  const newTargetResourceId = ref<string>();
   const newKind = ref<ConnectionKind>('undecided');
   const newApiId = ref<string>();
 
   const getType = (id: string | undefined) => resourceStore.getResource(id)?.type;
-  watch([newSourceId, newTargetId], ([sourceId, targetId]) => {
-    newKind.value = getKindWhenConnecting(getType(sourceId), getType(targetId));
+  watch([newSourceResourceId, newTargetResourceId], ([sourceResourceId, targetResourceId]) => {
+    newKind.value = getKindWhenConnecting(getType(sourceResourceId), getType(targetResourceId));
   });
-  const newKindOptions = computed(() => getKindOptions(getType(newSourceId.value), getType(newTargetId.value)));
+  const newKindOptions = computed(() => getKindOptions(getType(newSourceResourceId.value), getType(newTargetResourceId.value)));
   const needsApi = (kind: ConnectionKind) => !!getConnectionKindRule(kind).throughApiOfSource;
 
-  const newSourceApis = computed(() => newSourceId.value ? apiStore.getOwnerApis(newSourceId.value) : []);
+  const newSourceApis = computed(() => newSourceResourceId.value ? apiStore.getOwnerApis(newSourceResourceId.value) : []);
   const canAdd = computed(() =>
-    !!newSourceId.value && !!newTargetId.value && newSourceId.value !== newTargetId.value &&
+    !!newSourceResourceId.value && !!newTargetResourceId.value && newSourceResourceId.value !== newTargetResourceId.value &&
     newKindOptions.value.some(option => option.kind === newKind.value) &&
     (!needsApi(newKind.value) || !!newApiId.value)
   );
@@ -60,13 +60,13 @@
 
   async function addConnection() {
     if (!canAdd.value) return;
-    const ends = { source: toPart(newSourceId.value!), target: toPart(newTargetId.value!) };
+    const ends = { sourceResource: toPart(newSourceResourceId.value!), targetResource: toPart(newTargetResourceId.value!) };
     const created = newKind.value === 'api'
       ? await connectionStore.createConnection({ ...ends, kind: 'api', apiId: newApiId.value! })
       : await connectionStore.createConnection({ ...ends, kind: newKind.value as Exclude<ConnectionKind, 'api'> });
     if (created) {
-      newSourceId.value = undefined;
-      newTargetId.value = undefined;
+      newSourceResourceId.value = undefined;
+      newTargetResourceId.value = undefined;
       newKind.value = 'undecided';
       newApiId.value = undefined;
     }
@@ -115,7 +115,7 @@
   <div class="connection-panel">
     <div class="new-connection">
       <Select
-        v-model="newSourceId"
+        v-model="newSourceResourceId"
         :options="resourceOptions"
         option-label="label"
         option-value="id"
@@ -126,8 +126,8 @@
       />
       <i class="pi pi-arrow-right new-connection-arrow" />
       <Select
-        v-model="newTargetId"
-        :options="resourceOptions.filter(option => option.id !== newSourceId)"
+        v-model="newTargetResourceId"
+        :options="resourceOptions.filter(option => option.id !== newSourceResourceId)"
         option-label="label"
         option-value="id"
         placeholder="To"
@@ -149,8 +149,8 @@
         :options="newSourceApis"
         option-label="url"
         option-value="id"
-        :placeholder="newSourceId ? 'Choose the API' : 'Choose From first'"
-        :empty-message="newSourceId ? 'The source has no APIs' : 'Choose From first'"
+        :placeholder="newSourceResourceId ? 'Choose the API' : 'Choose From first'"
+        :empty-message="newSourceResourceId ? 'The source has no APIs' : 'Choose From first'"
         size="small"
         class="new-connection-select"
       />
@@ -176,8 +176,8 @@
       <Column header="From">
         <template #body="{ data }">
           <span class="cell-resource">
-            <i :class="getIcon(data.source.id)" />
-            {{ getName(data.source.id) }}
+            <i :class="getIcon(data.sourceResource.id)" />
+            {{ getName(data.sourceResource.id) }}
           </span>
         </template>
       </Column>
@@ -185,8 +185,8 @@
       <Column header="To">
         <template #body="{ data }">
           <span class="cell-resource">
-            <i :class="getIcon(data.target.id)" />
-            {{ getName(data.target.id) }}
+            <i :class="getIcon(data.targetResource.id)" />
+            {{ getName(data.targetResource.id) }}
           </span>
         </template>
       </Column>
@@ -200,7 +200,7 @@
               :value="choosingApiFor === data.id ? 'api' : data.kind"
               @change="changeKind(data, ($event.target as HTMLSelectElement).value as ConnectionKind)"
             >
-              <option v-for="option in getKindOptions(data.source.type, data.target.type, data.kind)" :key="option.kind" :value="option.kind">
+              <option v-for="option in getKindOptions(data.sourceResource.type, data.targetResource.type, data.kind)" :key="option.kind" :value="option.kind">
                 {{ option.label }}
               </option>
             </select>
@@ -212,9 +212,9 @@
               @change="changeApi(data, ($event.target as HTMLSelectElement).value)"
             >
               <option value="" disabled>
-                {{ apiStore.getOwnerApis(data.source.id).length ? 'Choose the API' : 'The source has no APIs' }}
+                {{ apiStore.getOwnerApis(data.sourceResource.id).length ? 'Choose the API' : 'The source has no APIs' }}
               </option>
-              <option v-for="api in apiStore.getOwnerApis(data.source.id)" :key="api.id" :value="api.id">
+              <option v-for="api in apiStore.getOwnerApis(data.sourceResource.id)" :key="api.id" :value="api.id">
                 {{ api.url }}
               </option>
             </select>

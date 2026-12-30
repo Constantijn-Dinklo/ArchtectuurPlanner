@@ -28,8 +28,8 @@ export const useConnectionStore = defineStore('connection', () => {
             else map.set(partId, [connection]);
         };
         for (const connection of connections.value) {
-            add(connection.source.id, connection);
-            if (connection.target.id !== connection.source.id) add(connection.target.id, connection);
+            add(connection.sourceResource.id, connection);
+            if (connection.targetResource.id !== connection.sourceResource.id) add(connection.targetResource.id, connection);
         }
         return map;
     });
@@ -38,10 +38,10 @@ export const useConnectionStore = defineStore('connection', () => {
         return id ? byId.value.get(id) : undefined;
     }
 
-    function getConnectionsBetween(sourceId: string, targetId: string, bothDirections = false) {
-        return getPartConnections(sourceId).filter(connection =>
-            (connection.source.id === sourceId && connection.target.id === targetId) ||
-            (bothDirections && connection.source.id === targetId && connection.target.id === sourceId)
+    function getConnectionsBetween(sourceResourceId: string, targetResourceId: string, bothDirections = false) {
+        return getPartConnections(sourceResourceId).filter(connection =>
+            (connection.sourceResource.id === sourceResourceId && connection.targetResource.id === targetResourceId) ||
+            (bothDirections && connection.sourceResource.id === targetResourceId && connection.targetResource.id === sourceResourceId)
         );
     }
 
@@ -50,11 +50,11 @@ export const useConnectionStore = defineStore('connection', () => {
     }
 
     function getConnectionsInto(partId: string) {
-        return getPartConnections(partId).filter(connection => connection.target.id === partId);
+        return getPartConnections(partId).filter(connection => connection.targetResource.id === partId);
     }
 
     function getConnectionsOutOf(partId: string) {
-        return getPartConnections(partId).filter(connection => connection.source.id === partId);
+        return getPartConnections(partId).filter(connection => connection.sourceResource.id === partId);
     }
 
     async function withErrorToast<T>(request: () => Promise<T>): Promise<T | undefined> {
@@ -81,9 +81,9 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
-    function connectParts(sourceId: string, targetId: string) {
+    function connectParts(sourceResourceId: string, targetResourceId: string) {
         return withErrorToast(async () => {
-            const res = await api.post<Connection>('/connections/connect', { sourceId, targetId });
+            const res = await api.post<Connection>('/connections/connect', { sourceResourceId, targetResourceId });
             if (!getConnection(res.data.id)) connections.value = [...connections.value, res.data];
             return res.data;
         });
@@ -109,8 +109,8 @@ export const useConnectionStore = defineStore('connection', () => {
         return actionStore.run(() => api.post('/connections/removeWay', { connectionId }));
     }
 
-    function disconnect(sourceId: string, targetId: string) {
-        return actionStore.run(() => api.post('/connections/disconnect', { sourceId, targetId }));
+    function disconnect(sourceResourceId: string, targetResourceId: string) {
+        return actionStore.run(() => api.post('/connections/disconnect', { sourceResourceId, targetResourceId }));
     }
 
     return {

@@ -22,7 +22,7 @@ describe('an entry that arrives from more than one place', () => {
         await client.post(`/resources/${appC}/information/output/fields`, { informationField: { informationFieldId: email.id } }).expect(201);
 
         const connect = async (from: string) => {
-            const connection = (await client.post('/connections/connect', { sourceId: from, targetId: appB }).expect(201)).body;
+            const connection = (await client.post('/connections/connect', { sourceResourceId: from, targetResourceId: appB }).expect(201)).body;
             await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
             return connection.id as string;
         };

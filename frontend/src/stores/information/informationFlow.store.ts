@@ -120,8 +120,8 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return actionStore.run(() => api.post('/informationFlows/remove', { flowIds }));
     }
 
-    function removeFlowsBetween(sourceId: string, targetId: string) {
-        return actionStore.run(() => api.post('/informationFlows/removeBetween', { sourceId, targetId }));
+    function removeFlowsBetween(sourceResourceId: string, targetResourceId: string) {
+        return actionStore.run(() => api.post('/informationFlows/removeBetween', { sourceResourceId, targetResourceId }));
     }
 
     return { flows, getFlowsInto, getFlowsOutOf, getConnectionFlows, getFlowsIntoEntry, getFlowsOutOfEntry, getInformationFlows, fetchInformationFlows, moveFlowToConnection, sendPicks, comeFrom, removeFlows, removeFlowsBetween };

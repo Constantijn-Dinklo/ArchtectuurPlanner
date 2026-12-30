@@ -16,8 +16,8 @@ describe('information that comes from somewhere it is not yet', () => {
         return (await client.post('/resources', { type, name, viewId, parentId }).expect(201)).body.resource.id as string;
     }
 
-    async function connect(sourceId: string, targetId: string) {
-        const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
+    async function connect(sourceResourceId: string, targetResourceId: string) {
+        const connection = (await client.post('/connections/connect', { sourceResourceId, targetResourceId }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
         return connection.id as string;
     }
@@ -313,9 +313,9 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
-    async function connectThroughApi(sourceId: string, targetId: string) {
-        const api = (await client.post('/apis', { url: '/orders', ownerId: sourceId }).expect(201)).body;
-        const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
+    async function connectThroughApi(sourceResourceId: string, targetResourceId: string) {
+        const api = (await client.post('/apis', { url: '/orders', ownerId: sourceResourceId }).expect(201)).body;
+        const connection = (await client.post('/connections/connect', { sourceResourceId, targetResourceId }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'api', apiId: api.id }).expect(200);
         return { apiId: api.id as string, connectionId: connection.id as string };
     }
@@ -430,8 +430,8 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
-    async function connectUndecided(sourceId: string, targetId: string) {
-        const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
+    async function connectUndecided(sourceResourceId: string, targetResourceId: string) {
+        const connection = (await client.post('/connections/connect', { sourceResourceId, targetResourceId }).expect(201)).body;
         expect(connection.kind).toBe('undecided');
         return connection.id as string;
     }

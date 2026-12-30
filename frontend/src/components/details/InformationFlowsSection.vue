@@ -47,10 +47,10 @@
         return isIncoming.value ? [otherId, props.resourceId] : [props.resourceId, otherId];
     }
 
-    function getOtherId(sourceId: string, targetId: string) {
-        if (sourceId === targetId) return undefined;
-        if (isIncoming.value) return targetId === props.resourceId ? sourceId : undefined;
-        return sourceId === props.resourceId ? targetId : undefined;
+    function getOtherId(sourceResourceId: string, targetResourceId: string) {
+        if (sourceResourceId === targetResourceId) return undefined;
+        if (isIncoming.value) return targetResourceId === props.resourceId ? sourceResourceId : undefined;
+        return sourceResourceId === props.resourceId ? targetResourceId : undefined;
     }
 
     function isPerConnection(partId: string) {
@@ -66,10 +66,10 @@
     const ends = computed<FlowEnd[]>(() => {
         const byKey = new Map<string, FlowEnd>();
 
-        function getEnd(target: ConnectionEndTarget) {
-            const key = `${target.resourceId}:${target.connectionId ?? ''}`;
+        function getEnd(otherEnd: ConnectionEndTarget) {
+            const key = `${otherEnd.resourceId}:${otherEnd.connectionId ?? ''}`;
             const end: FlowEnd = byKey.get(key) ?? {
-                ...target,
+                ...otherEnd,
                 key,
                 items: [],
                 flows: []
@@ -96,7 +96,7 @@
 
         // The connections first, so they keep their order when information is added
         for (const connection of connectionStore.connections) {
-            const otherId = getOtherId(connection.source.id, connection.target.id);
+            const otherId = getOtherId(connection.sourceResource.id, connection.targetResource.id);
             if (otherId) getConnectionEnd(otherId, connection);
         }
         informationFlowStore.flows.forEach(addFlow);
@@ -108,8 +108,8 @@
     });
 
     function getPartSpec(otherId: string, partEnds: ConnectionEnd[]) {
-        const [sourceId, targetId] = getEnds(otherId);
-        return connectionParts.forResource(otherId, partEnds, () => connectionParts.connectionTypes(otherId, sourceId, targetId, partEnds));
+        const [sourceResourceId, targetResourceId] = getEnds(otherId);
+        return connectionParts.forResource(otherId, partEnds, () => connectionParts.connectionTypes(otherId, sourceResourceId, targetResourceId, partEnds));
     }
 
     // <-- What can go on an end -->
@@ -160,32 +160,32 @@
     }
 
     function getConnectionsWith(otherId: string) {
-        const [sourceId, targetId] = getEnds(otherId);
-        return informationSourceService.getCarryingConnections(sourceId, targetId);
+        const [sourceResourceId, targetResourceId] = getEnds(otherId);
+        return informationSourceService.getCarryingConnections(sourceResourceId, targetResourceId);
     }
 
-    async function connect(target: ConnectionEndTarget) {
-        const [sourceId, targetId] = getEnds(target.resourceId);
+    async function connect(otherEnd: ConnectionEndTarget) {
+        const [sourceResourceId, targetResourceId] = getEnds(otherEnd.resourceId);
 
-        if (!target.connectionKind) {
-            if (partService.getContainerId(target.resourceId)) pending.value = [...pending.value, target];
-            await connectionStore.connectParts(sourceId, targetId);
+        if (!otherEnd.connectionKind) {
+            if (partService.getContainerId(otherEnd.resourceId)) pending.value = [...pending.value, otherEnd];
+            await connectionStore.connectParts(sourceResourceId, targetResourceId);
             return;
         }
 
-        const method = target.connectionKind === 'api'
-            ? { kind: 'api' as const, apiId: target.apiId! }
-            : { kind: target.connectionKind as Exclude<ConnectionKind, 'api'> };
-        const undecided = getConnectionsWith(target.resourceId).find(connection => !getConnectionKindRule(connection.kind).carriesInformation);
+        const method = otherEnd.connectionKind === 'api'
+            ? { kind: 'api' as const, apiId: otherEnd.apiId! }
+            : { kind: otherEnd.connectionKind as Exclude<ConnectionKind, 'api'> };
+        const undecided = getConnectionsWith(otherEnd.resourceId).find(connection => !getConnectionKindRule(connection.kind).carriesInformation);
         if (undecided) {
             await connectionStore.updateConnection(undecided.id, method);
             return;
         }
-        await connectionStore.createConnection({ ...method, source: toPart(sourceId), target: toPart(targetId) } as ConnectionInput);
+        await connectionStore.createConnection({ ...method, sourceResource: toPart(sourceResourceId), targetResource: toPart(targetResourceId) } as ConnectionInput);
     }
 
     async function disconnect(otherId: string) {
-        pending.value = pending.value.filter(target => partService.getContainerId(target.resourceId) !== otherId);
+        pending.value = pending.value.filter(otherEnd => partService.getContainerId(otherEnd.resourceId) !== otherId);
         await connectionStore.disconnect(...getEnds(otherId));
     }
 
@@ -196,20 +196,20 @@
             await connectionStore.removeWay(end.connectionId);
             return;
         }
-        pending.value = pending.value.filter(target => target.resourceId !== end.resourceId);
+        pending.value = pending.value.filter(otherEnd => otherEnd.resourceId !== end.resourceId);
         await informationFlowStore.removeFlowsBetween(...getEnds(end.resourceId));
     }
 
     function getFlowEnds(otherId: string) {
-        const [sourceId, targetId] = getEnds(otherId);
-        const sourceType = partService.getPart(sourceId)?.type;
-        const targetType = partService.getPart(targetId)?.type;
+        const [sourceResourceId, targetResourceId] = getEnds(otherId);
+        const sourceType = partService.getPart(sourceResourceId)?.type;
+        const targetType = partService.getPart(targetResourceId)?.type;
         const sourceDataSection = sourceType && getSendingDataSection(sourceType);
         const targetDataSection = targetType && getReceivingDataSection(targetType);
         if (!sourceDataSection || !targetDataSection) return undefined;
         return {
-            source: { resourceId: sourceId, dataSection: sourceDataSection },
-            target: { resourceId: targetId, dataSection: targetDataSection }
+            source: { resourceId: sourceResourceId, dataSection: sourceDataSection },
+            target: { resourceId: targetResourceId, dataSection: targetDataSection }
         };
     }
 
@@ -273,15 +273,15 @@
         const partEnds = ends.value.filter(candidate => candidate.resourceId === end.resourceId && candidate.connectionId);
         return getPartSpec(end.resourceId, partEnds).pickers.map(picker => ({
             ...picker,
-            options: picker.options.filter(option => option.target.connectionKind !== 'unknown')
+            options: picker.options.filter(option => option.otherEnd.connectionKind !== 'unknown')
         }));
     }
 
     function decideUnknown(connection: Connection, option: PartOption | undefined) {
-        const kind = option?.target.connectionKind;
+        const kind = option?.otherEnd.connectionKind;
         if (!kind) return;
         connectionStore.updateConnection(connection.id, kind === 'api'
-            ? { kind: 'api', apiId: option.target.apiId! }
+            ? { kind: 'api', apiId: option.otherEnd.apiId! }
             : { kind: kind as Exclude<ConnectionKind, 'api'> });
     }
 

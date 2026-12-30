@@ -15,8 +15,8 @@ describe('removing a flow', () => {
         return (await client.post('/resources', { type, name, viewId, parentId }).expect(201)).body.resource.id as string;
     }
 
-    async function connect(sourceId: string, targetId: string) {
-        const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
+    async function connect(sourceResourceId: string, targetResourceId: string) {
+        const connection = (await client.post('/connections/connect', { sourceResourceId, targetResourceId }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
         return connection.id as string;
     }
@@ -271,7 +271,7 @@ describe('removing a flow', () => {
             const email = await addNew(appA, 'output', 'field', 'email');
             const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
             const carried = (await client.post(`/apis/${api.id}/information`, { kind: 'field', informationId: email.informationId }).expect(201)).body.information;
-            const connection = (await client.post('/connections/connect', { sourceId: appA, targetId: supplier }).expect(201)).body;
+            const connection = (await client.post('/connections/connect', { sourceResourceId: appA, targetResourceId: supplier }).expect(201)).body;
             await client.patch(`/connections/${connection.id}`, { kind: 'api', apiId: api.id }).expect(200);
             const flow = await send('field', email.informationId, appA, supplier, 'receives');
 
@@ -364,8 +364,8 @@ describe('removing a flow', () => {
     }
 
     describe('everything from one resource to another', () => {
-        function removeBetween(sourceId: string, targetId: string) {
-            return client.post('/informationFlows/removeBetween', { sourceId, targetId });
+        function removeBetween(sourceResourceId: string, targetResourceId: string) {
+            return client.post('/informationFlows/removeBetween', { sourceResourceId, targetResourceId });
         }
 
         async function shareFile() {
@@ -443,15 +443,15 @@ describe('removing a flow', () => {
             const before = await getStored();
             const other = await client.inNewEnvironment();
 
-            const refused = await other.post('/informationFlows/removeBetween', { sourceId: appA, targetId: file }).expect(400);
+            const refused = await other.post('/informationFlows/removeBetween', { sourceResourceId: appA, targetResourceId: file }).expect(400);
 
             expect(refused.body.error).toMatch(/another environment/);
             expect(await getStored()).toEqual(before);
         });
 
         it.each([
-            ['without the other end', (appA: string) => ({ sourceId: appA })],
-            ['inside one resource', (appA: string) => ({ sourceId: appA, targetId: appA })]
+            ['without the other end', (appA: string) => ({ sourceResourceId: appA })],
+            ['inside one resource', (appA: string) => ({ sourceResourceId: appA, targetResourceId: appA })]
         ])('is refused %s, and changes nothing', async (_what, getBody) => {
             const { appA } = await shareFile();
             const before = await getStored();

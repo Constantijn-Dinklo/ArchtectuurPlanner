@@ -10,8 +10,8 @@ beforeEach(() => {
     landscape = createLandscape();
 });
 
-function getProblems(sourceId: string, targetId: string) {
-    return useInformationProblemsService().getArrowProblems(sourceId, targetId)
+function getProblems(sourceResourceId: string, targetResourceId: string) {
+    return useInformationProblemsService().getArrowProblems(sourceResourceId, targetResourceId)
         .map(({ kind, severity, items }) => ({ kind, severity, items }));
 }
 

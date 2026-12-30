@@ -74,19 +74,19 @@ export function createLandscape() {
         return entry;
     }
 
-    function addConnection(sourceId: string, targetId: string, way: { kind: 'api', apiId: string } | { kind: 'manual' | 'unknown' }) {
+    function addConnection(sourceResourceId: string, targetResourceId: string, way: { kind: 'api', apiId: string } | { kind: 'manual' | 'unknown' }) {
         const toEnd = (id: string) => ({ id, type: resourceStore.getResource(id)!.type });
-        const base = { id: newId('connection'), source: toEnd(sourceId), target: toEnd(targetId), description: '' };
+        const base = { id: newId('connection'), sourceResource: toEnd(sourceResourceId), targetResource: toEnd(targetResourceId), description: '' };
         connectionStore.connections.push({ ...base, ...way });
         return base.id;
     }
 
-    function connect(sourceId: string, targetId: string, apiId?: string) {
-        return addConnection(sourceId, targetId, apiId ? { kind: 'api', apiId } : { kind: 'manual' });
+    function connect(sourceResourceId: string, targetResourceId: string, apiId?: string) {
+        return addConnection(sourceResourceId, targetResourceId, apiId ? { kind: 'api', apiId } : { kind: 'manual' });
     }
 
-    function connectUnknown(sourceId: string, targetId: string) {
-        return addConnection(sourceId, targetId, { kind: 'unknown' });
+    function connectUnknown(sourceResourceId: string, targetResourceId: string) {
+        return addConnection(sourceResourceId, targetResourceId, { kind: 'unknown' });
     }
 
     function send(from: Entry, to: Entry, connectionId: string | null = null) {

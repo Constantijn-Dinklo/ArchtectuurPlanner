@@ -26,7 +26,7 @@ afterEach(() => ToastEventBus.off('add', showMessage));
 const CHANGED = {
     resources: [{ id: 'app', type: 'application', name: 'App A', description: '', parentId: null, information: { input: [], output: [] } }],
     informationFlows: [{ id: 'flow' }],
-    connections: [{ id: 'connection', source: { id: 'app' }, target: { id: 'other' } }],
+    connections: [{ id: 'connection', sourceResource: { id: 'app' }, targetResource: { id: 'other' } }],
     apis: [{ id: 'api' }]
 };
 
@@ -214,9 +214,9 @@ describe('moving information to another connection', () => {
 describe('removing', () => {
     it.each([
         ['the flows of an item', () => useInformationFlowStore().removeFlows(['flow-1', 'flow-2']), '/informationFlows/remove', { flowIds: ['flow-1', 'flow-2'] }],
-        ['the flows of a table or file', () => useInformationFlowStore().removeFlowsBetween('app', 'table'), '/informationFlows/removeBetween', { sourceId: 'app', targetId: 'table' }],
+        ['the flows of a table or file', () => useInformationFlowStore().removeFlowsBetween('app', 'table'), '/informationFlows/removeBetween', { sourceResourceId: 'app', targetResourceId: 'table' }],
         ['a way', () => useConnectionStore().removeWay('connection'), '/connections/removeWay', { connectionId: 'connection' }],
-        ['a connected resource', () => useConnectionStore().disconnect('app', 'other'), '/connections/disconnect', { sourceId: 'app', targetId: 'other' }]
+        ['a connected resource', () => useConnectionStore().disconnect('app', 'other'), '/connections/disconnect', { sourceResourceId: 'app', targetResourceId: 'other' }]
     ])('%s is one action: one request, and it shows what is stored, also after a refusal', async (_what, remove, url, body) => {
         const backend = fakeBackend(() => ({ status: 400, data: { error: 'This is in another environment' } }));
         backend.stored = CHANGED;

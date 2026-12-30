@@ -23,11 +23,11 @@ describe('removing what connects two resources', () => {
 
     type End = { id: string, type: string, dataSection: string };
 
-    async function addWay(source: End, target: End, kind: string) {
+    async function addWay(sourceResource: End, targetResource: End, kind: string) {
         return (await client.post('/connections', {
             kind,
-            source: { id: source.id, type: source.type },
-            target: { id: target.id, type: target.type }
+            sourceResource: { id: sourceResource.id, type: sourceResource.type },
+            targetResource: { id: targetResource.id, type: targetResource.type }
         }).expect(201)).body.id as string;
     }
 
@@ -74,8 +74,8 @@ describe('removing what connects two resources', () => {
         const readFlow = await send(await addField(customers, 'contains', 'name'), inCustomers, toA);
         const { connections } = await getStored();
         expect(connections).toHaveLength(2);
-        const writing = connections.find((connection) => connection.source.id === appA);
-        const reading = connections.find((connection) => connection.target.id === appA);
+        const writing = connections.find((connection) => connection.sourceResource.id === appA);
+        const reading = connections.find((connection) => connection.targetResource.id === appA);
         return { appA, database, writing, reading, readFlow };
     }
 
@@ -108,8 +108,8 @@ describe('removing what connects two resources', () => {
             expect(after.connections).toContainEqual(before.connections.find(({ id }) => id === back));
             expect(after.connections).toContainEqual(expect.objectContaining({
                 kind: 'undecided',
-                source: { id: appA, type: 'application' },
-                target: { id: appB, type: 'application' }
+                sourceResource: { id: appA, type: 'application' },
+                targetResource: { id: appB, type: 'application' }
             }));
         });
 
@@ -156,7 +156,7 @@ describe('removing what connects two resources', () => {
     });
 
     describe('a connected resource', () => {
-        const disconnect = (sourceId: unknown, targetId: unknown, by = client) => by.post('/connections/disconnect', { sourceId, targetId });
+        const disconnect = (sourceResourceId: unknown, targetResourceId: unknown, by = client) => by.post('/connections/disconnect', { sourceResourceId, targetResourceId });
 
         it('goes with all ways to it and their flows, and leaves the other direction', async () => {
             const { appA, appB, back, backFlow } = await connectApplications();
@@ -173,7 +173,7 @@ describe('removing what connects two resources', () => {
 
         it('goes when no way was chosen yet', async () => {
             const [appA, appB] = [await addResource('application', 'App A'), await addResource('application', 'App B')];
-            await client.post('/connections/connect', { sourceId: appA, targetId: appB }).expect(201);
+            await client.post('/connections/connect', { sourceResourceId: appA, targetResourceId: appB }).expect(201);
 
             await disconnect(appA, appB).expect(200);
 
@@ -236,11 +236,11 @@ describe('removing what connects two resources', () => {
         it.each([
             ['without the other end', undefined],
             ['when the other end is not an id', { $ne: null }]
-        ])('is refused %s, and changes nothing', async (_what, targetId) => {
+        ])('is refused %s, and changes nothing', async (_what, targetResourceId) => {
             const { appA } = await connectApplications();
             const before = await getStored();
 
-            await disconnect(appA, targetId).expect(400);
+            await disconnect(appA, targetResourceId).expect(400);
 
             expect(await getStored()).toEqual(before);
         });

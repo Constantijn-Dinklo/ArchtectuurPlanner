@@ -39,7 +39,7 @@
     });
 
     const emit = defineEmits<{
-        connect: [target: ConnectionEndTarget];
+        connect: [otherEnd: ConnectionEndTarget];
         disconnect: [resourceId: string];
         // index is the position in ends
         removeEnd: [index: number];
@@ -134,8 +134,8 @@
         const name = newPartNames.value[resourceId]?.trim();
         if (!name) return;
         newPartNames.value[resourceId] = '';
-        const target = await creator.create(name, newFileType.value);
-        if (target) emit('connect', target);
+        const otherEnd = await creator.create(name, newFileType.value);
+        if (otherEnd) emit('connect', otherEnd);
     }
 </script>
 
@@ -202,7 +202,7 @@
                     :empty-message="picker.emptyMessage"
                     size="small"
                     class="detail-prime-select"
-                    @change="event => event.value && emit('connect', (event.value as PartOption).target)"
+                    @change="event => event.value && emit('connect', (event.value as PartOption).otherEnd)"
                 />
             </div>
 

@@ -133,7 +133,7 @@ export function useCanvasProjection() {
 
         for(const connection of connectionStore.connections){
             for(const piece of getConnectionPieces(connection)){
-                const edge = getOrCreateEdge(piece.sourceId, piece.targetId);
+                const edge = getOrCreateEdge(piece.sourceResourceId, piece.targetResourceId);
                 if(!edge) continue;
                 if(!edge.data.connectionIds.includes(connection.id)) edge.data.connectionIds.push(connection.id);
                 edge.data.connectionKinds.push(connection.kind);
@@ -236,8 +236,8 @@ export function useCanvasProjection() {
                     searchMatch: componentMatchesSearch(component),
                     inputs: dataSections.includes('input') ? resourceStore.getInformationItems(component, 'input') : undefined,
                     outputs: dataSections.includes('output') ? resourceStore.getInformationItems(component, 'output') : undefined,
-                    incoming: incoming.map((connection) => getConnectionLink(connection, connection.source.id)),
-                    outgoing: outgoing.map((connection) => getConnectionLink(connection, connection.target.id)),
+                    incoming: incoming.map((connection) => getConnectionLink(connection, connection.sourceResource.id)),
+                    outgoing: outgoing.map((connection) => getConnectionLink(connection, connection.targetResource.id)),
                     held
                 };
             });

@@ -9,8 +9,8 @@ import { getCanvasEntityType, isResourceTypeVisible } from "../types/levelOfDeta
 export interface ConnectionPiece {
     connection: Connection;
     // What it is drawn between, which can be the parent of what it connects
-    sourceId: string;
-    targetId: string;
+    sourceResourceId: string;
+    targetResourceId: string;
     // The table or file inside an end; null when it goes between the ends themselves
     partId: string | null;
     flows: InformationFlow[];
@@ -34,24 +34,24 @@ export function useCanvasEndService() {
     }
 
     function getInnerPartId(connection: Connection, flow: InformationFlow) {
-        if (flow.target.resourceId !== connection.target.id) return flow.target.resourceId;
-        if (flow.source.resourceId !== connection.source.id) return flow.source.resourceId;
+        if (flow.target.resourceId !== connection.targetResource.id) return flow.target.resourceId;
+        if (flow.source.resourceId !== connection.sourceResource.id) return flow.source.resourceId;
         return null;
     }
 
     function getConnectionPieces(connection: Connection): ConnectionPiece[] {
         const flows = informationFlowStore.getConnectionFlows(connection.id);
         if (!flows.length) {
-            return [{ connection, sourceId: getVisibleEndId(connection.source.id), targetId: getVisibleEndId(connection.target.id), partId: null, flows: [] }];
+            return [{ connection, sourceResourceId: getVisibleEndId(connection.sourceResource.id), targetResourceId: getVisibleEndId(connection.targetResource.id), partId: null, flows: [] }];
         }
 
         const pieces = new Map<string, ConnectionPiece>();
         for (const flow of flows) {
-            const sourceId = getVisibleEndId(flow.source.resourceId);
-            const targetId = getVisibleEndId(flow.target.resourceId);
+            const sourceResourceId = getVisibleEndId(flow.source.resourceId);
+            const targetResourceId = getVisibleEndId(flow.target.resourceId);
             const partId = getInnerPartId(connection, flow);
-            const key = `${sourceId}>${targetId}>${partId ?? ''}`;
-            const piece = pieces.get(key) ?? { connection, sourceId, targetId, partId, flows: [] };
+            const key = `${sourceResourceId}>${targetResourceId}>${partId ?? ''}`;
+            const piece = pieces.get(key) ?? { connection, sourceResourceId, targetResourceId, partId, flows: [] };
             piece.flows.push(flow);
             pieces.set(key, piece);
         }

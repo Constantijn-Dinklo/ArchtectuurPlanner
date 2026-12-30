@@ -99,8 +99,8 @@
             </header>
             <ConnectionProblems :problems="selectedEdgeProjection.connectionsInfo.value.problems" />
             <EdgeConnectionsDetail
-                :source-id="selectedEdgeProjection.connectionsInfo.value.sourceId"
-                :target-id="selectedEdgeProjection.connectionsInfo.value.targetId"
+                :source-resource-id="selectedEdgeProjection.connectionsInfo.value.sourceResourceId"
+                :target-resource-id="selectedEdgeProjection.connectionsInfo.value.targetResourceId"
                 :connection-ids="selectedEdgeProjection.connectionsInfo.value.connections.map(connection => connection.id)"
             />
         </template>

@@ -26,7 +26,7 @@
         unknown: boolean;
     }
 
-    function isStore(connection: Connection, end: 'source' | 'target') {
+    function isStore(connection: Connection, end: 'sourceResource' | 'targetResource') {
         const oneEndIs: readonly string[] | undefined = getConnectionKindRule(connection.kind).oneEndIs;
         return !!oneEndIs?.includes(connection[end].type);
     }
@@ -34,12 +34,12 @@
     const rows = computed<ConnectionRow[]>(() => {
         const result = new Map<string, ConnectionRow>();
         for (const connection of props.connections) {
-            const storeEnd = isStore(connection, 'source') ? 'source' : isStore(connection, 'target') ? 'target' : undefined;
+            const storeEnd = isStore(connection, 'sourceResource') ? 'sourceResource' : isStore(connection, 'targetResource') ? 'targetResource' : undefined;
             if (!storeEnd) {
                 result.set(connection.id, {
                     key: connection.id,
                     connections: [connection],
-                    route: `${getName(connection.source.id)} → ${getName(connection.target.id)}`,
+                    route: `${getName(connection.sourceResource.id)} → ${getName(connection.targetResource.id)}`,
                     description: informationSourceService.describeConnection(connection),
                     icon: getConnectionKindInfo(connection.kind).icon,
                     unknown: connection.kind === 'unknown'
@@ -48,7 +48,7 @@
             }
 
             const storeId = connection[storeEnd].id;
-            const otherId = connection[storeEnd === 'source' ? 'target' : 'source'].id;
+            const otherId = connection[storeEnd === 'sourceResource' ? 'targetResource' : 'sourceResource'].id;
             const key = `${connection.kind}:${otherId}:${storeId}`;
             const row = result.get(key) ?? {
                 key,
@@ -59,8 +59,8 @@
                 unknown: false
             };
             row.connections.push(connection);
-            const reads = row.connections.some(item => isStore(item, 'source'));
-            const writes = row.connections.some(item => isStore(item, 'target'));
+            const reads = row.connections.some(item => isStore(item, 'sourceResource'));
+            const writes = row.connections.some(item => isStore(item, 'targetResource'));
             row.route = reads && writes
                 ? `${getName(otherId)} ⇄ ${getName(storeId)}`
                 : reads ? `${getName(storeId)} → ${getName(otherId)}` : `${getName(otherId)} → ${getName(storeId)}`;

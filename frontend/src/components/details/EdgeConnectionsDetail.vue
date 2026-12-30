@@ -15,8 +15,8 @@
     import InformationTree from './InformationTree.vue';
 
     const props = defineProps<{
-        sourceId: string;
-        targetId: string;
+        sourceResourceId: string;
+        targetResourceId: string;
         connectionIds: string[];
     }>();
 
@@ -48,7 +48,7 @@
         const kind = getConnectionKindInfo(connection.kind);
         const way = connection.kind === 'api' ? apiStore.getApi(connection.apiId)?.url : connection.description;
         return getConnectionPieces(connection)
-            .filter(piece => piece.sourceId === props.sourceId && piece.targetId === props.targetId)
+            .filter(piece => piece.sourceResourceId === props.sourceResourceId && piece.targetResourceId === props.targetResourceId)
             .sort((a, b) => (getPartName(a) ?? '').localeCompare(getPartName(b) ?? ''))
             .map(piece => ({
                 key: `${id}:${piece.partId ?? ''}`,

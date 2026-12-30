@@ -94,8 +94,8 @@ export function getKindWhenConnecting(sourceType: ResourceType | undefined, targ
 
 interface ConnectionBase {
     id: string;
-    source: PartRef;
-    target: PartRef;
+    sourceResource: PartRef;
+    targetResource: PartRef;
     description: string;
 }
 
@@ -104,8 +104,8 @@ export type PlainConnection = ConnectionBase & { kind: Exclude<ConnectionKind, '
 export type Connection = ApiConnection | PlainConnection;
 
 export type ConnectionInput =
-    | { kind: 'api', source: PartRef, target: PartRef, description?: string, apiId: string }
-    | { kind: Exclude<ConnectionKind, 'api'>, source: PartRef, target: PartRef, description?: string };
+    | { kind: 'api', sourceResource: PartRef, targetResource: PartRef, description?: string, apiId: string }
+    | { kind: Exclude<ConnectionKind, 'api'>, sourceResource: PartRef, targetResource: PartRef, description?: string };
 
 export type ConnectionPatch =
     | { kind: 'api', apiId: string, description?: string }

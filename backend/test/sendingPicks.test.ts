@@ -22,8 +22,8 @@ describe('sending everything that was picked', () => {
         return (await client.post('/connections', {
             kind,
             apiId,
-            source: { id: appA, type: 'application' },
-            target: { id: appB, type: 'application' }
+            sourceResource: { id: appA, type: 'application' },
+            targetResource: { id: appB, type: 'application' }
         }).expect(201)).body.id as string;
     }
 
@@ -359,8 +359,8 @@ describe('sending everything that was picked', () => {
             const { connections, flows } = await getStored();
             expect(connections).toEqual([expect.objectContaining({
                 kind: connectionKind,
-                source: expect.objectContaining({ id: appA }),
-                target: expect.objectContaining({ id: holder })
+                sourceResource: expect.objectContaining({ id: appA }),
+                targetResource: expect.objectContaining({ id: holder })
             })]);
             expect(flows.map((flow) => flow.connectionId)).toEqual([connections[0].id, connections[0].id]);
             expect(await getTree(target.resourceId, 'contains')).toEqual({ email: {}, phone: {} });

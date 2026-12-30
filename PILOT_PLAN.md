@@ -58,7 +58,7 @@ Until these are built, the default is used without asking.
   - `CanvasComponentRow.held` → `heldInformation`
   - `systemLink` → `isSystemLink`
   - `standalone` → `canStandAlone`
-  - `ConnectionPiece.sourceId` and `targetId` → `drawnFromId` and `drawnToId`: it can be the parent of what is connected
+  - `ConnectionPiece.sourceResourceId` and `targetResourceId` → `drawnFromId` and `drawnToId`: it can be the parent of what is connected
 - [ ] **Deleting**: write down what happens when each thing is removed (a resource with its children and flows, information from a data section or an api, a connection, an api). From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (in a transaction)
 - [ ] **Other actions that take more than one request**: they can stop halfway. Give each one backend operation, as "User actions" in `CODING_STANDARDS.md` says:
   - Dragging information into or out of an object on the canvas, when the item stands for more than one entry (`drop` and `dropOutside` in `informationDrag.service.ts`)

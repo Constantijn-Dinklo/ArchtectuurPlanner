@@ -26,7 +26,7 @@ describe('what an api carries', () => {
 
         const api = (await client.post('/apis', { url: '/orders', ownerId: app1 }).expect(201)).body;
         const carried = (await client.post(`/apis/${api.id}/information`, { kind: 'field', informationId: test.id }).expect(201)).body.information;
-        const connection = (await client.post('/connections/connect', { sourceId: app1, targetId: app2 }).expect(201)).body;
+        const connection = (await client.post('/connections/connect', { sourceResourceId: app1, targetResourceId: app2 }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'api', apiId: api.id }).expect(200);
         await sendInformation(client, {
             kind: 'field',

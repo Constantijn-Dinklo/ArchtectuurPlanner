@@ -5,7 +5,7 @@ import type { ConnectionEnd, ConnectionEndTarget } from "../types/connectionEnd.
 
 export interface PartOption {
     key: string;
-    target: ConnectionEndTarget;
+    otherEnd: ConnectionEndTarget;
     label: string;
     // Already one of the parts
     disabled: boolean;
@@ -38,20 +38,20 @@ export function useConnectionParts() {
     const resourceStore = useResourceStore();
     const informationSourceService = useInformationSourceService();
 
-    function isUsed(ends: ConnectionEnd[], target: ConnectionEndTarget) {
+    function isUsed(ends: ConnectionEnd[], otherEnd: ConnectionEndTarget) {
         return ends.some(end =>
-            end.resourceId === target.resourceId &&
-            (end.apiId ?? null) === (target.apiId ?? null)
+            end.resourceId === otherEnd.resourceId &&
+            (end.apiId ?? null) === (otherEnd.apiId ?? null)
         );
     }
 
-    function toOptions(ends: ConnectionEnd[], targets: { target: ConnectionEndTarget, label: string }[]): PartOption[] {
-        return targets
-            .map(({ target, label }) => ({
-                key: `${target.resourceId}:${target.apiId ?? ''}`,
-                target,
+    function toOptions(ends: ConnectionEnd[], otherEnds: { otherEnd: ConnectionEndTarget, label: string }[]): PartOption[] {
+        return otherEnds
+            .map(({ otherEnd, label }) => ({
+                key: `${otherEnd.resourceId}:${otherEnd.apiId ?? ''}`,
+                otherEnd,
                 label,
-                disabled: isUsed(ends, target)
+                disabled: isUsed(ends, otherEnd)
             }))
             .sort((a, b) => a.label.localeCompare(b.label));
     }
@@ -62,7 +62,7 @@ export function useConnectionParts() {
             removeTitle: 'Remove this table',
             pickers: [{
                 placeholder: '+ Choose a table…',
-                options: toOptions(ends, resourceStore.getChildren(databaseId, 'table').map(table => ({ target: { resourceId: table.id }, label: table.name }))),
+                options: toOptions(ends, resourceStore.getChildren(databaseId, 'table').map(table => ({ otherEnd: { resourceId: table.id }, label: table.name }))),
                 emptyMessage: 'No tables yet',
                 filterPlaceholder: 'Search table'
             }],
@@ -85,7 +85,7 @@ export function useConnectionParts() {
             removeTitle: 'Remove this file',
             pickers: [{
                 placeholder: '+ Choose a file…',
-                options: toOptions(ends, locationFiles.map(file => ({ target: { resourceId: file.id }, label: file.name }))),
+                options: toOptions(ends, locationFiles.map(file => ({ otherEnd: { resourceId: file.id }, label: file.name }))),
                 emptyMessage: 'No files yet',
                 filterPlaceholder: 'Search file'
             }],
@@ -101,17 +101,17 @@ export function useConnectionParts() {
         };
     }
 
-    function connectionTypes(resourceId: string, sourceId: string, targetId: string, ends: ConnectionEnd[]): PartSpec {
-        const toTargets = (options: MethodOption[]) => options.map(option => ({
+    function connectionTypes(resourceId: string, sourceResourceId: string, targetResourceId: string, ends: ConnectionEnd[]): PartSpec {
+        const toOtherEnds = (options: MethodOption[]) => options.map(option => ({
             key: option.key,
-            target: { resourceId, connectionKind: option.kind, apiId: option.apiId },
+            otherEnd: { resourceId, connectionKind: option.kind, apiId: option.apiId },
             label: option.label
         }));
-        const isOwnApi = sourceId === resourceId;
+        const isOwnApi = sourceResourceId === resourceId;
         const apiPicker: PartPicker = {
             placeholder: '+ API…',
-            options: toTargets(informationSourceService.getApiMethodOptions(sourceId, targetId))
-                .map(option => ({ ...option, disabled: ends.some(end => end.apiId === option.target.apiId) })),
+            options: toOtherEnds(informationSourceService.getApiMethodOptions(sourceResourceId, targetResourceId))
+                .map(option => ({ ...option, disabled: ends.some(end => end.apiId === option.otherEnd.apiId) })),
             emptyMessage: isOwnApi ? 'This has no APIs yet' : 'The sender has no APIs yet',
             filterPlaceholder: 'Search API'
         };
@@ -119,10 +119,10 @@ export function useConnectionParts() {
             emptyText: 'No connection types yet',
             removeTitle: 'Remove this connection, with what goes through it',
             pickers: [
-                ...(informationSourceService.canGoThroughApi(sourceId, targetId) ? [apiPicker] : []),
+                ...(informationSourceService.canGoThroughApi(sourceResourceId, targetResourceId) ? [apiPicker] : []),
                 {
                     placeholder: '+ Other way…',
-                    options: toTargets(informationSourceService.getOtherMethodOptions(sourceId, targetId)).map(option => ({ ...option, disabled: false })),
+                    options: toOtherEnds(informationSourceService.getOtherMethodOptions(sourceResourceId, targetResourceId)).map(option => ({ ...option, disabled: false })),
                     emptyMessage: 'No other ways'
                 }
             ]

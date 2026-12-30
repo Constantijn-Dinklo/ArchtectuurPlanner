@@ -48,7 +48,7 @@ export function useSelectedEdgeProjection() {
 
     function getSelectedEdgeConnections(inputEntityId: string, outputEntityId: string) {
         return connectionStore.connections.filter((connection) =>
-            getConnectionPieces(connection).some((piece) => piece.sourceId === inputEntityId && piece.targetId === outputEntityId)
+            getConnectionPieces(connection).some((piece) => piece.sourceResourceId === inputEntityId && piece.targetResourceId === outputEntityId)
         );
     }
 
@@ -65,8 +65,8 @@ export function useSelectedEdgeProjection() {
         return {
             connections: getSelectedEdgeConnections(inputEntityId, outputEntityId),
             problems: informationProblemsService.getArrowProblems(inputEntityId, outputEntityId),
-            sourceId: inputEntityId,
-            targetId: outputEntityId,
+            sourceResourceId: inputEntityId,
+            targetResourceId: outputEntityId,
             sourceName: resourceStore.getResource(inputEntityId)?.name,
             targetName: resourceStore.getResource(outputEntityId)?.name
         }

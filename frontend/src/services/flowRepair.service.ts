@@ -122,8 +122,8 @@ export function useFlowRepairService() {
             way
         });
         if (!connection || getConnectionKindRule(connection.kind).carriesInformation) return [toSender()];
-        const apiWays = apiStore.getOwnerApis(connection.source.id).map((api): ChosenWay => ({ kind: 'api', apiId: api.id }));
-        const taken = connectionStore.getConnectionsBetween(connection.source.id, connection.target.id).map(getWayKey);
+        const apiWays = apiStore.getOwnerApis(connection.sourceResource.id).map((api): ChosenWay => ({ kind: 'api', apiId: api.id }));
+        const taken = connectionStore.getConnectionsBetween(connection.sourceResource.id, connection.targetResource.id).map(getWayKey);
         return [...apiWays, { kind: 'unknown' as const }].filter(way => !taken.includes(getWayKey(way))).map(toSender);
     }
 
@@ -149,7 +149,7 @@ export function useFlowRepairService() {
         if (getDataSectionRule(resource.type, dataSection).receives) {
             const connections = getHolderIds(resourceId).flatMap(holderId => connectionStore.getConnectionsInto(holderId));
             for (const connection of connections) {
-                for (const sender of getSendersThrough(connection.source.id)) {
+                for (const sender of getSendersThrough(connection.sourceResource.id)) {
                     if (sender.id === resourceId) continue;
                     places.push(...getSendingDataSections(sender.type).map(senderSection => ({ resourceId: sender.id, dataSection: senderSection, connection })));
                 }

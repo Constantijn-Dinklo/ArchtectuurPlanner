@@ -24,8 +24,8 @@ const PartRefSchema = new Schema<IPartRef>(
 export interface IConnection extends Document {
     environmentId: Types.ObjectId;
     kind: ConnectionKind;
-    source: IPartRef;
-    target: IPartRef;
+    sourceResource: IPartRef;
+    targetResource: IPartRef;
     description: string;
 }
 
@@ -41,11 +41,11 @@ const ConnectionSchema = new Schema<IConnection>({
         required: true,
         index: true
     },
-    source: {
+    sourceResource: {
         type: PartRefSchema,
         required: true
     },
-    target: {
+    targetResource: {
         type: PartRefSchema,
         required: true
     },
@@ -75,8 +75,8 @@ const ConnectionSchema = new Schema<IConnection>({
     }
 });
 
-ConnectionSchema.index({ environmentId: 1, 'source.id': 1 });
-ConnectionSchema.index({ environmentId: 1, 'target.id': 1 });
+ConnectionSchema.index({ environmentId: 1, 'sourceResource.id': 1 });
+ConnectionSchema.index({ environmentId: 1, 'targetResource.id': 1 });
 
 const Connection: Model<IConnection> = mongoose.model<IConnection>('Connection', ConnectionSchema);
 

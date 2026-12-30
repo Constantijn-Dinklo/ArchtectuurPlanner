@@ -34,8 +34,8 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
 
 router.post('/connect', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        if(typeof req.body.sourceId !== 'string' || typeof req.body.targetId !== 'string') throw new Error("Choose what to connect");
-        res.status(201).json(await connectParts(getUser(req), req.body.sourceId, req.body.targetId));
+        if(typeof req.body.sourceResourceId !== 'string' || typeof req.body.targetResourceId !== 'string') throw new Error("Choose what to connect");
+        res.status(201).json(await connectParts(getUser(req), req.body.sourceResourceId, req.body.targetResourceId));
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });
