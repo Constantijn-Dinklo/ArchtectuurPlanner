@@ -44,13 +44,16 @@
         }));
     });
 
-    // What goes in an object the api already carries goes in there
-    async function add(picked: Picked[]) {
+    // What goes in an object the api already carries goes in there. One by one: it stops at the first that is refused.
+    // Returns whether all of them were saved (SendPicked)
+    async function addPicked(picked: Picked[]) {
         for (const { node, into, leaveOut } of picked) {
             const parent = into ? findPicked(into) : undefined;
-            await apiStore.addInformation(props.api.id, node.kind, node.informationId, parent?.entryId ?? null,
+            const isSaved = await apiStore.addInformation(props.api.id, node.kind, node.informationId, parent?.entryId ?? null,
                 leaveOut.map(left => left.entryId).filter((id): id is string => !!id));
+            if (!isSaved) return false;
         }
+        return true;
     }
 
     // The entry of the api at the place of an entry of the owner
@@ -98,7 +101,7 @@
             :nodes="nodes"
             placeholder="+ Send through this API…"
             empty-message="The owner has no information to send"
-            @add="add"
+            :send="addPicked"
         />
     </div>
 </template>

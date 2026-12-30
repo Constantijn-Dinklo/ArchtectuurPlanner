@@ -51,7 +51,7 @@
             :nodes="forwardable"
             placeholder="+ Forward from the input…"
             empty-message="Nothing comes into the input"
-            @add="picked => dataSectionInformationService.addPicked(input, output, picked)"
+            :send="picked => dataSectionInformationService.addPicked(input, output, picked)"
         />
 
         <div class="detail-subtitle">Without a flow</div>

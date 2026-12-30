@@ -92,18 +92,21 @@ export function useDataSectionInformationService() {
         });
     }
 
-    // Gives each picked one a flow from there; what goes in an object that is already there arrives in it
+    // Gives each picked one a flow from there; what goes in an object that is already there arrives in it. One by one: it
+    // stops at the first that is refused. Returns whether all of them were saved (SendPicked)
     async function addPicked(from: { resourceId: string, dataSection: DataSection }, to: { resourceId: string, dataSection: DataSection }, picked: Picked[]) {
         for (const { node, into, leaveOut } of picked) {
             const source = { resourceId: from.resourceId, dataSection: from.dataSection, entryId: node.entryId };
             const parentEntryId = into?.entryId ? pickingService.getArrivalOf(into.entryId, to) : undefined;
-            await resourceStore.addInformation(to.resourceId, to.dataSection, node.kind, {
+            const isSaved = await resourceStore.addInformation(to.resourceId, to.dataSection, node.kind, {
                 [node.kind === 'field' ? 'informationFieldId' : 'informationObjectId']: node.informationId,
                 source,
                 parentEntryId,
                 leaveOut: leaveOut.map(left => left.entryId)
             });
+            if (!isSaved) return false;
         }
+        return true;
     }
 
     return { getArrivingFlows, getSplit, getHoldingEntries, getEntryHint, getPickNodes, addPicked };

@@ -76,7 +76,7 @@ export const useApiStore = defineStore('api', () => {
     // What the owner of the api sends on, an object with everything in it there except the entries left out. parentEntryId:
     // the object in the api it goes in
     async function addInformation(apiId: string, kind: Kind, informationId: string, parentEntryId: string | null = null, leaveOut: string[] = []) {
-        await changeInformation(() => api.post<Api>(`/apis/${apiId}/information`, { kind, informationId, parentEntryId, leaveOut }));
+        return changeInformation(() => api.post<Api>(`/apis/${apiId}/information`, { kind, informationId, parentEntryId, leaveOut }));
     }
 
     // What the api no longer carries, no longer goes through its connections either
@@ -84,10 +84,12 @@ export const useApiStore = defineStore('api', () => {
         await changeInformation(() => api.delete<Api>(`/apis/${apiId}/information/${entryId}`));
     }
 
+    // Returns whether it was saved
     async function changeInformation(change: () => Promise<{ data: Api }>) {
         try {
             setApi((await change()).data);
             await refreshAfterChange();
+            return true;
         }
         catch(error: any) {
             toast.add({
@@ -95,6 +97,7 @@ export const useApiStore = defineStore('api', () => {
                 summary: error.response?.data?.error ?? 'Could not change what the API sends',
                 life: 3000
             });
+            return false;
         }
     }
 

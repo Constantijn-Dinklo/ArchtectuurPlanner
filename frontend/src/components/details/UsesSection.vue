@@ -4,6 +4,7 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import { useDataSectionInformationService } from '../../services/dataSectionInformation.service';
     import { findDataSection, getParentDataSections } from '../../types/resource.type';
+    import type { Picked } from '../../types/informationTree.types';
     import InformationRows from './InformationRows.vue';
     import InformationTreePicker from './InformationTreePicker.vue';
 
@@ -34,6 +35,10 @@
     const to = computed(() => ({ resourceId: props.resourceId, dataSection: 'uses' as const }));
     const usable = computed(() => from.value ? dataSectionInformationService.getPickNodes(from.value, to.value, section.value?.onlyFields) : []);
 
+    async function addPicked(picked: Picked[]) {
+        return !!from.value && dataSectionInformationService.addPicked(from.value, to.value, picked);
+    }
+
     const emptyText = computed(() => `${parent.value?.name ?? 'Its application'} has no ${parentDataSection.value ?? 'information'} to use yet`);
 </script>
 
@@ -56,7 +61,7 @@
             :nodes="usable"
             :placeholder="`+ Use from ${parent?.name ?? 'its application'}…`"
             :empty-message="emptyText"
-            @add="picked => from && dataSectionInformationService.addPicked(from, to, picked)"
+            :send="addPicked"
         />
 
         <template v-if="information.withoutFlow.length">

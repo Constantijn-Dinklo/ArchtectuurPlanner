@@ -68,18 +68,25 @@
         excludeObject: id => informationObjectStore.getContents([id]).objectIds.has(props.informationId)
     }));
 
+    // Returns whether it was saved
     async function addChild(child: ObjectChildToAdd) {
         cardError.value = '';
         try {
             await informationObjectService.addChild(props.informationId, child);
+            return true;
         }
         catch (error: any) {
             cardError.value = error.response?.data?.error ?? `Could not add this (${error.message})`;
+            return false;
         }
     }
 
+    // One by one: it stops at the first that is refused. Returns whether all of them were saved (SendPicked)
     async function addPicked(picked: Picked[]) {
-        for (const { node } of picked) await addChild({ kind: node.kind, id: node.informationId });
+        for (const { node } of picked) {
+            if (!await addChild({ kind: node.kind, id: node.informationId })) return false;
+        }
+        return true;
     }
 
     // Only takes it out of the definition, when no place has it in this object; the field or object itself stays
@@ -241,7 +248,7 @@
                         pick-placeholder="+ Add existing information…"
                         allow-new
                         :remove-title="item => item.data.direct ? 'Take it out of this object' : undefined"
-                        @add="addPicked"
+                        :send="addPicked"
                         @remove="item => removeChild(item.data.id)"
                         @add-new="(kind, name) => addChild({ kind, name })"
                     />

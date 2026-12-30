@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T">
-    import type { PickGroup, PickNode, Picked, SendPicked, TreeItem } from '../../types/informationTree.types';
+    import type { PickGroup, PickNode, SendPicked, TreeItem } from '../../types/informationTree.types';
     import InformationTree from './InformationTree.vue';
     import InformationTreePicker from './InformationTreePicker.vue';
     import NewInformationRow from './NewInformationRow.vue';
@@ -14,10 +14,10 @@
         pickEmpty?: string;
         // The title of the nodes in the picker, next to an extra group
         pickTitle?: string;
-        // A group of its own in the picker, picked for something else. Only together with send
+        // A group of its own in the picker, picked for something else
         extra?: PickGroup;
-        // Saves the picks while the picker stays open; without it they are emitted (add)
-        send?: SendPicked;
+        // Saves the picks while the picker stays open
+        send: SendPicked;
         allowNew?: boolean;
         // The title of the remove button of a row; no button when it returns nothing
         removeTitle?: (item: TreeItem<T>) => string | undefined;
@@ -26,13 +26,11 @@
         pickEmpty: 'Nothing to add',
         pickTitle: undefined,
         extra: undefined,
-        send: undefined,
         allowNew: false,
         removeTitle: () => 'Remove'
     });
 
     const emit = defineEmits<{
-        add: [picked: Picked[]];
         remove: [item: TreeItem<T>];
         addNew: [kind: 'field' | 'object', name: string];
     }>();
@@ -47,7 +45,6 @@
         :title="pickTitle"
         :extra="extra"
         :send="send"
-        @add="picked => emit('add', picked)"
     />
     <NewInformationRow
         v-if="allowNew"

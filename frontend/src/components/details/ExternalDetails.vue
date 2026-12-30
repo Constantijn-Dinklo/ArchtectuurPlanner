@@ -30,8 +30,8 @@
     // What it provides is set by hand
     const provided = computed(() => resourceStore.getLooseEntries(external.value, 'provides'));
 
-    function addProvided(kind: Kind, information: object) {
-        if (external.value) resourceStore.addInformation(external.value.id, 'provides', kind, information);
+    async function addProvided(kind: Kind, information: object) {
+        return !!external.value && resourceStore.addInformation(external.value.id, 'provides', kind, information);
     }
 
     // The entry it provides at exactly this place: the path starts at what is loose
@@ -48,18 +48,21 @@
     // and every field. What goes in an object it already provides goes in there
     const providable = computed(() => pickingService.fromDefinitions({ isPresent: path => !!getProvidedAt(path) }));
 
+    // One by one: it stops at the first that is refused. Returns whether all of them were saved (SendPicked)
     async function addPicked(picked: Picked[]) {
         for (const pick of picked) {
             const into = pick.into && getProvidedAt(pick.into.key.split('/').map((id, index, ids) => ({
                 kind: index < ids.length - 1 ? 'object' as const : pick.into!.kind,
                 informationId: id
             })));
-            addProvided(pick.node.kind, {
+            const isSaved = await addProvided(pick.node.kind, {
                 [pick.node.kind === 'field' ? 'informationFieldId' : 'informationObjectId']: pick.node.informationId,
                 parentEntryId: into?.entryId,
                 leaveOut: pickingService.getLeftOutPaths(pick)
             });
+            if (!isSaved) return false;
         }
+        return true;
     }
 
     function updateProperty(property: 'name' | 'externalOrganisation' | 'owner' | 'description', value: string) {
@@ -205,7 +208,7 @@
                 :nodes="providable"
                 placeholder="+ Add existing information…"
                 empty-message="No information yet"
-                @add="addPicked"
+                :send="addPicked"
             />
             <NewInformationRow
                 @add-field="information => addProvided('field', information)"

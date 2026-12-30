@@ -9,28 +9,21 @@
     // - what is already there is ticked and cannot be unticked, but what is new in it can be picked: it goes in there
     // An extra group, below the nodes under a title of its own, is picked for something else. An object ticked there is
     // taken whole: what is in it is ticked along and cannot be unticked
-    // With send the picker stays open until the picks are saved, and keeps them when they are not. Without it, it emits
-    // what was picked and closes right away
+    // The picker stays open until the picks are saved (send), and keeps them when they are not
     const props = withDefaults(defineProps<{
         nodes: PickNode[];
         placeholder?: string;
         emptyMessage?: string;
         // The title of the nodes, shown only next to an extra group
         title?: string;
-        // Only together with send
         extra?: PickGroup;
-        send?: SendPicked;
+        send: SendPicked;
     }>(), {
         placeholder: '+ Add…',
         emptyMessage: 'Nothing to pick',
         title: 'Can be picked',
-        extra: undefined,
-        send: undefined
+        extra: undefined
     });
-
-    const emit = defineEmits<{
-        add: [picked: Picked[]];
-    }>();
 
     const popover = ref<InstanceType<typeof Popover>>();
     const search = ref('');
@@ -115,11 +108,6 @@
 
     async function add() {
         if (!pickedCount.value || isSending.value) return;
-        if (!props.send) {
-            emit('add', picked.value);
-            popover.value?.hide();
-            return;
-        }
         isSending.value = true;
         keepsPicks.value = true;
         try {

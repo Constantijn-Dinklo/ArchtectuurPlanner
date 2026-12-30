@@ -280,6 +280,7 @@ export const useResourceStore = defineStore('resource', () => {
 
     // A new field or object, or an existing one. One that comes from another resource also gets the flow from
     // there, and a connection when there was none. parentEntryId in the information: the object there it goes in
+    // Returns whether it was saved
     async function addInformation(id: string, dataSection: DataSection, kind: Kind, information: object) {
         try {
             const res = await api.post<ResourceWithInformation>(`/resources/${id}/information/${dataSection}/${kind === 'field' ? 'fields' : 'objects'}`, kind === 'field'
@@ -287,9 +288,11 @@ export const useResourceStore = defineStore('resource', () => {
                 : { informationObject: information });
             apply(res.data);
             await refreshAfterChange();
+            return true;
         }
         catch (error: any) {
             showError(error, 'Could not add the information');
+            return false;
         }
     }
 
