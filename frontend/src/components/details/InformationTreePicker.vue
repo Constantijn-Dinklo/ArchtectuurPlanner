@@ -208,7 +208,7 @@
                             />
                             <span v-if="row.node.kind === 'object'" class="object-icon">▱</span>
                             <span>{{ row.node.label }}</span>
-                            <!-- What goes along in an object that is ticked whole does what the object does -->
+                            <!-- The hint is for picking it on its own, not for what is taken along in an object that is ticked whole -->
                             <span v-if="row.node.hint && !takenAlong.has(row.node.key)" class="tree-picker-hint">{{ row.node.hint }}</span>
                             <span v-if="row.node.present" class="tree-picker-hint">already there</span>
                         </label>

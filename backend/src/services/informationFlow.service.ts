@@ -308,17 +308,18 @@ export interface PicksToSend {
 
 // Handles the picks in order, each with the result of the ones before. The first that is refused refuses all of them.
 // Run it in a transaction (runInTransaction): nothing here takes back what the picks before it did
-export async function sendPicks(user: User, { source, target, connectionId, picks }: PicksToSend) {
-    const direction = { sourceId: source.resourceId, targetId: target.resourceId };
+export async function sendPicks(user: User, { source: sourceInformationSection, target: targetInformationSection, connectionId, picks }: PicksToSend) {
+    const direction = { sourceId: sourceInformationSection.resourceId, targetId: targetInformationSection.resourceId };
     if(direction.sourceId === direction.targetId) throw new Error("A resource cannot receive from itself");
-    await checkPickedOnce(user, target, picks.filter((pick) => pick.type !== 'send'));
+    await checkPickedOnce(user, targetInformationSection, picks.filter((pick) => pick.type !== 'send'));
     const throughConnectionId = connectionId ?? await getConnectionToUse(user, direction);
+    const route: FlowRoute = { source: sourceInformationSection, target: targetInformationSection, connectionId: throughConnectionId };
     const flows = [];
-    for(const pick of picks) flows.push(await handlePick(user, pick, { source, target, connectionId: throughConnectionId }));
+    for(const pick of picks) flows.push(await sendPick(user, pick, route));
     return flows;
 }
 
-async function handlePick(user: User, pick: PickToSend, route: FlowRoute) {
+async function sendPick(user: User, pick: PickToSend, route: FlowRoute) {
     if(pick.type === 'linkAgain') return linkAgain(user, pick, route);
     if(pick.type === 'comesFrom') {
         await checkIsHere(user, pick, route.target);

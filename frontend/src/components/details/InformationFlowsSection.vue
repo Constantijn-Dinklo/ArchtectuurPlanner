@@ -262,10 +262,11 @@
                     parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.target, end.connectionId) : undefined,
                     leaveOut: pick.leaveOut.map(left => left.entryId!)
                 })),
-                ...pickedExtra.map(({ node }): PickToSend => ({
-                    type: isLinkedAgain(end, resourceStore.getEntry(node.entryId)) ? 'linkAgain' : 'comesFrom',
-                    ...toPickedEntry(node)
-                }))
+                ...pickedExtra.map(({ node }): PickToSend => {
+                    const entry = resourceStore.getEntry(node.entryId);
+                    // Only what can come from there can be picked. Otherwise the backend refuses it, and says why
+                    return { type: (entry && getHowFromThere(end, entry)) ?? 'comesFrom', ...toPickedEntry(node) };
+                })
             ]
         });
         return outcome === 'done';
@@ -282,32 +283,29 @@
         if (!flowEnds) return undefined;
         const { target } = flowEnds;
         // Looked up once per entry: the check and the hint both need it
-        const found = new Map<string, ReturnType<typeof getFromThere>>();
-        const fromThere = (entry: Entry) => {
-            if (!found.has(entry.entryId)) found.set(entry.entryId, getArrivingFlows(entry).length ? undefined : getFromThere(end, entry));
+        const found = new Map<string, ReturnType<typeof getHowFromThere>>();
+        const howFromThere = (entry: Entry) => {
+            if (!found.has(entry.entryId)) found.set(entry.entryId, getArrivingFlows(entry).length ? undefined : getHowFromThere(end, entry));
             return found.get(entry.entryId);
         };
         const nodes = pickingService.fromEntries(resourceStore.getLooseEntries(target.resourceId, target.dataSection), {
             isPresent: () => false,
-            allowsEntry: entry => !!fromThere(entry),
+            allowsEntry: entry => !!howFromThere(entry),
             // In an object, the object already says which one it is
             hint: entry => [
                 entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry),
-                fromThere(entry) && (fromThere(entry)?.type === 'repair' ? 'link again' : 'comes from')
+                howFromThere(entry) && (howFromThere(entry) === 'linkAgain' ? 'link again' : 'comes from')
             ].filter(Boolean).join(', ') || undefined
         });
         return { title: 'Already here, nothing brings it yet', nodes };
     }
 
-    // How an entry here gets brought from the data section the other end sends from, through this end's connection
-    function getFromThere(end: ConnectionEnd, entry: Entry) {
+    // How an entry here gets brought from the data section the other end sends from, through this end's connection:
+    // what the picker shows and what is sent. Undefined when it cannot come from there
+    function getHowFromThere(end: ConnectionEnd, entry: Entry): 'linkAgain' | 'comesFrom' | undefined {
         const flowEnds = getFlowEnds(end.resourceId);
-        return flowEnds && flowRepairService.findFrom(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
-    }
-
-    // The same answer as the hint in the picker; without it, it comes from there
-    function isLinkedAgain(end: ConnectionEnd, entry: Entry | undefined) {
-        return !!entry && getFromThere(end, entry)?.type === 'repair';
+        const found = flowEnds && flowRepairService.findFrom(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
+        return found && (found.type === 'repair' ? 'linkAgain' : 'comesFrom');
     }
 
     // What no longer goes: its flows, with what went along in an object
