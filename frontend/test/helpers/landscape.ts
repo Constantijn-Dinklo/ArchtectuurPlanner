@@ -74,10 +74,10 @@ export function createLandscape() {
         return entry;
     }
 
-    function addConnection(sourceResourceId: string, targetResourceId: string, way: { kind: 'api', apiId: string } | { kind: 'manual' | 'unknown' }) {
+    function addConnection(sourceResourceId: string, targetResourceId: string, kind: { kind: 'api', apiId: string } | { kind: 'manual' | 'unknown' }) {
         const toEnd = (id: string) => ({ id, type: resourceStore.getResource(id)!.type });
         const base = { id: newId('connection'), sourceResource: toEnd(sourceResourceId), targetResource: toEnd(targetResourceId), description: '' };
-        connectionStore.connections.push({ ...base, ...way });
+        connectionStore.connections.push({ ...base, ...kind });
         return base.id;
     }
 

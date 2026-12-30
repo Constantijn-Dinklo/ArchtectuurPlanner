@@ -14,7 +14,7 @@ interface ConnectionKindRule {
     icon: string;
     // On an arrow, e.g. "2 DB"
     shortLabel: string;
-    // Drawn as a solid line; any other way is dashed
+    // Drawn as a solid line; any other kind is dashed
     systemLink: boolean;
     // At least one end is one of these types
     oneEndIs?: readonly ResourceType[];
@@ -22,7 +22,7 @@ interface ConnectionKindRule {
     bothEndsAre?: readonly ResourceType[];
     // Goes through one api of its source, so it needs an apiId
     throughApiOfSource?: boolean;
-    // False when nothing can go through it yet: the way is not chosen
+    // False when nothing can go through it yet: the kind is not chosen
     carriesInformation: boolean;
     // Used when two resources are connected without saying how: the first kind that fits both ends
     pickedWhenConnecting?: boolean;

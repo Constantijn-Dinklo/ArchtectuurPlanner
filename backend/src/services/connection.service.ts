@@ -158,7 +158,7 @@ export async function updateConnection(user: User, connectionId: string, body: a
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
     let blocked = 0;
     for(const flow of flows) if(!allows(await getFlowPath(user, flow))) blocked++;
-    if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go this way: remove them first, or choose another way`);
+    if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go through this kind of connection: remove them first, or choose another kind`);
 
     // replaceOne does not check the schema of the new kind, so it is validated here first
     const replacement = new CONNECTION_MODELS[input.kind]({ _id: document._id, environmentId: document.environmentId, ...input });

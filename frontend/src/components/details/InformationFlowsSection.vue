@@ -193,7 +193,7 @@
         const end = ends.value[index];
         if (!end) return;
         if (end.connectionId) {
-            await connectionStore.removeWay(end.connectionId);
+            await connectionStore.removeOneConnection(end.connectionId);
             return;
         }
         pending.value = pending.value.filter(otherEnd => otherEnd.resourceId !== end.resourceId);
@@ -268,7 +268,7 @@
         informationFlowStore.removeFlows(item.data);
     }
 
-    // <-- An unknown way, filled in once it is known: the same connection, so what goes through it stays -->
+    // <-- An unknown kind, filled in once it is known: the same connection, so what goes through it stays -->
     function getUnknownPickers(end: ConnectionEnd) {
         const partEnds = ends.value.filter(candidate => candidate.resourceId === end.resourceId && candidate.connectionId);
         return getPartSpec(end.resourceId, partEnds).pickers.map(picker => ({

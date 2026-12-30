@@ -196,7 +196,7 @@
           <div class="cell-kind">
             <select
               class="detail-select kind-select"
-              :class="data.kind === 'unknown' && getSeverity('unknownWay')"
+              :class="data.kind === 'unknown' && getSeverity('unknownKind')"
               :value="choosingApiFor === data.id ? 'api' : data.kind"
               @change="changeKind(data, ($event.target as HTMLSelectElement).value as ConnectionKind)"
             >
@@ -221,7 +221,7 @@
             <i
               v-if="data.kind === 'unknown'"
               class="pi pi-exclamation-triangle unknown-icon"
-              :class="getSeverity('unknownWay')"
+              :class="getSeverity('unknownKind')"
               :title="`Not known yet how this goes: ${getConnectionKindInfo(data.kind).label.toLowerCase()}`"
             />
           </div>

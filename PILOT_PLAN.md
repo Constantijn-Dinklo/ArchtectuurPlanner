@@ -13,14 +13,14 @@ In the backend, `informationFlow`, `resource`, `api` and `connection` (services)
 - [ ] 3. Let one module own all flow records: what goes along with a flow, and what must go when something else goes
 - [ ] 4. Let `resource`, `connection` and `api` use that module, without imports back. The existing HTTP tests should keep passing unchanged, apart from what 1 changes
 
-## "Where can this come from, and which way?" in one place
+## "Where can this come from, and through which connection?" in one place
 
-The rules for places and ways are spread over `InformationFlowsSection.vue`, `flowRepair.service.ts`, `informationSource.service.ts`, `connectionParts.service.ts` and `part.service.ts`, so following one pick means reading all of them.
+The rules for places and kinds of connections are spread over `InformationFlowsSection.vue`, `flowRepair.service.ts`, `informationSource.service.ts`, `connectionParts.service.ts` and `part.service.ts`, so following one pick means reading all of them.
 
-- [ ] 1. One module that says which places can send something and which ways are free, and carries out the chosen one
+- [ ] 1. One module that says which places can send something and which kinds and apis are free, and carries out the chosen one
 - [ ] 2. `InformationFlowsSection.vue` only shows what the module offers
 - [ ] 3. Move the checks per type (`isScript`, `isPerConnection`) to the type table. Do this together with "The details per type of resource" (Later)
-- [ ] 4. Tests: a way that is not valid, or already taken, is never offered
+- [ ] 4. Tests: a kind or api that is not valid, or already taken, is never offered
 
 ## The type and role tables, once
 

@@ -8,7 +8,7 @@ Which problems information can have, how severe they are and where they show. Wh
 | Nothing brings it here, and it has no source | `noSource` | warning | everywhere; the chain also says it once at the top, the data catalogue on the card |
 | Sent through an api that does not carry it | `notCarried` | error | everywhere, also on the arrow |
 | Nothing uses it (an output, or what an external element provides) | `notUsed` | warning | everywhere |
-| Not known yet how a connection works | `unknownWay` | warning | on the arrow, and at the connection in the details and the connection table; not on the information itself |
+| Not known yet how a connection works | `unknownKind` | warning | on the arrow, and at the connection in the details and the connection table; not on the information itself |
 | No known information goes through a connection (of any kind) | `nothingSent` | warning | on the arrow, and at the connection in its details |
 | The owner of the api no longer has it | `notAtOwner` | error | on the api, in the details of the arrow, and on the arrow |
 | Nobody uses it through any connection of the api | `notUsedInApi` | warning | on the api and in the details of the arrow; it does not colour the arrow |

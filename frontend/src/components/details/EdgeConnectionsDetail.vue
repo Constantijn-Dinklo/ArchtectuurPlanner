@@ -46,7 +46,7 @@
         const connection = connectionStore.getConnection(id);
         if (!connection) return [];
         const kind = getConnectionKindInfo(connection.kind);
-        const way = connection.kind === 'api' ? apiStore.getApi(connection.apiId)?.url : connection.description;
+        const apiOrDescription = connection.kind === 'api' ? apiStore.getApi(connection.apiId)?.url : connection.description;
         return getConnectionPieces(connection)
             .filter(piece => piece.sourceResourceId === props.sourceResourceId && piece.targetResourceId === props.targetResourceId)
             .sort((a, b) => (getPartName(a) ?? '').localeCompare(getPartName(b) ?? ''))
@@ -54,7 +54,7 @@
                 key: `${id}:${piece.partId ?? ''}`,
                 icon: kind.icon,
                 label: kind.label,
-                detail: [getPartName(piece), way].filter(Boolean).join(' · ') || undefined,
+                detail: [getPartName(piece), apiOrDescription].filter(Boolean).join(' · ') || undefined,
                 connection,
                 piece
             }));
@@ -159,7 +159,7 @@
                 role="button"
                 tabindex="0"
                 class="edge-connection-header"
-                :class="card.connection.kind === 'unknown' && getSeverity('unknownWay')"
+                :class="card.connection.kind === 'unknown' && getSeverity('unknownKind')"
                 @click="toggleCard(card)"
                 @keydown.enter="toggleCard(card)"
             >

@@ -4,5 +4,5 @@ One action, such as sending several picks or removing a connected resource, chan
 
 ## Considered Options
 
-- **Check first, undo on failure**: works on any MongoDB, but the undo can fail as well, and every action needs undo code of its own. "Comes from" worked this way and could leave a connection with a way chosen and nothing on it.
+- **Check first, undo on failure**: works on any MongoDB, but the undo can fail as well, and every action needs undo code of its own. "Comes from" worked like this and could leave a connection with a kind chosen and nothing on it.
 - **A request per change from the browser**: how it was. An action could stop halfway, with a part of it saved.

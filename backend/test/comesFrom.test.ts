@@ -452,7 +452,7 @@ describe('information that comes from somewhere it is not yet', () => {
             targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
-            way: { kind: 'api', apiId: api.id }
+            chosenKind: { kind: 'api', apiId: api.id }
         }).expect(201);
 
         expect(await getConnection(connectionId)).toMatchObject({ kind: 'api', apiId: api.id });
@@ -476,7 +476,7 @@ describe('information that comes from somewhere it is not yet', () => {
             targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
-            way: { kind: 'unknown' }
+            chosenKind: { kind: 'unknown' }
         }).expect(201);
 
         expect(await getConnection(connectionId)).toMatchObject({ kind: 'unknown' });
@@ -488,7 +488,7 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
-    it('refuses a way for a connection that already has one', async () => {
+    it('refuses a kind for a connection that already has one', async () => {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');
         const { connectionId } = await connectThroughApi(appA, appB);
@@ -498,7 +498,7 @@ describe('information that comes from somewhere it is not yet', () => {
             targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
-            way: { kind: 'unknown' }
+            chosenKind: { kind: 'unknown' }
         }).expect(400);
 
         expect(refused.body.error).toMatch(/already chosen/);
@@ -507,14 +507,14 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getFlows()).toEqual([]);
     });
 
-    it('refuses a way when it does not come through a connection', async () => {
+    it('refuses a kind when it does not come through a connection', async () => {
         const appB = await addResource('application', 'App B');
         const email = await addField(appB, 'output', 'email');
 
         const refused = await client.post('/informationFlows/comesFrom', {
             targetInformationSection: { resourceId: appB, dataSection: 'output', entryId: email.entryId },
             sourceInformationSection: { resourceId: appB, dataSection: 'input' },
-            way: { kind: 'unknown' }
+            chosenKind: { kind: 'unknown' }
         }).expect(400);
 
         expect(refused.body.error).toMatch(/only chosen for a connection/);
@@ -522,7 +522,7 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getFlows()).toEqual([]);
     });
 
-    it('refuses an api of another application as the way, and leaves the connection undecided', async () => {
+    it('refuses an api of another application as the kind, and leaves the connection undecided', async () => {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');
         const apiOfB = (await client.post('/apis', { url: '/customers', ownerId: appB }).expect(201)).body;
@@ -533,7 +533,7 @@ describe('information that comes from somewhere it is not yet', () => {
             targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
-            way: { kind: 'api', apiId: apiOfB.id }
+            chosenKind: { kind: 'api', apiId: apiOfB.id }
         }).expect(400);
 
         expect(refused.body.error).toMatch(/belongs to its source/);
@@ -552,7 +552,7 @@ describe('information that comes from somewhere it is not yet', () => {
             targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             sourceInformationSection: { resourceId: appA, dataSection: 'input' },
             connectionId,
-            way: { kind: 'unknown' }
+            chosenKind: { kind: 'unknown' }
         }).expect(400);
 
         expect(await getConnection(connectionId)).toMatchObject({ kind: 'undecided' });
@@ -615,7 +615,7 @@ describe('information that comes from somewhere it is not yet', () => {
                 targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
                 sourceInformationSection: { resourceId: appA, dataSection: 'output' },
                 connectionId,
-                way: { kind: 'unknown' }
+                chosenKind: { kind: 'unknown' }
             }).expect(400);
 
             expect(await getConnection(connectionId)).toMatchObject({ kind: 'undecided' });
@@ -638,7 +638,7 @@ describe('information that comes from somewhere it is not yet', () => {
                 targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
                 sourceInformationSection: { resourceId: appA, dataSection: 'output' },
                 connectionId,
-                way: { kind: 'api', apiId: api.id }
+                chosenKind: { kind: 'api', apiId: api.id }
             }).expect(400);
 
             expect(await getApiInformation(api.id)).toEqual([expect.objectContaining({ informationId: order.fieldId })]);

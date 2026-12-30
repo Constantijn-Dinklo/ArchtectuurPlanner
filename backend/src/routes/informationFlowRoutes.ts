@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, sendPicks, ChosenWay, PickToSend } from "../services/informationFlow.service";
+import { addComesFrom, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, sendPicks, ChosenKind, PickToSend } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 import { getDirection } from "./getDirection";
@@ -74,11 +74,11 @@ router.post('/sendPicks', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-function getWay(value: any): ChosenWay | null {
+function getChosenKind(value: any): ChosenKind | null {
     if(value === undefined || value === null) return null;
     if(value?.kind === 'unknown') return { kind: 'unknown' };
     if(value?.kind === 'api' && typeof value.apiId === 'string') return { kind: 'api', apiId: value.apiId };
-    throw new Error("The way is an api of the sender, or unknown");
+    throw new Error("Choose an api of the sender, or unknown");
 }
 
 router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
@@ -91,7 +91,7 @@ router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
             targetInformationSection: { resourceId: targetInformationSection.resourceId, dataSection: targetInformationSection.dataSection, entryId: targetInformationSection.entryId },
             sourceInformationSection: { resourceId, dataSection },
             connectionId: typeof req.body.connectionId === 'string' ? req.body.connectionId : null,
-            way: getWay(req.body.way)
+            chosenKind: getChosenKind(req.body.chosenKind)
         };
         const flow = await runInTransaction(() => addComesFrom(user, comesFrom));
         res.status(201).json(flow);

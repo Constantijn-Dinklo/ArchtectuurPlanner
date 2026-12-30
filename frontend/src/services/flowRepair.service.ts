@@ -1,7 +1,7 @@
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useConnectionStore } from "../stores/connection.store";
 import { useApiStore } from "../stores/api.store";
-import { useInformationFlowStore, type ChosenWay } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type ChosenKind } from "../stores/information/informationFlow.store";
 import { usePartService } from "./part.service";
 import { getConnectionKindRule, type Connection, type ConnectionKind } from "../types/connection.types";
 import {
@@ -33,7 +33,7 @@ export interface FlowSender {
     label: string;
     sourceInformationSection: DataSectionRef;
     connectionId: string | null;
-    way?: ChosenWay;
+    chosenKind?: ChosenKind;
 }
 
 export type FromThere = (FlowRepair & { type: 'repair' }) | (FlowSender & { type: 'sender' });
@@ -45,12 +45,12 @@ export interface WhereFrom {
 
 interface Place extends DataSectionRef {
     connection?: Connection;
-    // The way an undecided connection gets when this is picked
-    way?: ChosenWay;
+    // The kind an undecided connection gets when this is picked
+    chosenKind?: ChosenKind;
 }
 
-function getWayKey(way: ChosenWay | Connection) {
-    return way.kind === 'api' ? way.apiId : way.kind;
+function getKindKey(chosen: ChosenKind | Connection) {
+    return chosen.kind === 'api' ? chosen.apiId : chosen.kind;
 }
 
 export function useFlowRepairService() {
@@ -71,22 +71,22 @@ export function useFlowRepairService() {
         return `via API ${apiStore.getApi(apiId)?.url ?? ''}`.trim();
     }
 
-    function describeWay(connection: Connection, chosen: ChosenWay | undefined) {
-        const ways: Record<ConnectionKind, string> = {
+    function describeKind(connection: Connection, chosenKind: ChosenKind | undefined) {
+        const descriptions: Record<ConnectionKind, string> = {
             api: 'apiId' in connection ? describeApi(connection.apiId) : 'via API',
             database: 'via the database',
             file: 'via a file',
             manual: 'by hand',
-            unknown: 'unknown way',
-            undecided: 'way not chosen yet'
+            unknown: 'not known how',
+            undecided: 'not chosen yet'
         };
-        const way = chosen?.kind === 'api' ? describeApi(chosen.apiId) : ways[chosen?.kind ?? connection.kind];
-        return connection.description ? `${way}: ${connection.description}` : way;
+        const kind = chosenKind?.kind === 'api' ? describeApi(chosenKind.apiId) : descriptions[chosenKind?.kind ?? connection.kind];
+        return connection.description ? `${kind}: ${connection.description}` : kind;
     }
 
-    function describePlace({ resourceId, dataSection, connection, way: chosen }: Place, hint?: string) {
-        const way = connection ? ` (${describeWay(connection, chosen)})` : '';
-        return `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${way}`;
+    function describePlace({ resourceId, dataSection, connection, chosenKind }: Place, hint?: string) {
+        const kind = connection ? ` (${describeKind(connection, chosenKind)})` : '';
+        return `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${kind}`;
     }
 
     function alreadySends(entryId: string, targetInformationSection: DataSectionRef, connection?: Connection) {
@@ -114,17 +114,17 @@ export function useFlowRepairService() {
         if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return [];
         const sender = resourceStore.getResource(resourceId);
         if (entry.kind === 'object' && (!sender || isOnlyFields(sender.type, dataSection))) return [];
-        const toSender = (way?: ChosenWay): FlowSender => ({
-            key: `${resourceId}:${dataSection}:${connection?.id ?? ''}:${way ? getWayKey(way) : ''}`,
-            label: describePlace({ ...place, way }),
+        const toSender = (chosenKind?: ChosenKind): FlowSender => ({
+            key: `${resourceId}:${dataSection}:${connection?.id ?? ''}:${chosenKind ? getKindKey(chosenKind) : ''}`,
+            label: describePlace({ ...place, chosenKind }),
             sourceInformationSection: { resourceId, dataSection },
             connectionId: connection?.id ?? null,
-            way
+            chosenKind
         });
         if (!connection || getConnectionKindRule(connection.kind).carriesInformation) return [toSender()];
-        const apiWays = apiStore.getOwnerApis(connection.sourceResource.id).map((api): ChosenWay => ({ kind: 'api', apiId: api.id }));
-        const taken = connectionStore.getConnectionsBetween(connection.sourceResource.id, connection.targetResource.id).map(getWayKey);
-        return [...apiWays, { kind: 'unknown' as const }].filter(way => !taken.includes(getWayKey(way))).map(toSender);
+        const apiKinds = apiStore.getOwnerApis(connection.sourceResource.id).map((api): ChosenKind => ({ kind: 'api', apiId: api.id }));
+        const taken = connectionStore.getConnectionsBetween(connection.sourceResource.id, connection.targetResource.id).map(getKindKey);
+        return [...apiKinds, { kind: 'unknown' as const }].filter(chosenKind => !taken.includes(getKindKey(chosenKind))).map(toSender);
     }
 
     function getSendersThrough(partId: string) {
@@ -174,7 +174,7 @@ export function useFlowRepairService() {
         );
         const repair = places.flatMap(place => toRepairs(place, entry, targetInformationSection))[0];
         if (repair) return { type: 'repair', ...repair };
-        const sender = places.flatMap(place => toSenders(place, entry)).find(sender => connectionId || !sender.way);
+        const sender = places.flatMap(place => toSenders(place, entry)).find(sender => connectionId || !sender.chosenKind);
         return sender && { type: 'sender', ...sender };
     }
 
@@ -194,7 +194,7 @@ export function useFlowRepairService() {
             targetInformationSection: { resourceId, dataSection, entryId: entry.entryId },
             sourceInformationSection: chosen.sourceInformationSection,
             connectionId: chosen.connectionId,
-            way: chosen.way
+            chosenKind: chosen.chosenKind
         });
     }
 

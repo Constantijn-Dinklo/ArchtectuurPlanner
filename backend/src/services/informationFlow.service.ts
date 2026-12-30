@@ -7,7 +7,7 @@ import { isInAnotherEnvironment } from "./environment.service";
 import { canFlow, describeType, isHolder, isOnlyFields, receivesFromParent, DATA_SECTION_NAMES, DataSection, DataSectionRef, FlowPath } from "../types/resource.type";
 import { findHoldingEntry, findResource, getArrivalEntry, getChildEntries, getEntries, getEntriesWithin, isEntryOf, pushEntry, InformationPath } from "./resource.service";
 import { getInformationName } from "./resourceObject.service";
-import { canHaveWays, getConnectionKindRule } from "../types/connection.type";
+import { canHaveSeveralConnections, getConnectionKindRule } from "../types/connection.type";
 import { connectParts, deleteConnection, getCarryingConnections, getConnection, getConnectionAllows, getConnectionsBetween, getHolderIds, isConnectionInAnotherEnvironment, updateConnection } from "./connection.service";
 import { Connection } from "../types/connection.type";
 import { Kind } from "../types/information.type";
@@ -353,27 +353,27 @@ async function linkAgain(user: User, pick: PickedEntry, route: FlowRoute) {
 
 // <-- Comes from -->
 
-export type ChosenWay = { kind: 'api', apiId: string } | { kind: 'unknown' };
+export type ChosenKind = { kind: 'api', apiId: string } | { kind: 'unknown' };
 
 export interface ComesFrom {
     targetInformationSection: DataSectionRef & { entryId: string };
     sourceInformationSection: DataSectionRef;
     connectionId?: string | null;
-    // Only for an undecided connection: the way it gets first
-    way?: ChosenWay | null;
+    // Only for an undecided connection: the kind it gets first
+    chosenKind?: ChosenKind | null;
 }
 
 // Only in runInTransaction: when it fails half way, nothing here takes back what was already changed
 export async function addComesFrom(user: User, comesFrom: ComesFrom) {
     const checked = await checkComesFrom(user, comesFrom);
-    const { way, sourceInformationSection, targetInformationSection } = comesFrom;
-    if(!way) return copyComesFrom(user, comesFrom, checked);
+    const { chosenKind, sourceInformationSection, targetInformationSection } = comesFrom;
+    if(!chosenKind) return copyComesFrom(user, comesFrom, checked);
     const connectionId = checked.throughConnectionId;
-    if(!connectionId) throw new Error("A way is only chosen for a connection");
+    if(!connectionId) throw new Error("A kind is only chosen for a connection");
     const connection = await getConnectionBetween(user, { sourceResourceId: sourceInformationSection.resourceId, targetResourceId: targetInformationSection.resourceId }, connectionId);
-    if(getConnectionKindRule(connection.kind).carriesInformation) throw new Error("The way of this connection is already chosen");
+    if(getConnectionKindRule(connection.kind).carriesInformation) throw new Error("The kind of this connection is already chosen");
 
-    await updateConnection(user, connectionId, way);
+    await updateConnection(user, connectionId, chosenKind);
     return copyComesFrom(user, comesFrom, checked);
 }
 
@@ -520,12 +520,12 @@ export async function deleteConnectionWithFlows(user: User, connectionId: string
     return deleteConnection(user, connectionId);
 }
 
-export async function removeWay(user: User, connectionId: string) {
+export async function removeOneConnection(user: User, connectionId: string) {
     if(await isConnectionInAnotherEnvironment(user, connectionId)) throw new Error("This connection is in another environment");
     const connection = await getConnection(user, connectionId);
     if(!connection) return;
     const { sourceResource, targetResource } = connection;
-    if(!canHaveWays(sourceResource.type, targetResource.type)) throw new Error("This connection is not one of several ways: remove the connected resource instead");
+    if(!canHaveSeveralConnections(sourceResource.type, targetResource.type)) throw new Error("There can only be one connection between these two in this direction: remove the connected resource instead");
     await deleteConnectionWithFlows(user, connectionId);
     await connectParts(user, sourceResource.id, targetResource.id);
 }

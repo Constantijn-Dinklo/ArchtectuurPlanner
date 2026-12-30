@@ -8,7 +8,7 @@ Routes check the request and call a service. In `backend/src/services/`:
 
 - `resource.service.ts`: resources and the entries in their data sections
 - `resourceObject.service.ts`: the definitions of objects
-- `informationFlow.service.ts`: the only place that makes flows; also sending, linking again, "comes from" and removing ways
+- `informationFlow.service.ts`: the only place that makes flows; also sending, linking again, "comes from" and removing one connection or all of them
 - `connection.service.ts`: the only place that reads and writes connections
 - `api.service.ts`: what an api carries
 

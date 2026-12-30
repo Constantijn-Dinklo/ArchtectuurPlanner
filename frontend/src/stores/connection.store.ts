@@ -105,8 +105,8 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
-    function removeWay(connectionId: string) {
-        return actionStore.run(() => api.post('/connections/removeWay', { connectionId }));
+    function removeOneConnection(connectionId: string) {
+        return actionStore.run(() => api.post('/connections/removeOne', { connectionId }));
     }
 
     function disconnect(sourceResourceId: string, targetResourceId: string) {
@@ -125,7 +125,7 @@ export const useConnectionStore = defineStore('connection', () => {
         connectParts,
         updateConnection,
         deleteConnection,
-        removeWay,
+        removeOneConnection,
         disconnect
     };
 });

@@ -29,12 +29,12 @@ How resources, information, flows, connections and apis behave, and what happens
 
 ## Connections
 
-- **The ends of a connection never change.** A connection to somewhere else is a new one. Its kind can change, such as an `unknown` way that is filled in later, and what goes through it stays. This is refused when something that goes through it cannot go the new way.
+- **The ends of a connection never change.** A connection to somewhere else is a new one. Its kind can change, such as an `unknown` one that is filled in later, and what goes through it stays. This is refused when something that goes through it cannot go through the new kind.
 - **Connecting two resources without choosing how** gives a `database` or `file` connection when one of them is a database or file location, and otherwise `undecided`.
-- **There is one connection per way and direction.** Three apis between two applications are three connections; a database that is read and written has two.
+- **There is one connection per kind and direction**, and one per api. Three apis between two applications are three connections; a database that is read and written has two.
 - **A database or file location is connected once**, and its tables and files are reached through it. From inside a file location, a script connects to a file directly.
-- **`undecided` and `unknown` differ**: `undecided` means the way is not chosen yet, and nothing can go through it. `unknown` means information does go there, but nobody knows how.
-- **Removing a connection removes the flows through it.** When it was the last way in that direction, the two stay connected as `undecided`. Removing the connected resource from the list removes all connections in that direction.
+- **`undecided` and `unknown` differ**: `undecided` means the kind is not chosen yet, and nothing can go through it. `unknown` means information does go there, but nobody knows how.
+- **Removing a connection removes the flows through it.** When it was the last one in that direction, the two stay connected as `undecided`. Removing the connected resource from the list removes all connections in that direction.
 
 ## Flows
 

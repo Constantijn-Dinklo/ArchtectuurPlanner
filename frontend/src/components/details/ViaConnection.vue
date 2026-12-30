@@ -18,7 +18,7 @@
 
     const connection = computed(() => connectionStore.getConnection(props.flow.connectionId));
     const isUnknown = computed(() => connection.value?.kind === 'unknown');
-    const severity = computed(() => isUnknown.value ? getSeverity('unknownWay') : undefined);
+    const severity = computed(() => isUnknown.value ? getSeverity('unknownKind') : undefined);
     const label = computed(() => informationSourceService.describeFlowRoute(props.flow));
     const prefix = computed(() => props.showSender ? `${resourceStore.getResource(props.flow.sourceInformationSection.resourceId)?.name ?? 'Unknown'} ` : '');
 

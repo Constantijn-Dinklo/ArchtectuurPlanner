@@ -15,7 +15,7 @@ interface ConnectionKindRule {
     bothEndsAre?: readonly ResourceType[];
     // Goes through one api of its source, so it needs an apiId
     throughApiOfSource?: boolean;
-    // False when nothing can go through it yet: the way is not chosen
+    // False when nothing can go through it yet: the kind is not chosen
     carriesInformation: boolean;
     // Used when two resources are connected without saying how: the first kind that fits both ends
     pickedWhenConnecting?: boolean;
@@ -59,7 +59,7 @@ export function allowsEnds(kind: ConnectionKind, sourceType: ResourceType, targe
     return !getKindProblem(kind, sourceType, targetType);
 }
 
-export function canHaveWays(sourceType: ResourceType, targetType: ResourceType) {
+export function canHaveSeveralConnections(sourceType: ResourceType, targetType: ResourceType) {
     return allowsEnds('undecided', sourceType, targetType);
 }
 

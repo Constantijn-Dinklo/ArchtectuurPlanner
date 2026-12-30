@@ -16,11 +16,11 @@ describe('moving information to another connection', () => {
             (await client.post('/resources', { type: 'application', name, viewId }).expect(201)).body.resource.id as string;
         appA = await addApplication('App A');
         appB = await addApplication('App B');
-        byHand = await addWay('manual');
-        unknown = await addWay('unknown');
+        byHand = await addConnection('manual');
+        unknown = await addConnection('unknown');
     });
 
-    async function addWay(kind: string, apiId?: string) {
+    async function addConnection(kind: string, apiId?: string) {
         return (await client.post('/connections', {
             kind,
             apiId,
@@ -121,7 +121,7 @@ describe('moving information to another connection', () => {
     it('goes through an api that carries everything in the object', async () => {
         const { form } = await addForm();
         const formFlow = await send(form, byHand);
-        const throughApi = await addWay('api', await addApi(form));
+        const throughApi = await addConnection('api', await addApi(form));
 
         await move(formFlow.id, throughApi).expect(200);
 
@@ -141,7 +141,7 @@ describe('moving information to another connection', () => {
     it('is refused when the api does not carry it, without adding it to the api', async () => {
         const email = await addOutput('field', 'email');
         const emailFlow = await send(email, byHand);
-        const throughApi = await addWay('api', await addApi());
+        const throughApi = await addConnection('api', await addApi());
 
         await expectRefused(emailFlow.id, throughApi, /^email cannot go through this connection/);
     });
@@ -153,7 +153,7 @@ describe('moving information to another connection', () => {
         // After addApi, so the api does not have it
         await addOutput('field', 'street', address.entryId);
         const formFlow = await send(form, byHand);
-        const throughApi = await addWay('api', apiId);
+        const throughApi = await addConnection('api', apiId);
 
         await expectRefused(formFlow.id, throughApi, /^street cannot go through this connection/);
     });

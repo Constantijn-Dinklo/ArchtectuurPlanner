@@ -26,7 +26,7 @@ export interface PartCreator {
     create: (name: string, fileType: FileType) => Promise<ConnectionEndTarget | undefined>;
 }
 
-// The parts of a connected resource: its tables or files, or the ways information goes
+// The parts of a connected resource: its tables or files, or its connections
 export interface PartSpec {
     emptyText: string;
     removeTitle: string;

@@ -18,7 +18,7 @@ describe('sending everything that was picked', () => {
         return (await client.post('/resources', { type, name, viewId, parentId }).expect(201)).body.resource.id as string;
     }
 
-    async function addWay(kind: string, apiId?: string) {
+    async function addConnection(kind: string, apiId?: string) {
         return (await client.post('/connections', {
             kind,
             apiId,
@@ -86,7 +86,7 @@ describe('sending everything that was picked', () => {
     }
 
     it('sends fields and objects, without the part that is left out, and into an object that is already there', async () => {
-        const byHand = await addWay('manual');
+        const byHand = await addConnection('manual');
         const person = await addOutput('object', 'Person');
         const name = await addOutput('field', 'name', person.entryId);
         const age = await addOutput('field', 'age', person.entryId);
@@ -113,7 +113,7 @@ describe('sending everything that was picked', () => {
 
     describe('when a pick after valid ones is refused, nothing is sent and the reason names it', () => {
         it('because App A no longer has it', async () => {
-            const byHand = await addWay('manual');
+            const byHand = await addConnection('manual');
             const email = await addOutput('field', 'email');
             const phone = await addOutput('field', 'phone');
             await client.delete(`/resources/${appA}/information/output/${phone.entryId}`).expect(200);
@@ -126,13 +126,13 @@ describe('sending everything that was picked', () => {
             const phone = await addOutput('field', 'phone');
             const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
             await client.post(`/apis/${api.id}/information`, { kind: 'field', informationId: email.informationId }).expect(201);
-            const throughApi = await addWay('api', api.id);
+            const throughApi = await addConnection('api', api.id);
 
             await expectRefused(() => sendPicks([send(email), send(phone)], throughApi), /^phone cannot go through this connection/);
         });
 
         it('because it already goes there, but not in the object it was picked for', async () => {
-            const byHand = await addWay('manual');
+            const byHand = await addConnection('manual');
             const email = await addOutput('field', 'email');
             const form = await addOutput('object', 'Form');
             const phone = await addOutput('field', 'phone', form.entryId);
@@ -143,7 +143,7 @@ describe('sending everything that was picked', () => {
         });
 
         it('because the object it goes in is no longer there', async () => {
-            const byHand = await addWay('manual');
+            const byHand = await addConnection('manual');
             const email = await addOutput('field', 'email');
             const form = await addOutput('object', 'Form');
             const phone = await addOutput('field', 'phone', form.entryId);
@@ -156,7 +156,7 @@ describe('sending everything that was picked', () => {
     });
 
     it('is refused when it says nothing to send, or something unknown to do', async () => {
-        const byHand = await addWay('manual');
+        const byHand = await addConnection('manual');
         const email = await addOutput('field', 'email');
 
         await expectRefused(() => sendPicks([], byHand), /Choose the information to send/);
@@ -175,16 +175,16 @@ describe('sending everything that was picked', () => {
             return { kind, informationId: added.informationId, entryId: added.entryId };
         }
 
-        async function addApiWay() {
+        async function addApiConnection() {
             const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
-            return { apiId: api.id as string, throughApi: await addWay('api', api.id) };
+            return { apiId: api.id as string, throughApi: await addConnection('api', api.id) };
         }
 
         const linkAgain = (entry: Entry) => ({ type: 'linkAgain', ...entry });
         const comesFrom = (entry: Entry) => ({ type: 'comesFrom', ...entry });
 
         it('sends, links again and lets come from there in one request', async () => {
-            const byHand = await addWay('manual');
+            const byHand = await addConnection('manual');
             const email = await addOutput('field', 'email');
             const phone = await addOutput('field', 'phone');
             const phoneHere = await addInput('field', phone);
@@ -203,7 +203,7 @@ describe('sending everything that was picked', () => {
         });
 
         it('links again through an api that does not carry it yet, and adds it to the api', async () => {
-            const { apiId, throughApi } = await addApiWay();
+            const { apiId, throughApi } = await addApiConnection();
             const email = await addOutput('field', 'email');
             const emailHere = await addInput('field', email);
 
@@ -219,7 +219,7 @@ describe('sending everything that was picked', () => {
         });
 
         it('links again what the object sent along with it already brought', async () => {
-            const byHand = await addWay('manual');
+            const byHand = await addConnection('manual');
             const form = await addOutput('object', 'Form');
             const phone = await addOutput('field', 'phone', form.entryId);
             const formHere = await addInput('object', form);
@@ -233,7 +233,7 @@ describe('sending everything that was picked', () => {
 
         describe('when one pick is refused, nothing changes in either group, also not in the api', () => {
             it('link again, because App A no longer has it', async () => {
-                const { throughApi } = await addApiWay();
+                const { throughApi } = await addApiConnection();
                 const email = await addOutput('field', 'email');
                 const phone = await addOutput('field', 'phone');
                 const emailHere = await addInput('field', email);
@@ -248,7 +248,7 @@ describe('sending everything that was picked', () => {
             });
 
             it('comes from, because App A has it by now', async () => {
-                const { throughApi } = await addApiWay();
+                const { throughApi } = await addApiConnection();
                 const email = await addOutput('field', 'email');
                 const emailHere = await addInput('field', email);
                 const ageHere = await addInput('field', 'age');
@@ -262,7 +262,7 @@ describe('sending everything that was picked', () => {
             });
 
             it('one that is sent, after ones that are already here', async () => {
-                const { throughApi } = await addApiWay();
+                const { throughApi } = await addApiConnection();
                 const email = await addOutput('field', 'email');
                 const notCarried = await addOutput('field', 'phone');
                 const emailHere = await addInput('field', email);
@@ -275,7 +275,7 @@ describe('sending everything that was picked', () => {
             });
 
             it('one that is already here, after one that is sent', async () => {
-                const byHand = await addWay('manual');
+                const byHand = await addConnection('manual');
                 const email = await addOutput('field', 'email');
                 const phoneHere = await addInput('field', 'phone');
 
@@ -283,7 +283,7 @@ describe('sending everything that was picked', () => {
             });
 
             it.each([['linkAgain'], ['comesFrom']])('%s, because it is no longer here', async (type) => {
-                const byHand = await addWay('manual');
+                const byHand = await addConnection('manual');
                 const email = await addOutput('field', 'email');
                 const phoneHere = await addInput('field', 'phone');
                 await client.delete(`/resources/${appB}/information/input/${phoneHere.entryId}`).expect(200);
@@ -292,8 +292,8 @@ describe('sending everything that was picked', () => {
             });
 
             it.each([['linkAgain'], ['comesFrom']])('%s, because something else brings it by now', async (type) => {
-                const byHand = await addWay('manual');
-                const another = await addWay('unknown');
+                const byHand = await addConnection('manual');
+                const another = await addConnection('unknown');
                 const email = await addOutput('field', 'email');
                 const phone = await addOutput('field', 'phone');
                 const phoneHere = await addInput('field', phone);
@@ -305,7 +305,7 @@ describe('sending everything that was picked', () => {
 
         describe('is refused when the same information is picked twice', () => {
             it.each([['linkAgain'], ['comesFrom']])('loose and in a Form: %s', async (type) => {
-                const byHand = await addWay('manual');
+                const byHand = await addConnection('manual');
                 const emailHere = await addInput('field', 'email');
                 const formHere = await addInput('object', 'Form');
                 const inForm = await addInput('field', emailHere, formHere.entryId);
@@ -315,7 +315,7 @@ describe('sending everything that was picked', () => {
             });
 
             it('loose and with the whole Form, in either order', async () => {
-                const byHand = await addWay('manual');
+                const byHand = await addConnection('manual');
                 const emailHere = await addInput('field', 'email');
                 const formHere = await addInput('object', 'Form');
                 await addInput('field', emailHere, formHere.entryId);
@@ -326,7 +326,7 @@ describe('sending everything that was picked', () => {
         });
 
         it('takes two objects that have the same information in them', async () => {
-            const byHand = await addWay('manual');
+            const byHand = await addConnection('manual');
             const formHere = await addInput('object', 'Form');
             const emailHere = await addInput('field', 'email', formHere.entryId);
             const personHere = await addInput('object', 'Person');

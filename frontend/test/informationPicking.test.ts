@@ -10,7 +10,7 @@ describe('what is picked in an object that already goes there', () => {
     let landscape: ReturnType<typeof createLandscape>;
     beforeEach(() => { landscape = createLandscape(); });
 
-    it('arrives in the object that came the same way, when it goes there two ways', () => {
+    it('arrives in the object that came through the same connection, when it goes there through two', () => {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
         const person = landscape.addObject('Person', []);

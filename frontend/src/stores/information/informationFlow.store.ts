@@ -45,11 +45,11 @@ export interface ComesFrom {
     targetInformationSection: FlowEnd;
     sourceInformationSection: DataSectionRef;
     connectionId: string | null;
-    // Only for an undecided connection: the way it gets first
-    way?: ChosenWay;
+    // Only for an undecided connection: the kind it gets first
+    chosenKind?: ChosenKind;
 }
 
-export type ChosenWay = { kind: 'api'; apiId: string } | { kind: 'unknown' };
+export type ChosenKind = { kind: 'api'; apiId: string } | { kind: 'unknown' };
 
 export const useInformationFlowStore = defineStore('informationFlow', () => {
     const flows = ref<InformationFlow[]>([]);

@@ -9,7 +9,7 @@ import {
     parseConnectionInput,
     updateConnection
 } from "../services/connection.service";
-import { deleteConnectionWithFlows, disconnectResources, removeWay } from "../services/informationFlow.service";
+import { deleteConnectionWithFlows, disconnectResources, removeOneConnection } from "../services/informationFlow.service";
 import { getDirection } from "./getDirection";
 
 const router: Router = express.Router();
@@ -42,12 +42,12 @@ router.post('/connect', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-router.post('/removeWay', async (req: AuthenticatedRequest, res: Response) => {
+router.post('/removeOne', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
         const { connectionId } = req.body;
         if(typeof connectionId !== 'string') throw new Error("Choose the connection to remove");
-        await runInTransaction(() => removeWay(user, connectionId));
+        await runInTransaction(() => removeOneConnection(user, connectionId));
         res.json({ message: "Connection removed" });
     }
     catch(err: any) {

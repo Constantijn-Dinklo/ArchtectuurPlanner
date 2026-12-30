@@ -89,7 +89,7 @@
             v-for="row in rows"
             :key="row.key"
             class="detail-row"
-            :class="row.unknown && getSeverity('unknownWay')"
+            :class="row.unknown && getSeverity('unknownKind')"
             :title="row.description"
         >
             <i :class="row.icon" class="detail-row-icon" />

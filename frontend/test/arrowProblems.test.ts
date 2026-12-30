@@ -40,7 +40,7 @@ describe('an arrow with information of which nobody knows yet how it gets there'
         const appB = landscape.addResource('application', 'App B');
         const email = sendField('email', appA, appB, landscape.connectUnknown(appA, appB));
 
-        expect(getProblems(appA, appB)).toEqual([{ kind: 'unknownWay', severity: 'warning', items: ['email'] }]);
+        expect(getProblems(appA, appB)).toEqual([{ kind: 'unknownKind', severity: 'warning', items: ['email'] }]);
         expect(getWorstSeverity(useInformationProblemsService().getArrowProblems(appA, appB))).toBe('warning');
         expect(useInformationProblemsService().getEntryProblems(appB, 'input', email)).toEqual([]);
     });
@@ -76,7 +76,7 @@ describe('an arrow with an error and a warning', () => {
 
         expect(getProblems(appA, appB)).toEqual([
             { kind: 'notCarried', severity: 'error', items: ['email'] },
-            { kind: 'unknownWay', severity: 'warning', items: ['phone'] }
+            { kind: 'unknownKind', severity: 'warning', items: ['phone'] }
         ]);
         expect(getWorstSeverity(useInformationProblemsService().getArrowProblems(appA, appB))).toBe('error');
     });
@@ -197,7 +197,7 @@ describe('the information of a script', () => {
         const script = landscape.addResource('script', 'Nightly export', appA);
         const appB = landscape.addResource('application', 'App B');
         sendField('email', script, appB, landscape.connectUnknown(script, appB));
-        const problems = [{ kind: 'unknownWay', severity: 'warning', items: ['email'] }];
+        const problems = [{ kind: 'unknownKind', severity: 'warning', items: ['email'] }];
 
         useUIStore().setLevelOfDetail('application');
         expect(getProblems(appA, appB)).toEqual(problems);

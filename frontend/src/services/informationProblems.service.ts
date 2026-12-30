@@ -20,7 +20,7 @@ const SEVERITIES: Record<ProblemKind, ProblemSeverity> = {
     noSource: 'warning',
     notCarried: 'error',
     notUsed: 'warning',
-    unknownWay: 'warning',
+    unknownKind: 'warning',
     nothingSent: 'warning',
     notAtOwner: 'error',
     notUsedInApi: 'warning',
@@ -162,15 +162,15 @@ export function useInformationProblemsService() {
 
     // <-- Arrows on the canvas -->
 
-    function getWayProblem(flow: InformationFlow): 'notCarried' | 'unknownWay' | undefined {
+    function getConnectionProblem(flow: InformationFlow): 'notCarried' | 'unknownKind' | undefined {
         if (!informationTransferService.isSentByApi(flow)) return 'notCarried';
-        if (connectionStore.getConnection(flow.connectionId)?.kind === 'unknown') return 'unknownWay';
+        if (connectionStore.getConnection(flow.connectionId)?.kind === 'unknown') return 'unknownKind';
         return undefined;
     }
 
     interface OnArrow {
         notCarried: InformationFlow[];
-        unknownWay: InformationFlow[];
+        unknownKind: InformationFlow[];
         nothingSent: Connection[];
         notAtOwner: Set<Api>;
     }
@@ -182,12 +182,12 @@ export function useInformationProblemsService() {
         const arrows = new Map<string, OnArrow>();
         const getOnArrow = (sourceResourceId: string, targetResourceId: string) => {
             const key = toArrowKey(getVisibleEndId(sourceResourceId), getVisibleEndId(targetResourceId));
-            const onArrow = arrows.get(key) ?? { notCarried: [], unknownWay: [], nothingSent: [], notAtOwner: new Set() };
+            const onArrow = arrows.get(key) ?? { notCarried: [], unknownKind: [], nothingSent: [], notAtOwner: new Set() };
             arrows.set(key, onArrow);
             return onArrow;
         };
         for (const flow of informationFlowStore.flows) {
-            const kind = getWayProblem(flow);
+            const kind = getConnectionProblem(flow);
             if (kind) getOnArrow(flow.sourceInformationSection.resourceId, flow.targetInformationSection.resourceId)[kind].push(flow);
         }
         const usedConnectionIds = new Set(informationFlowStore.flows.map(flow => flow.connectionId));
@@ -224,8 +224,8 @@ export function useInformationProblemsService() {
     }
 
     function getConnectionName(connection: Connection) {
-        const way = connection.kind === 'api' ? apiStore.getApi(connection.apiId)?.url : connection.description;
-        return [getConnectionKindInfo(connection.kind).label, way].filter(Boolean).join(' · ');
+        const apiOrDescription = connection.kind === 'api' ? apiStore.getApi(connection.apiId)?.url : connection.description;
+        return [getConnectionKindInfo(connection.kind).label, apiOrDescription].filter(Boolean).join(' · ');
     }
 
     function getArrowProblems(sourceResourceId: string, targetResourceId: string): ArrowProblem[] {
@@ -240,7 +240,7 @@ export function useInformationProblemsService() {
                 `Add it to the API of ${sourceName}, or move it to another connection.`),
             toProblem('notAtOwner', getNamesNotAtOwner(onArrow.notAtOwner), `The API sends this, but ${sourceName} no longer has it`,
                 `Add it to ${sourceName} again, or remove it from the API.`),
-            toProblem('unknownWay', getAffectedNames(onArrow.unknownWay), 'Not known yet how this gets there',
+            toProblem('unknownKind', getAffectedNames(onArrow.unknownKind), 'Not known yet how this gets there',
                 'Find out how the information is transferred, and set the kind of the connection.'),
             toProblem('nothingSent', [...new Set(onArrow.nothingSent.map(getConnectionName))], 'No known information goes through this connection',
                 'Add what goes through it, or remove the connection when nothing does.')

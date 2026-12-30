@@ -3,7 +3,7 @@ import type { DataSection } from "./resource.type";
 export type ProblemSeverity = 'error' | 'warning';
 
 // What each kind means, and how severe it is: docs/problems.md
-export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed' | 'unknownWay' | 'nothingSent'
+export type ProblemKind = 'notBrought' | 'noSource' | 'notCarried' | 'notUsed' | 'unknownKind' | 'nothingSent'
     | 'notAtOwner' | 'notUsedInApi' | 'unusedApi'
     | 'sourceNotHeld' | 'sourceMissing' | 'notConnected';
 
@@ -34,7 +34,7 @@ export interface ApiProblem {
     text: string;
 }
 
-export type ArrowProblemKind = Extract<ProblemKind, 'notCarried' | 'unknownWay' | 'nothingSent' | 'notAtOwner'>;
+export type ArrowProblemKind = Extract<ProblemKind, 'notCarried' | 'unknownKind' | 'nothingSent' | 'notAtOwner'>;
 
 export interface ArrowPlace {
     sourceResourceId: string;

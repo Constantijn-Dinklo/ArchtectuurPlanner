@@ -23,7 +23,7 @@ describe('removing what connects two resources', () => {
 
     type End = { id: string, type: string, dataSection: string };
 
-    async function addWay(sourceResource: End, targetResource: End, kind: string) {
+    async function addConnection(sourceResource: End, targetResource: End, kind: string) {
         return (await client.post('/connections', {
             kind,
             sourceResource: { id: sourceResource.id, type: sourceResource.type },
@@ -53,9 +53,9 @@ describe('removing what connects two resources', () => {
         const [appA, appB] = [await addResource('application', 'App A'), await addResource('application', 'App B')];
         const [fromA, toA] = [{ id: appA, type: 'application', dataSection: 'output' }, { id: appA, type: 'application', dataSection: 'input' }];
         const [fromB, toB] = [{ id: appB, type: 'application', dataSection: 'output' }, { id: appB, type: 'application', dataSection: 'input' }];
-        const byHand = await addWay(fromA, toB, 'manual');
-        const unknown = await addWay(fromA, toB, 'unknown');
-        const back = await addWay(fromB, toA, 'manual');
+        const byHand = await addConnection(fromA, toB, 'manual');
+        const unknown = await addConnection(fromA, toB, 'unknown');
+        const back = await addConnection(fromB, toA, 'manual');
         await send(await addField(appA, 'output', 'email'), fromA, toB, byHand);
         const phoneFlow = await send(await addField(appA, 'output', 'phone'), fromA, toB, unknown);
         const backFlow = await send(await addField(appB, 'output', 'name'), fromB, toA, back);
@@ -79,14 +79,14 @@ describe('removing what connects two resources', () => {
         return { appA, database, writing, reading, readFlow };
     }
 
-    describe('a way', () => {
-        const removeWay = (connectionId: unknown, by = client) => by.post('/connections/removeWay', { connectionId });
+    describe('one connection', () => {
+        const removeOneConnection = (connectionId: unknown, by = client) => by.post('/connections/removeOne', { connectionId });
 
         it('goes with its flows when it is one of several, and nothing else does', async () => {
             const { byHand, phoneFlow, backFlow } = await connectApplications();
             const before = await getStored();
 
-            await removeWay(byHand).expect(200);
+            await removeOneConnection(byHand).expect(200);
 
             expect(await getStored()).toEqual({
                 ...before,
@@ -99,8 +99,8 @@ describe('removing what connects two resources', () => {
             const { appA, appB, byHand, unknown, back, backFlow } = await connectApplications();
             const before = await getStored();
 
-            await removeWay(byHand).expect(200);
-            await removeWay(unknown).expect(200);
+            await removeOneConnection(byHand).expect(200);
+            await removeOneConnection(unknown).expect(200);
 
             const after = await getStored();
             expect(after).toEqual({ ...before, connections: expect.anything(), flows: [backFlow] });
@@ -115,10 +115,10 @@ describe('removing what connects two resources', () => {
 
         it('is done when it is already gone', async () => {
             const { byHand } = await connectApplications();
-            await removeWay(byHand).expect(200);
+            await removeOneConnection(byHand).expect(200);
             const before = await getStored();
 
-            await removeWay(byHand).expect(200);
+            await removeOneConnection(byHand).expect(200);
 
             expect(await getStored()).toEqual(before);
         });
@@ -127,7 +127,7 @@ describe('removing what connects two resources', () => {
             const { byHand } = await connectApplications();
             const before = await getStored();
 
-            const refused = await removeWay(byHand, await client.inNewEnvironment()).expect(400);
+            const refused = await removeOneConnection(byHand, await client.inNewEnvironment()).expect(400);
 
             expect(refused.body.error).toMatch(/another environment/);
             expect(await getStored()).toEqual(before);
@@ -137,7 +137,7 @@ describe('removing what connects two resources', () => {
             const { writing } = await connectDatabase();
             const before = await getStored();
 
-            await removeWay(writing.id).expect(400);
+            await removeOneConnection(writing.id).expect(400);
 
             expect(await getStored()).toEqual(before);
         });
@@ -149,7 +149,7 @@ describe('removing what connects two resources', () => {
             await connectApplications();
             const before = await getStored();
 
-            await removeWay(connectionId).expect(400);
+            await removeOneConnection(connectionId).expect(400);
 
             expect(await getStored()).toEqual(before);
         });
@@ -158,7 +158,7 @@ describe('removing what connects two resources', () => {
     describe('a connected resource', () => {
         const disconnect = (sourceResourceId: unknown, targetResourceId: unknown, by = client) => by.post('/connections/disconnect', { sourceResourceId, targetResourceId });
 
-        it('goes with all ways to it and their flows, and leaves the other direction', async () => {
+        it('goes with all connections to it and their flows, and leaves the other direction', async () => {
             const { appA, appB, back, backFlow } = await connectApplications();
             const before = await getStored();
 
@@ -171,7 +171,7 @@ describe('removing what connects two resources', () => {
             });
         });
 
-        it('goes when no way was chosen yet', async () => {
+        it('goes when no kind was chosen yet', async () => {
             const [appA, appB] = [await addResource('application', 'App A'), await addResource('application', 'App B')];
             await client.post('/connections/connect', { sourceResourceId: appA, targetResourceId: appB }).expect(201);
 

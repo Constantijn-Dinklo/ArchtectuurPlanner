@@ -11,7 +11,7 @@ How the canvas, the details and the information chain show the architecture. How
 - **The end of a connection is drawn at the closest visible level**: a script or file at its row, or at its parent while rows are hidden. A table never has arrows of its own: they go to its database.
 - **All connections in one direction between the same two shown ends share an arrow.** A connection counts once per part it reaches: writing to two files counts as two.
 - **A script that reads from or writes to its own parent** gets no arrow. It is listed in the opened row.
-- **A solid line is a link between systems** (an api or database connection). Any other way is dashed, and `undecided` has no text on the arrow.
+- **A solid line is a link between systems** (an api or database connection). Any other kind is dashed, and `undecided` has no text on the arrow.
 - **Searching** highlights the nodes that hold the information, also when something inside them does, and dims the rest.
 - **Information that is in the same place more than once** is one item on the canvas.
 - **Dragging information stays inside one resource**: into or out of an object, or from the input to the output. Dropping it outside the node takes it out of its object.
@@ -19,9 +19,9 @@ How the canvas, the details and the information chain show the architecture. How
 ## Details
 
 - **Receives from and Sends to** are the same section in two directions. For a script they are called Reads from and Writes to.
-- **They have three levels**: the connected resource, its parts (a table, a file, or a way), and the information that goes through each.
+- **They have three levels**: the connected resource, its parts (a table, a file, or a connection), and the information that goes through each.
 - **Only existing information can be sent or received there.** New information is made in the input, output, contains or provides.
-- **Picking an application, external element or script** connects the two as `undecided`, shown without a part. The first way that is chosen fills in that connection; every next way is a new one.
+- **Picking an application, external element or script** connects the two as `undecided`, shown without a part. The first kind that is chosen fills in that connection; every next one is a new connection.
 - **A table or file that is picked but has no information yet** is only kept while the panel shows this resource.
 - **The details of a database list its connections.** Reading and writing are shown as one row.
 - **Deleting asks for a second click.**
