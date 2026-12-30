@@ -19,6 +19,7 @@ const ObjectChildSchema = new Schema<IObjectChild>(
 export interface IInformationObject extends Document {
     environmentId: Types.ObjectId;
     objectName: string;
+    // The definition: everything the object has been given at any place
     children: IObjectChild[];
     source: IInformationSource | null;
     sourceMethod: SourceMethod | null;

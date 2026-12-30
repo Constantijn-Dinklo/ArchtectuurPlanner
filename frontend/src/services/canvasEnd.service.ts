@@ -5,29 +5,22 @@ import { getDisplay } from "../types/resource.type";
 import type { Connection } from "../types/connection.types";
 import { getCanvasEntityType, isResourceTypeVisible } from "../types/levelOfDetail";
 
-// One piece of a connection as it is shown: per part inside its ends that the flows go to or come from (a file of
-// the file location, a table of the database), drawn between the visible ends of those flows. A connection is
-// stored once, but writing to two files of a file location shows as two
+// A connection as it is drawn: writing to two files of a file location is one connection, but two pieces
 export interface ConnectionPiece {
     connection: Connection;
-    // Where the piece is drawn
+    // What it is drawn between, which can be the parent of what it connects
     sourceId: string;
     targetId: string;
-    // The part inside an end of the connection; null for what goes between the connection's own ends, or a connection
-    // that nothing goes through yet
+    // The table or file inside an end; null when it goes between the ends themselves
     partId: string | null;
     flows: InformationFlow[];
 }
 
-// Where the end of a connection is drawn on the canvas: at the closest level that is visible. A script or file is a
-// row with handles of its own while components are shown, otherwise it is drawn at its resource. A table never has
-// edges of its own: they always go to its database
 export function useCanvasEndService() {
     const UIStore = useUIStore();
     const resourceStore = useResourceStore();
     const informationFlowStore = useInformationFlowStore();
 
-    // A node is always drawn; a row only while its kind is shown, and a table never has edges of its own
     function hasOwnEdges(partId: string) {
         const resource = resourceStore.getResource(partId);
         if (!resource || !resource.parentId) return true;
@@ -40,7 +33,6 @@ export function useCanvasEndService() {
         return hasOwnEdges(partId) ? partId : resourceStore.getResource(partId)?.parentId ?? partId;
     }
 
-    // The part inside an end of the connection the flow goes to (target) or comes from (source)
     function getInnerPartId(connection: Connection, flow: InformationFlow) {
         if (flow.target.resourceId !== connection.target.id) return flow.target.resourceId;
         if (flow.source.resourceId !== connection.source.id) return flow.source.resourceId;

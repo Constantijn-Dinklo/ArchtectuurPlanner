@@ -11,9 +11,6 @@ interface DraggedInformation {
 // Shared between all nodes on the canvas: one piece of information is dragged at a time
 const dragged = ref<DraggedInformation>();
 
-// Dragging information inside a resource on the canvas: into or out of an object in the same data section, or along a
-// flow inside the resource (from its input to its output), loose or straight into an object there. It never goes to
-// another resource: that takes a connection
 export function useInformationDragService() {
     const resourceStore = useResourceStore();
 
@@ -25,7 +22,6 @@ export function useInformationDragService() {
         dragged.value = undefined;
     }
 
-    // target: the object it is dropped on; undefined for the data section itself
     function canDrop(resourceId: string, dataSection: DataSection, target?: InformationItem) {
         const from = dragged.value;
         if (!from || from.resourceId !== resourceId || (target && target.kind !== 'object')) return false;
@@ -61,7 +57,6 @@ export function useInformationDragService() {
         });
     }
 
-    // Dropped outside the node: it is no longer in the object it was dragged out of. Loose information stays
     async function dropOutside() {
         const from = dragged.value;
         end();

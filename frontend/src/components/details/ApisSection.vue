@@ -6,8 +6,6 @@
     import { getProblemSummary, getSeverity, useInformationProblemsService } from '../../services/informationProblems.service';
     import CarriedInformationEditor from './CarriedInformationEditor.vue';
 
-    // The api urls a resource (an application or an external element) offers, and what is sent through each of them.
-    // Only what the resource passes on can be sent: the output of an application, what an external element provides
     const props = defineProps<{
         resourceId: string;
     }>();
@@ -16,8 +14,6 @@
     const { getEntriesIn } = useCarriedInformationService();
     const { getApiProblems, getUnusedApiProblem } = useInformationProblemsService();
 
-    // Each api with its problems: that no connection uses it is a badge, the problems of what it carries are an icon, so
-    // they are seen without opening the card
     const cards = computed(() => apiStore.getOwnerApis(props.resourceId).map(api => ({
         api,
         unused: getUnusedApiProblem(api),
@@ -30,7 +26,6 @@
         return getEntriesIn(api, null).length;
     }
 
-    // Every api card starts collapsed and can be opened to see and edit what is sent through it
     const expandedApis = ref<Set<string>>(new Set());
 
     function toggleApi(apiId: string) {

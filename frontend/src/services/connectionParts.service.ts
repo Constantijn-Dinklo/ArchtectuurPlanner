@@ -3,7 +3,6 @@ import { useInformationSourceService, type MethodOption } from "./informationSou
 import type { FileType } from "../types/resource.type";
 import type { ConnectionEnd, ConnectionEndTarget } from "../types/connectionEnd.types";
 
-// A part that can be picked for a connected resource: a table, a file, an api or a way information goes
 export interface PartOption {
     key: string;
     target: ConnectionEndTarget;
@@ -12,16 +11,14 @@ export interface PartOption {
     disabled: boolean;
 }
 
-// One dropdown to pick a part with. A resource can have several side by side (an api, or another way)
 export interface PartPicker {
     placeholder: string;
     options: PartOption[];
     emptyMessage: string;
-    // Shows a search field
+    // With it, the dropdown has a search field
     filterPlaceholder?: string;
 }
 
-// Makes a new part with a name, e.g. a new table in the database
 export interface PartCreator {
     placeholder: string;
     title: string;
@@ -29,16 +26,14 @@ export interface PartCreator {
     create: (name: string, fileType: FileType) => Promise<ConnectionEndTarget | undefined>;
 }
 
-// What the parts of a connected resource are: what it reads from or writes to inside that resource, or how it gets there
+// The parts of a connected resource: its tables or files, or the ways information goes
 export interface PartSpec {
-    // Shown while there is no part yet
     emptyText: string;
     removeTitle: string;
     pickers: PartPicker[];
     creator?: PartCreator;
 }
 
-// The parts a resource can have, so a section only has to say which kind it wants. The ends are the parts there are
 export function useConnectionParts() {
     const resourceStore = useResourceStore();
     const informationSourceService = useInformationSourceService();
@@ -61,7 +56,6 @@ export function useConnectionParts() {
             .sort((a, b) => a.label.localeCompare(b.label));
     }
 
-    // The tables of a database
     function tables(databaseId: string, ends: ConnectionEnd[]): PartSpec {
         return {
             emptyText: 'No table chosen yet',
@@ -84,7 +78,6 @@ export function useConnectionParts() {
         };
     }
 
-    // The files of a file location
     function files(fileLocationId: string, ends: ConnectionEnd[]): PartSpec {
         const locationFiles = resourceStore.getChildren(fileLocationId, 'file');
         return {
@@ -108,10 +101,6 @@ export function useConnectionParts() {
         };
     }
 
-    // The ways information goes from the source to the target, each a connection of its own: an api of the source (the
-    // most common way, so it has its own dropdown, when the kinds allow one between the two), or another way. An api is
-    // one way, so it is used once; another kind can be used more often (two ways by hand). resourceId is the connected
-    // resource the parts are shown for
     function connectionTypes(resourceId: string, sourceId: string, targetId: string, ends: ConnectionEnd[]): PartSpec {
         const toTargets = (options: MethodOption[]) => options.map(option => ({
             key: option.key,
@@ -140,8 +129,6 @@ export function useConnectionParts() {
         };
     }
 
-    // The parts of a resource of any type: a database has tables, a file location files, and an application, external
-    // element or script what the section chooses (the ways information goes)
     function forResource(resourceId: string, ends: ConnectionEnd[], applicationParts: () => PartSpec): PartSpec {
         const type = resourceStore.getResource(resourceId)?.type;
         if (type === 'database') return tables(resourceId, ends);

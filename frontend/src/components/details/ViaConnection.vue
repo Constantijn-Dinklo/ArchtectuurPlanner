@@ -6,10 +6,6 @@
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { useResourceStore } from '../../stores/resources/resource.store';
 
-    // Shows through which connection the information of a flow comes into the target, with a choice when there
-    // are several connections between the two. A connection of which nobody knows how it works yet is coloured
-    // as on the arrow.
-    // showSender: name where it comes from as well, for information that arrives from more than one place
     const props = defineProps<{
         flow: InformationFlow;
         showSender?: boolean;
@@ -26,7 +22,6 @@
     const label = computed(() => informationSourceService.describeFlowRoute(props.flow));
     const prefix = computed(() => props.showSender ? `${resourceStore.getResource(props.flow.source.resourceId)?.name ?? 'Unknown'} ` : '');
 
-    // A script decides itself what it carries, so its flows cannot move
     const candidates = computed(() =>
         informationSourceService.getCarryingConnections(props.flow.source.resourceId, props.flow.target.resourceId)
     );

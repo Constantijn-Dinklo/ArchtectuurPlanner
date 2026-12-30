@@ -11,7 +11,6 @@ beforeEach(() => {
     landscape = createLandscape();
 });
 
-// The kind and severity of each problem of the entry, in the order they are shown
 function getProblems(resourceId: string, dataSection: DataSection, entry: Entry) {
     return useInformationProblemsService().getEntryProblems(resourceId, dataSection, entry)
         .map(({ kind, severity }) => ({ kind, severity }));
@@ -50,7 +49,6 @@ describe('nothing brings it here', () => {
         expect(getProblems(appB, 'input', email)).toEqual([]);
     });
 
-    // Both are sent on, so only the missing flow into it can be a problem
     it('is not reported where nothing can flow in, but no source still is', () => {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
@@ -69,7 +67,6 @@ describe('nothing brings it here', () => {
 });
 
 describe('sent through an api that does not carry it', () => {
-    // App A sends email to App B, through an api that carries what is given
     function sendThroughApi(carriesEmail: boolean) {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
@@ -220,8 +217,6 @@ describe('several problems at one place', () => {
 });
 
 describe('an object', () => {
-    // App B outputs Form, with Address in it and street in that, and sends it all to App C. App B is the source of
-    // everything, except of street when App A is
     function outputForm({ streetSource }: { streetSource: 'App A' | 'App B' }) {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
@@ -299,7 +294,6 @@ describe('information that is in a data section more than once', () => {
         expect(others).toEqual([]);
         const problems = useInformationProblemsService().getItemProblems(appB, 'input', item!);
         expect(problems.map(({ kind, place }) => [kind, place.entryId])).toEqual(missing.map(entry => ['notBrought', entry.entryId]));
-        // The same text is not repeated
         expect(getProblemsText(problems)).toBe(problems[0]!.text);
     });
 

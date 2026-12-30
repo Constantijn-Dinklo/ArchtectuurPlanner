@@ -20,7 +20,6 @@ export const useConnectionStore = defineStore('connection', () => {
 
     const byId = computed(() => new Map(connections.value.map(connection => [connection.id, connection])));
 
-    // The connections of each part, in either direction
     const byPart = computed(() => {
         const map = new Map<string, Connection[]>();
         const add = (partId: string, connection: Connection) => {
@@ -39,7 +38,6 @@ export const useConnectionStore = defineStore('connection', () => {
         return id ? byId.value.get(id) : undefined;
     }
 
-    // The connections from the source to the target, or in both directions
     function getConnectionsBetween(sourceId: string, targetId: string, bothDirections = false) {
         return getPartConnections(sourceId).filter(connection =>
             (connection.source.id === sourceId && connection.target.id === targetId) ||
@@ -47,12 +45,10 @@ export const useConnectionStore = defineStore('connection', () => {
         );
     }
 
-    // The connections of a part, in either direction
     function getPartConnections(partId: string) {
         return byPart.value.get(partId) ?? [];
     }
 
-    // The connections into or out of a part
     function getConnectionsInto(partId: string) {
         return getPartConnections(partId).filter(connection => connection.target.id === partId);
     }
@@ -61,10 +57,6 @@ export const useConnectionStore = defineStore('connection', () => {
         return getPartConnections(partId).filter(connection => connection.source.id === partId);
     }
 
-    // The flows through a connection change with it, and with them the inputs of applications and what external
-    // elements receive: refreshAfterChange reloads those
-
-    // The backend refuses a connection that does not fit (an api of another resource, ends that do not exist), so show why
     async function withErrorToast<T>(request: () => Promise<T>): Promise<T | undefined> {
         try {
             const result = await request();
@@ -89,7 +81,6 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
-    // Connects the two when nothing connects them yet; the backend chooses the kind that fits them
     function connectParts(sourceId: string, targetId: string) {
         return withErrorToast(async () => {
             const res = await api.post<Connection>('/connections/connect', { sourceId, targetId });
@@ -106,7 +97,6 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
-    // The flows through the connection go with it
     function deleteConnection(id: string) {
         return withErrorToast(async () => {
             await api.delete(`/connections/${id}`);
@@ -115,12 +105,10 @@ export const useConnectionStore = defineStore('connection', () => {
         });
     }
 
-    // One way from one resource to another, with its flows. After the last one the two stay connected as undecided
     function removeWay(connectionId: string) {
         return actionStore.run(() => api.post('/connections/removeWay', { connectionId }));
     }
 
-    // Every connection from one resource to another, in this direction, with their flows
     function disconnect(sourceId: string, targetId: string) {
         return actionStore.run(() => api.post('/connections/disconnect', { sourceId, targetId }));
     }

@@ -9,11 +9,9 @@
         problems: ArrowProblem[]
     }>();
 
-    // An error makes the whole card red, like the arrow
     const hasError = computed(() => getWorstSeverity(props.problems) === 'error');
 </script>
 
-<!-- The problems on an arrow, each with what is affected and how to fix it -->
 <template>
     <section v-collapsible
         v-if="problems.length"

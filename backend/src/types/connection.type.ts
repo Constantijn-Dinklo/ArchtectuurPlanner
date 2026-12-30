@@ -9,10 +9,15 @@ export interface PartRef {
 }
 
 interface ConnectionKindRule {
+    // At least one end is one of these types
     oneEndIs?: readonly ResourceType[];
+    // Both ends are one of these types
     bothEndsAre?: readonly ResourceType[];
+    // Goes through one api of its source, so it needs an apiId
     throughApiOfSource?: boolean;
+    // False when nothing can go through it yet: the way is not chosen
     carriesInformation: boolean;
+    // Used when two resources are connected without saying how: the first kind that fits both ends
     pickedWhenConnecting?: boolean;
 }
 

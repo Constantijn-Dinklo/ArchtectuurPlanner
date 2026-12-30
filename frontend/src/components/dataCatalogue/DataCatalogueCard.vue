@@ -15,8 +15,6 @@
     import InformationEditor from '../details/InformationEditor.vue';
     import InformationChainView from '../InformationChainView.vue';
 
-    // One piece of information. The row shows whether it has a source; setting it, its chains
-    // and what uses it are only available when the card is opened
     const props = defineProps<{
         kind: InformationKind;
         informationId: string;
@@ -39,13 +37,10 @@
         ? informationFieldStore.getInformationField(props.informationId)
         : informationObjectStore.getInformationObject(props.informationId));
 
-    // The objects it is part of: as long as it is, it cannot be deleted
     const containingObjectNames = computed(() => informationObjectStore.getContainingObjects(props.informationId)
         .map(object => object.objectName)
         .sort((a, b) => a.localeCompare(b)));
 
-    // The definition of an object: everything it has been given anywhere, as a tree. Only what is directly in it can be
-    // taken out here; what is further down belongs to the definition of the object it is in
     const children = computed(() => props.kind === 'object' ? informationObjectStore.getInformationObject(props.informationId)?.children ?? [] : []);
 
     function toItem(kind: Kind, id: string, key: string, direct: boolean): TreeItem<{ id: string, direct: boolean }> {
@@ -61,14 +56,12 @@
 
     const items = computed(() => children.value.map(child => toItem(child.kind, child.id, child.id, true)));
 
-    // What an object can get: every field, and every object that does not have this one in it
     const nodes = computed(() => pickingService.fromDefinitions({
         flat: true,
         isPresent: ([own]) => children.value.some(child => child.id === own?.informationId),
         excludeObject: id => informationObjectStore.getContents([id]).objectIds.has(props.informationId)
     }));
 
-    // Returns whether it was saved
     async function addChild(child: ObjectChildToAdd) {
         cardError.value = '';
         try {
@@ -81,7 +74,6 @@
         }
     }
 
-    // One by one: it stops at the first that is refused. Returns whether all of them were saved (SendPicked)
     async function addPicked(picked: Picked[]) {
         for (const { node } of picked) {
             if (!await addChild({ kind: node.kind, id: node.informationId })) return false;
@@ -89,7 +81,6 @@
         return true;
     }
 
-    // Only takes it out of the definition, when no place has it in this object; the field or object itself stays
     async function removeChild(childId: string) {
         cardError.value = '';
         try {
@@ -100,11 +91,9 @@
         }
     }
 
-    // What still uses the information; undefined until it is known. It can only be deleted when nothing does
     const usage = ref<string[]>();
     const cardError = ref('');
 
-    // Choosing a source also adds the information to that place
     async function setSource(optionId: string | null) {
         const option = props.sourceOptions.flatMap(group => group.items).find(item => item.id === optionId);
         cardError.value = '';
@@ -132,7 +121,6 @@
         if (expanded.value) await fetchUsage();
     }
 
-    // What goes in or out of an object can change whether it can be deleted while the card is open
     watch(containingObjectNames, () => {
         if (expanded.value) fetchUsage();
     });
@@ -150,7 +138,6 @@
         }
     }
 
-    // Deleting asks for a second click, so information is not removed by accident
     const isConfirmingDelete = ref(false);
     let confirmTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -439,7 +426,6 @@
     height: 9px;
 }
 
-/* The controls to add a field stay small next to each other, below the fields themselves */
 .object-fields {
     display: flex;
     flex-wrap: wrap;

@@ -6,8 +6,6 @@
     import { useInformationSourceService } from '../../services/informationSource.service';
     import { getConnectionKindInfo, getConnectionKindRule, type Connection } from '../../types/connection.types';
 
-    // The connections of a resource, in either direction. What goes through a connection, and how it works,
-    // is shown and changed by selecting its edge on the canvas
     const props = defineProps<{
         connections: Connection[];
     }>();
@@ -15,13 +13,10 @@
     const partService = usePartService();
     const informationSourceService = useInformationSourceService();
 
-    // A resource, or a script: "Nightly import (on Webshop)"
     function getName(partId: string) {
         return partService.getPartLabel(partId);
     }
 
-    // A database or file location is read and written through a connection per direction. Both are shown as one row:
-    // "Webshop ⇄ Orders db, reads & writes"
     interface ConnectionRow {
         key: string;
         connections: Connection[];
@@ -31,8 +26,6 @@
         unknown: boolean;
     }
 
-    // The end that is read and written: the one the kind is for (a database connection's database, a file connection's
-    // file location)
     function isStore(connection: Connection, end: 'source' | 'target') {
         const oneEndIs: readonly string[] | undefined = getConnectionKindRule(connection.kind).oneEndIs;
         return !!oneEndIs?.includes(connection[end].type);
@@ -66,7 +59,6 @@
                 unknown: false
             };
             row.connections.push(connection);
-            // Read: from the database or file location to the other one
             const reads = row.connections.some(item => isStore(item, 'source'));
             const writes = row.connections.some(item => isStore(item, 'target'));
             row.route = reads && writes

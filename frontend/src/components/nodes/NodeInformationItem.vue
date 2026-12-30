@@ -5,13 +5,11 @@
     import type { InformationProblem } from '../../types/informationProblem.types';
     import type { DataSectionRef, InformationItem } from '../../types/resource.type';
 
-    // A field or object inside a node on the canvas. An object opens to show what is in it, with the same component.
-    // With dragIn it can be dragged, and an object takes what is dropped on it
     const props = defineProps<{
         item: InformationItem;
-        // What is wrong with it: shown in the colour of the worst. Without it, it has no colour (a script, an endpoint)
+        // Without it, the item has no colour
         problemsOf?: (item: InformationItem) => InformationProblem[];
-        // The data section it is in, when it can be dragged
+        // The data section it is in; without it, it cannot be dragged
         dragIn?: DataSectionRef;
         nested?: boolean;
     }>();
@@ -230,7 +228,7 @@
 }
 
 
-/* An error (red), e.g. inputs that come from another application without an api url that sends them */
+/* Errors */
 
 .information-field.error {
     background: #fef2f2;
@@ -256,7 +254,7 @@
 }
 
 
-/* A warning (yellow), e.g. outputs that are not used by any other resource */
+/* Warnings */
 
 .information-field.warning {
     background: #fffbeb;

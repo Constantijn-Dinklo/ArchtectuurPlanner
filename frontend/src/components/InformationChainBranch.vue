@@ -4,8 +4,6 @@ import { computed } from 'vue';
 import { useInformationChainService, type ChainBranch } from '../services/informationChain.service';
 import { getProblemsText, getWorstSeverity } from '../services/informationProblems.service';
 
-// One step of a chain and everything after it. With more than one next step the chain splits here:
-// the first goes on in the same row, the others each get a row of their own below it
 const props = defineProps<{
     branch: ChainBranch;
 }>();
@@ -15,7 +13,6 @@ const informationChainService = useInformationChainService();
 const step = computed(() => props.branch.step);
 const severity = computed(() => getWorstSeverity(step.value.problems));
 
-// The type of the row inside a resource the step is: a script, a file or an endpoint
 const componentType = computed(() => informationChainService.getStepComponentType(step.value));
 
 const COMPONENT_TITLES: Partial<Record<string, string>> = {
@@ -25,7 +22,6 @@ const COMPONENT_TITLES: Partial<Record<string, string>> = {
 };
 
 const stepTitle = computed(() => {
-    // With a problem the source is not green, so there the text still says that it is the source
     const sourceTitle = step.value.isSource ? 'Source: the information originates here' : undefined;
     if (step.value.problems.length) return [sourceTitle, getProblemsText(step.value.problems)].filter(Boolean).join('\n');
     if (sourceTitle) return sourceTitle;
@@ -138,7 +134,7 @@ const stepTitle = computed(() => {
     padding-top: var(--row-gap);
 }
 
-/* The line down from where the chain splits, past the rows in between, to the last row */
+/* The line down from where the chain splits */
 .branch-row.split::before {
     content: '';
     position: absolute;
@@ -168,7 +164,7 @@ const stepTitle = computed(() => {
     color: var(--p-primary-color);
 }
 
-/* A dashed arrow: the information has to get there from the source, but it is not known how yet */
+/* A dashed arrow: not known yet how it gets there */
 .chain-link.unconnected {
     color: #d97706;
 }
@@ -177,7 +173,6 @@ const stepTitle = computed(() => {
     border-top-style: dashed;
 }
 
-/* Sits on the arrow, with the arrow running out on both sides of it */
 .unconnected-label {
     position: relative;
     z-index: 1;
@@ -239,7 +234,7 @@ const stepTitle = computed(() => {
     white-space: nowrap;
 }
 
-/* The API a script reads the information through, in the colour of scripts */
+/* The API of a script */
 .link-api {
     display: inline-flex;
     align-items: center;
@@ -322,7 +317,7 @@ const stepTitle = computed(() => {
     color: #16a34a;
 }
 
-/* An error at this step, e.g. the information does not (or no longer) get here, or is not where it is sent from */
+/* Errors at this step */
 .chain-step.error,
 .chain-step.in-object.error {
     border-color: #fca5a5;

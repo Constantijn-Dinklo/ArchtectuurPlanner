@@ -19,12 +19,7 @@ import {
 } from "../types/resource.type";
 import { useDataSectionInformationService } from "./dataSectionInformation.service";
 
-// Where an entry that nothing brings can come from, in two groups:
-// - "Already has it": a data section that holds the information and may send it here. Picking one links it again: the
-//   flow from the entry there (FlowRepair)
-// - "Could send it": a data section that does not hold it yet, but could send it here. Picking one says it comes from
-//   there: it gets the same information, with a flow from there into the entry ("comes from", FlowSender). Through a
-//   connection of which the way is not chosen yet, the option also chooses the way: an api of the sender, or unknown
+// Link again: the place has the information already
 export interface FlowRepair {
     key: string;
     label: string;
@@ -32,6 +27,7 @@ export interface FlowRepair {
     connectionId: string | null;
 }
 
+// Comes from: the place does not have the information yet
 export interface FlowSender {
     key: string;
     label: string;
@@ -40,7 +36,6 @@ export interface FlowSender {
     way?: ChosenWay;
 }
 
-// One of either, for one place
 export type FromThere = (FlowRepair & { type: 'repair' }) | (FlowSender & { type: 'sender' });
 
 export interface WhereFrom {
@@ -48,24 +43,16 @@ export interface WhereFrom {
     senders: FlowSender[];
 }
 
-// A data section information could come from, and the connection it would go through from another resource
-// way: the way an undecided connection would get when it is picked
 interface Place extends DataSectionRef {
     connection?: Connection;
+    // The way an undecided connection gets when this is picked
     way?: ChosenWay;
 }
 
-// What tells one way apart: the api it goes through, otherwise its kind
 function getWayKey(way: ChosenWay | Connection) {
     return way.kind === 'api' ? way.apiId : way.kind;
 }
 
-// The places are found the same three ways a flow can go:
-// - inside the resource, from the data sections it receives from (an output from its input)
-// - from its parent, from the data sections it receives from there (an endpoint from its application's output)
-// - through a connection into it, from what the other end sends, when the connection carries information (through
-//   an api, what it does not carry yet is added to it when one is picked)
-// Only resources that are connected already are offered. Nothing is linked by itself: people choose
 export function useFlowRepairService() {
     const resourceStore = useResourceStore();
     const connectionStore = useConnectionStore();
@@ -84,7 +71,6 @@ export function useFlowRepairService() {
         return `via API ${apiStore.getApi(apiId)?.url ?? ''}`.trim();
     }
 
-    // How it gets here from there, e.g. "via API /orders", "unknown way". chosen: the way an undecided connection gets
     function describeWay(connection: Connection, chosen: ChosenWay | undefined) {
         const ways: Record<ConnectionKind, string> = {
             api: 'apiId' in connection ? describeApi(connection.apiId) : 'via API',
@@ -98,14 +84,11 @@ export function useFlowRepairService() {
         return connection.description ? `${way}: ${connection.description}` : way;
     }
 
-    // The data section, which entry there when it has more than one, and the way from there, e.g.
-    // "App A output (unknown way)"
     function describePlace({ resourceId, dataSection, connection, way: chosen }: Place, hint?: string) {
         const way = connection ? ` (${describeWay(connection, chosen)})` : '';
         return `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${way}`;
     }
 
-    // Whether the entry already sends the information to this data section this way: then it brings another entry there
     function alreadySends(entryId: string, target: DataSectionRef, connection?: Connection) {
         return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
             flow.connectionId === (connection?.id ?? null) &&
@@ -113,8 +96,6 @@ export function useFlowRepairService() {
         );
     }
 
-    // A repair per entry that has the information there: with several, the label says which one it is. Through a
-    // connection that carries information; through an api also what it does not carry yet: linking it adds it to the api
     function toRepairs(place: Place, entry: Entry, target: DataSectionRef): FlowRepair[] {
         const { resourceId, dataSection, connection } = place;
         const entries = getHoldingEntries(resourceId, dataSection, entry.informationId)
@@ -128,12 +109,6 @@ export function useFlowRepairService() {
         }));
     }
 
-    // A place that does not have the information yet could send it. Through an api it does not matter what the api
-    // carries yet: what is copied is added to it. Through a connection that carries nothing yet (undecided), one option
-    // per api of the sender and always one for an unknown way: picking it chooses the way first. A way another connection
-    // between the two already goes is offered with that connection instead. An object goes with
-    // everything in it, so not to a place that only holds fields. A part of an object that already comes from there
-    // goes in that object there
     function toSenders(place: Place, entry: Entry): FlowSender[] {
         const { resourceId, dataSection, connection } = place;
         if (getHoldingEntries(resourceId, dataSection, entry.informationId).length) return [];
@@ -152,8 +127,6 @@ export function useFlowRepairService() {
         return [...apiWays, { kind: 'unknown' as const }].filter(way => !taken.includes(getWayKey(way))).map(toSender);
     }
 
-    // The resources a connection from this part reaches information from: the part itself when it holds information,
-    // and what is inside it and connected through it (the tables of a database, the files of a file location)
     function getSendersThrough(partId: string) {
         const part = resourceStore.getResource(partId);
         if (!part) return [];
@@ -161,7 +134,6 @@ export function useFlowRepairService() {
         return [...(isHolder(part.type) ? [part] : []), ...inside];
     }
 
-    // The data sections information could come from into this one
     function getPlaces(resourceId: string, dataSection: DataSection): Place[] {
         const resource = resourceStore.getResource(resourceId);
         if (!resource) return [];
@@ -186,7 +158,6 @@ export function useFlowRepairService() {
         return places;
     }
 
-    // Both groups for an entry that nothing brings
     function getWhereFrom(resourceId: string, dataSection: DataSection, entry: Entry): WhereFrom {
         const places = getPlaces(resourceId, dataSection);
         const target = { resourceId, dataSection };
@@ -196,10 +167,6 @@ export function useFlowRepairService() {
         };
     }
 
-    // Where an entry that nothing brings comes from out of one data section through one connection (Receives from):
-    // linked again when it is there already (the first entry that has it, when there are more), otherwise it comes
-    // from there. Without a connection, through the one that reaches it without a way to choose: a table or file through
-    // the connection of its database or file location
     function findFrom(target: DataSectionRef, entry: Entry, source: DataSectionRef, connectionId: string | null): FromThere | undefined {
         const places = getPlaces(target.resourceId, target.dataSection).filter(place =>
             place.resourceId === source.resourceId && place.dataSection === source.dataSection &&
@@ -211,7 +178,6 @@ export function useFlowRepairService() {
         return sender && { type: 'sender', ...sender };
     }
 
-    // Links it again: the flow from there, through the connection when it comes from another resource
     async function repair(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowRepair) {
         const idKey = entry.kind === 'field' ? 'informationFieldId' : 'informationObjectId';
         await resourceStore.addInformation(resourceId, dataSection, entry.kind, {
@@ -220,11 +186,9 @@ export function useFlowRepairService() {
             source: chosen.source,
             connectionId: chosen.connectionId
         });
-        // Through an api, what it did not carry yet is added to it
         await apiStore.fetchApis();
     }
 
-    // It comes from there: the place gets the same information, with a flow from there into the entry
     function comeFrom(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowSender) {
         return informationFlowStore.comeFrom({
             target: { resourceId, dataSection, entryId: entry.entryId },

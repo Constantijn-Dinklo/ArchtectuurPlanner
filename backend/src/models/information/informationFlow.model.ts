@@ -5,10 +5,12 @@ import { Kind, KINDS } from '../../types/information.type';
 export interface IInformationFlow {
     environmentId: Types.ObjectId;
     kind: Kind;
+    // The field or the object, depending on the kind
     informationId: Types.ObjectId;
     source: IFlowEnd;
     target: IFlowEnd;
 
+    // Null inside one resource, and from an application to its own endpoint
     connectionId: Types.ObjectId | null;
 }
 

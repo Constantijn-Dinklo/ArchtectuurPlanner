@@ -2,14 +2,12 @@
     import { ref } from 'vue';
     import type { TreeItem } from '../../types/informationTree.types';
 
-    // Information as a collapsible tree: a row per field or object, and in an opened object what is in it. Every place
-    // that shows information uses it; what a row can do is given by the place, through the slots and removeTitle
     const props = withDefaults(defineProps<{
         items: TreeItem<T>[];
         empty?: string;
-        // The title of the remove button of a row; no button when it returns nothing
+        // No remove button when it returns nothing
         removeTitle?: (item: TreeItem<T>) => string | undefined;
-        // Rows a level further in: used by the tree itself
+        // Only used by the tree itself, for the rows in an object
         depth?: number;
     }>(), {
         empty: '',
@@ -22,15 +20,14 @@
     }>();
 
     defineSlots<{
-        // After the name of a row, e.g. where it came from
+        // After the name
         extra?: (props: { item: TreeItem<T> }) => unknown;
         // Before the remove button
         actions?: (props: { item: TreeItem<T> }) => unknown;
-        // In an opened object, below what is in it, e.g. a way to add something to it
+        // In an opened object, below what is in it
         inside?: (props: { item: TreeItem<T> }) => unknown;
     }>();
 
-    // Objects start closed; the state is kept per key, so it stays when the tree changes
     const expanded = ref(new Set<string>());
 
     function toggle(item: TreeItem<T>) {
@@ -41,7 +38,6 @@
         expanded.value = next;
     }
 
-    // Objects first, as everywhere
     function sorted(items: TreeItem<T>[]) {
         return [...items].sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
     }
@@ -116,7 +112,7 @@
     cursor: pointer;
 }
 
-/* An error: red. A warning: yellow. Only shown for context: grey italic */
+/* Problems, and context in grey */
 .information-row.error .detail-row-name {
     color: #dc2626;
 }

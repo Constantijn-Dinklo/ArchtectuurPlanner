@@ -51,10 +51,6 @@ onMounted(() => {
   resourceStore.fetchResources();
 })
 
-// What a change in the backend also changes (flows, connections, what is inside a removed resource)
-// is reloaded by the change itself (services/refresh.ts), never by watching the stores: a watcher on data that
-// depends on what it fetches keeps fetching
-
 function onNodeClick(event: any) {
   UIStore.setSelectedEntity(event.node.id, 'node');
 }
@@ -83,8 +79,6 @@ function onEdgeClick(event: any) {
 
 const { viewport } = useVueFlow()
 
-// Zooming in past these levels switches to the next level of detail:
-// application -> database -> detail
 const DATABASE_LEVEL_ZOOM = 0.85;
 const DETAIL_LEVEL_ZOOM = 1.6;
 
@@ -97,7 +91,6 @@ function getLevelOfDetailForZoom(zoom: number): LevelOfDetail {
 watch(
   () => viewport.value.zoom,
   (newZoom) => {
-    // Only switch (and load the data of the level) when the level actually changes, not on every zoom step
     const level = getLevelOfDetailForZoom(newZoom);
     if(level !== UIStore.levelOfDetail) {
       architectureViewService.changeLevelOfDetail(level);
@@ -153,7 +146,7 @@ watch(
   height: 100%;
 }
 
-/* Application level of detail: bigger nodes with bigger text, since only names are shown */
+/* Application level of detail */
 
 .canvas-lod-application .vue-flow__node-application {
   display: flex;
@@ -195,8 +188,7 @@ watch(
   font-size: var(--canvas-type-resource-meta);
 }
 
-/* External elements and file locations look like the application node: a centred icon and name.
-   Their border, colours and icon still show what kind of resource they are */
+/* External elements and file locations */
 .canvas-lod-application .vue-flow__node-external,
 .canvas-lod-application .vue-flow__node-fileLocation {
   display: flex;
@@ -226,7 +218,6 @@ watch(
   font-size: var(--canvas-type-resource-title);
 }
 
-/* The icon sits right next to the name, without a box around it, like on the application node */
 .canvas-lod-application .vue-flow__node-external .external-header,
 .canvas-lod-application .vue-flow__node-fileLocation .file-location-node {
   font-size: var(--canvas-type-resource-title);
@@ -291,8 +282,7 @@ watch(
   opacity: 0.3;
 }
 
-/* Detail level of detail: the focus is on what is inside the resources, so the connections fade
-   in the same way as the nodes that do not match a search. Hovering or selecting a connection shows it again */
+/* Detail level of detail: the connections fade */
 .vue-flow__edge {
   transition: opacity 0.15s ease;
 }

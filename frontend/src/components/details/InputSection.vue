@@ -7,9 +7,6 @@
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
-    // What a resource takes in: what it receives from other parts, chosen under Receives from (Reads from for a
-    // script), and new information it takes in from people or from outside the landscape. Everything can be removed here,
-    // also what a flow still brings: its flows go with it
     const props = defineProps<{
         resourceId: string;
     }>();
@@ -19,7 +16,6 @@
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
-    // The input of the resource, as its type table describes it: its label, and whether it only holds fields
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'input') : undefined);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'input'));
     const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'input').length);

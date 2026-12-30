@@ -7,7 +7,6 @@
     import { FILE_TYPES, getResourceIcon, type FileType } from '../../types/resource.type';
     import ContainsSection from './ContainsSection.vue';
 
-    // A file lives in a file location: what it contains, and what writes to it and reads from it
     const props = defineProps<{
         fileId: string;
     }>();
@@ -19,7 +18,6 @@
     const file = computed(() => resourceStore.getResource(props.fileId));
     const host = computed(() => resourceStore.getParent(props.fileId));
 
-    // The parts that write to this file and that read from it: the other ends of its flows
     function getOtherEnds(side: 'writers' | 'readers') {
         const ids = new Set(side === 'writers'
             ? informationFlowStore.getFlowsInto(props.fileId).map(flow => flow.source.resourceId)
@@ -40,7 +38,6 @@
         resourceStore.updateResource(file.value.id, { [property]: value });
     }
 
-    // Deleting asks for a second click, so a file is not removed by accident
     const isConfirmingDelete = ref(false);
     let confirmTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -117,7 +114,7 @@
         <!-- What it contains -->
         <ContainsSection :resource-id="file.id" />
 
-        <!-- What writes to it and reads from it, changed under Sends to / Receives from of those parts -->
+        <!-- What writes to it and reads from it -->
         <section v-for="users in fileUsers" :key="users.key" v-collapsible class="detail-section">
             <div class="detail-section-title">
                 <span>{{ users.title }}</span>

@@ -5,7 +5,6 @@
     import { ENDPOINT_TYPES, getResourceIcon, type EndpointType } from '../../types/resource.type';
     import UsesSection from './UsesSection.vue';
 
-    // An endpoint lives in an application: where people use its information, and what it uses of it
     const props = defineProps<{
         endpointId: string;
     }>();
@@ -20,7 +19,6 @@
         resourceStore.updateResource(endpoint.value.id, { [property]: value });
     }
 
-    // Deleting asks for a second click, so an endpoint is not removed by accident
     const isConfirmingDelete = ref(false);
     let confirmTimeout: ReturnType<typeof setTimeout> | undefined;
 

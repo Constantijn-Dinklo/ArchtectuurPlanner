@@ -18,7 +18,6 @@ it('the problems of what an api carries do not show in the information chain', (
 
     const before = useInformationChainService().getChain('field', email.id)!.problems;
 
-    // Another api carries email, but nobody uses it there, and phone, which App A does not have
     const api = landscape.addApi(appA, [email, phone]);
     landscape.connect(appA, appC, api);
     expect(useInformationProblemsService().getApiProblems(useApiStore().getApi(api)!).length).toBeGreaterThan(0);

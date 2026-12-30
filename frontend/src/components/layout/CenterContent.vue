@@ -10,7 +10,6 @@ const activeSheet = ref<'information' | 'connections'>('information');
 <template>
     <div class="center-layout">
          <h1>Vue + Express + TypeScript</h1>
-        <!-- <p>Backend status: {{ message }}</p> -->
         <CanvasView />
         <div class="table-area">
             <div class="sheet-toggle">

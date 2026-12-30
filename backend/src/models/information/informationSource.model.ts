@@ -7,6 +7,7 @@ export const SOURCE_METHODS = ['input', 'computed', 'imported', 'generated', 'ot
 export type SourceMethod = typeof SOURCE_METHODS[number];
 
 export interface IInformationSource {
+    // Where the information originates, not where a flow starts
     resourceId: Types.ObjectId;
 }
 

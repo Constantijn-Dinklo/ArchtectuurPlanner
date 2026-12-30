@@ -25,7 +25,6 @@ function removeExternal(id: string) {
 }
 </script>
 
-<!-- Elements outside the domain (company) that information is sent to or read from -->
 <template>
     <section class="sidebar-section">
         <button

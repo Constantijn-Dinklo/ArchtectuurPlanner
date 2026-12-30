@@ -5,7 +5,6 @@ import EnvironmentSwitcher from './EnvironmentSwitcher.vue';
 
 const router = useRouter();
 
-// Every route with a label in its meta gets an item in the rail
 const items = computed(() =>
     router.getRoutes()
         .filter(route => route.meta.label)
@@ -25,7 +24,7 @@ const items = computed(() =>
             <span class="rail-label rail-logo-text">Architectuur Planner</span>
         </div>
 
-        <!-- The environment (architecture) the user works in, and switching to another one -->
+        <!-- Environment -->
         <EnvironmentSwitcher />
 
         <RouterLink

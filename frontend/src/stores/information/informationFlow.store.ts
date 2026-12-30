@@ -6,14 +6,11 @@ import { mergeById, shareRequest } from "../../helpers/mergeById";
 import type { DataSectionRef, Kind } from "../../types/resource.type";
 import { useActionStore } from "../action.store";
 
-// One end of a flow: an entry in a data section of a resource, e.g. { resourceId: <an application>, dataSection: 'output',
-// entryId }. It is the entry of the information itself, also when that is in an object
 export interface FlowEnd extends DataSectionRef {
+    // The entry of the information itself, also when that is in an object
     entryId: string;
 }
 
-// One piece of information moving from one data section to another, through one connection. A flow inside one
-// resource (from its input to its output) has the same resource on both ends, and no connection
 export interface InformationFlow {
     id: string;
     kind: Kind;
@@ -22,15 +19,10 @@ export interface InformationFlow {
     source: FlowEnd;
     target: FlowEnd;
 
+    // Null inside one resource, and from an application to its own endpoint
     connectionId: string | null;
 }
 
-// One thing that was picked. The type says what is done with it:
-// - send: an entry of the source goes to the target. parentEntryId: the object there it arrives in; without it, it
-//   arrives loose. leaveOut: entries in an object that stay behind, with what is in them
-// - linkAgain: an entry of the target that nothing brings gets a flow from the source, that has the information already
-// - comesFrom: an entry of the target that nothing brings comes from the source, that does not have it yet and gets it
-// The last two say what the user saw: it is refused when that is no longer right
 interface PickedEntry {
     kind: Kind;
     informationId: string;
@@ -41,23 +33,19 @@ export type PickToSend =
     | PickedEntry & { type: 'linkAgain' }
     | PickedEntry & { type: 'comesFrom' };
 
-// Everything picked at once, to go from one data section to another. Without a connection it goes through the one between
-// the two (a table or file: that of its database or file location)
 export interface PicksToSend {
     source: DataSectionRef;
     target: DataSectionRef;
+    // Without it: the connection between the two, made when there is none
     connectionId: string | null;
     picks: PickToSend[];
 }
 
-// "Comes from": an entry that nothing brings yet gets its information from a data section that does not have it yet.
-// That data section gets the same information, with a flow from there into the entry. connectionId: the connection
-// it goes through, when it comes from another resource. way: for a connection of which the way is not chosen yet, the
-// way it is given first: one of the sender's apis, or unknown
 export interface ComesFrom {
     target: FlowEnd;
     source: DataSectionRef;
     connectionId: string | null;
+    // Only for an undecided connection: the way it gets first
     way?: ChosenWay;
 }
 
@@ -72,7 +60,6 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         flows.value = mergeById(flows.value, res.data);
     });
 
-    // Built once per change of the flows, so a lookup never walks all flows
     function indexBy(key: (flow: InformationFlow) => string | null) {
         return computed(() => {
             const map = new Map<string, InformationFlow[]>();
@@ -113,17 +100,14 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return bySourceEntry.value.get(entryId) ?? [];
     }
 
-    // The route of one piece of information: every flow of the field or object itself
     function getInformationFlows(informationId: string) {
         return byInformation.value.get(informationId) ?? [];
     }
 
-    // Moves the flow to another connection between the same two resources, an object with everything in it
     function moveFlowToConnection(flowId: string, connectionId: string) {
         return actionStore.run(() => api.patch(`/informationFlows/${flowId}`, { connectionId }));
     }
 
-    // All of them, or none when one is refused
     function sendPicks(toSend: PicksToSend) {
         return actionStore.run(() => api.post('/informationFlows/sendPicks', toSend));
     }
@@ -132,12 +116,10 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
         return actionStore.run(() => api.post('/informationFlows/comesFrom', request));
     }
 
-    // Each goes with what went along in it
     function removeFlows(flowIds: string[]) {
         return actionStore.run(() => api.post('/informationFlows/remove', { flowIds }));
     }
 
-    // Everything that goes from one resource to another, in this direction. The connection stays
     function removeFlowsBetween(sourceId: string, targetId: string) {
         return actionStore.run(() => api.post('/informationFlows/removeBetween', { sourceId, targetId }));
     }

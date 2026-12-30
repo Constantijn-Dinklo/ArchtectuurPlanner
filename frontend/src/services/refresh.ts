@@ -3,10 +3,7 @@ import { useConnectionStore } from "../stores/connection.store";
 import { useInformationFlowStore } from "../stores/information/informationFlow.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 
-// A change in the backend can change more than what was changed: adding information can make a flow and a
-// connection, and removing it removes the flows it had.
-// Every write reloads these afterwards, here, and never from a watcher.
-// The stores take over what came back in place, so only what really changed is drawn again
+// Called by every write, never from a watcher: a watcher on data that depends on what it fetches keeps fetching
 export async function refreshAfterChange() {
     await Promise.all([
         useResourceStore().fetchResources(),
@@ -15,8 +12,6 @@ export async function refreshAfterChange() {
     ]);
 }
 
-// Everything an action can change (stores/action.store.ts), also apis: a removed resource takes its apis with it (and
-// what is inside it: its scripts, endpoints, tables, ...), and "comes from" through an api adds what is copied to the api
 export async function refreshWithApis() {
     await Promise.all([
         refreshAfterChange(),

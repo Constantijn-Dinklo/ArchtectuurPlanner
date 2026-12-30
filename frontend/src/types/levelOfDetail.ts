@@ -1,6 +1,5 @@
 import { RESOURCE_TYPES, type ResourceType } from "./resource.type"
 
-// 'detail' is the most zoomed in level
 export type LevelOfDetail = 'strategy' | 'governance' | 'information' | 'application' | 'database' | 'detail' | 'technology'
 
 type ResourceRenderRule = {
@@ -9,8 +8,7 @@ type ResourceRenderRule = {
     expanded: boolean
 }
 
-// What can be a node on the canvas: a resource that can be on its own, or a component inside one (a script, a file,
-// a table). Every resource that has to be inside another one is a component, and shown or hidden with the components
+// component: everything that has to be inside another resource
 export type CanvasEntityType = 'application' | 'database' | 'fileLocation' | 'server' | 'external' | 'component'
 
 export function getCanvasEntityType(type: ResourceType): CanvasEntityType {

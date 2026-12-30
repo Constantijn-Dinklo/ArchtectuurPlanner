@@ -17,7 +17,9 @@ export type EndpointType = typeof ENDPOINT_TYPES[number];
 export interface IEntry {
     entryId: Types.ObjectId;
     kind: Kind;
+    // The field or the object, depending on the kind
     informationId: Types.ObjectId;
+    // The entry of the object it is in, or null when it is loose
     parentEntryId: Types.ObjectId | null;
 }
 
@@ -36,7 +38,9 @@ export interface IResource extends Document {
     type: ResourceType;
     name: string;
     description: string;
+    // The resource it is inside of, or null when it is on its own
     parentId: Types.ObjectId | null;
+    // Only has the data sections of its type
     information: Partial<Record<DataSection, IEntry[]>>;
 }
 

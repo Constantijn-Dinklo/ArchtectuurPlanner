@@ -6,9 +6,13 @@ export type ResourceType = typeof RESOURCE_TYPE_NAMES[number];
 interface DataRoleRule {
     sends: boolean;
     receives: boolean;
+    // Roles in the same resource it receives from without a connection: an output from the input
     receivesInsideFrom?: readonly DataRole[];
+    // Roles in the parent it receives from without a connection: an endpoint from the output of its application
     receivesFromParent?: readonly DataRole[];
+    // Nothing is added or moved there by hand: what an external element receives
     onlyFlowsAdd?: boolean;
+    // What arrives from several places shares one entry: a column written by two scripts
     oneEntryPerInformation?: boolean;
 }
 
@@ -34,12 +38,14 @@ export interface DataSectionRef {
 export interface DataSectionRule {
     name: DataSection;
     role: DataRole;
+    // Only holds fields, like the columns of a table: an object that is added becomes its fields
     onlyFields?: boolean;
 }
 
 // <-- Resource sections: where a resource holds other resources -->
 
 export interface ChildRule {
+    // A connection from outside ends at the parent: a table is reached through its database
     connectedThroughParent?: boolean;
 }
 
@@ -50,6 +56,7 @@ export interface ResourceSectionRule {
 
 export interface ResourceTypeRule {
     label: string;
+    // Can be on its own, without a parent
     standalone: boolean;
     dataSections: DataSectionRule[];
     resourceSections: ResourceSectionRule[];
@@ -192,6 +199,7 @@ export function getInternalFlows(type: ResourceType): { from: DataSection, to: D
         .map((from) => ({ from: from.name, to: to.name })));
 }
 
+// inside: from the input to the output of one resource. fromParent: from an application to its endpoint
 export type FlowPath = 'inside' | 'fromParent' | 'connection';
 
 function getRole(type: ResourceType, dataSection: DataSection) {

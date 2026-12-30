@@ -16,7 +16,6 @@ function getChain({ kind, id }: { kind: InformationKind, id: string }) {
     return useInformationChainService().getChain(kind, id)!;
 }
 
-// The problems that are shown at a step, wherever the step is drawn
 function getStepProblems(information: { kind: InformationKind, id: string }, step: ChainStep) {
     return getChain(information).chains.flatMap(chain => chain.steps).find(candidate => stepKey(candidate) === stepKey(step))!.problems;
 }
@@ -119,7 +118,6 @@ describe('without a source', () => {
 });
 
 describe('the chain of an object', () => {
-    // App A sends Form to App B, but only App B has phone in it, which has to come from App A when that is its source
     function sendForm(phoneSource?: 'App A') {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
@@ -174,13 +172,11 @@ it('the chain and the details give the same problems with the same severities at
     const everything = [email, phone, form, order];
     const table = landscape.addResource('table', 'Customers', landscape.addResource('database', 'Database'));
 
-    // App A sends the form to App B through an api that leaves out phone, and nothing is sent on from there
     const formAtA = landscape.put(appA, 'output', form);
     const formAtB = landscape.put(appB, 'input', form);
     const connection = landscape.connect(appA, appB, landscape.addApi(appA, [form]));
     landscape.send(formAtA, formAtB, connection);
     landscape.send(landscape.put(appA, 'output', phone, formAtA), landscape.put(appB, 'input', phone, formAtB), connection);
-    // Nothing brings email to these, the second time at App B, and nothing uses it at the script and the supplier
     landscape.put(appB, 'input', email, formAtB);
     landscape.put(appB, 'input', email);
     landscape.put(script, 'input', email);
@@ -188,7 +184,6 @@ it('the chain and the details give the same problems with the same severities at
     landscape.put(dashboard, 'uses', email);
     landscape.put(supplier, 'provides', email);
     landscape.put(supplier, 'receives', phone);
-    // An object in an object, and a table
     const orderInFile = landscape.put(file, 'contains', order);
     landscape.put(file, 'contains', email, landscape.put(file, 'contains', form, orderInFile));
     landscape.put(table, 'contains', phone);
@@ -196,7 +191,6 @@ it('the chain and the details give the same problems with the same severities at
     const resourceStore = useResourceStore();
     const problemsService = useInformationProblemsService();
 
-    // The step a data section is drawn as; information that is there twice is a step for each
     function toStep(resourceId: string, dataSection: DataSection, entryId?: string): ChainStep {
         const { type, parentId } = resourceStore.getResource(resourceId)!;
         if (type === 'application') return { resourceId, side: dataSection as 'input' | 'output', entryId };
@@ -209,7 +203,6 @@ it('the chain and the details give the same problems with the same severities at
             return entries.flatMap(entry => problemsService.getEntryProblems(resource.id, dataSection, entry).map(({ kind, severity }) =>
                 `${stepKey(toStep(resource.id, dataSection, entries.length > 1 ? entry.entryId : undefined))} ${kind} ${severity}`));
         })).sort());
-    // What the steps show, each once, without what only a whole route can have
     const inChain = everything.map(information => {
         const steps = new Map(getChain(information).chains.flatMap(chain => chain.steps).map(step => [stepKey(step), step]));
         return [...steps].flatMap(([key, step]) => step.problems

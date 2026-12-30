@@ -3,8 +3,6 @@ import { computed, ref } from "vue";
 import api from "../helpers/axios";
 import { getStoredEnvironmentId, setStoredEnvironmentId } from "../helpers/environment";
 
-// One architecture, owned by an organisation. A user sees the environments of its own organisation
-// and the environments it was added to (for example as a consultant)
 export interface Environment {
     id: string;
     name: string;
@@ -19,7 +17,7 @@ export interface EnvironmentMember {
     userId: string;
     email: string;
     organisationName: string;
-    // The member belongs to another organisation than the one that owns the environment
+    // Belongs to another organisation than the one that owns the environment
     isExternal: boolean;
     role: 'admin' | 'editor' | 'viewer';
 }
@@ -37,7 +35,6 @@ export const useEnvironmentStore = defineStore('environment', () => {
         environments.value.find(environment => environment.id === currentEnvironmentId.value)
     );
 
-    // Loads the environments and makes sure one of them is selected
     async function fetchEnvironments() {
         const res = await api.get<Environment[]>('/environments');
         environments.value = res.data;
@@ -53,7 +50,7 @@ export const useEnvironmentStore = defineStore('environment', () => {
         setStoredEnvironmentId(environmentId);
     }
 
-    // All loaded architecture data belongs to the current environment, so switching starts the app fresh
+    // All loaded data belongs to the current environment, so the app starts fresh
     function switchEnvironment(environmentId: string) {
         if (environmentId === currentEnvironmentId.value) return;
         selectEnvironment(environmentId);

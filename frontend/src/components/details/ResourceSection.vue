@@ -6,8 +6,6 @@
     import { useUIStore } from '../../stores/canvas/ui.store';
     import { ENDPOINT_TYPES, FILE_TYPES, RESOURCE_TYPES, getResourceIcon, getTypeLabel, type EndpointType, type FileType, type ResourceType } from '../../types/resource.type';
 
-    // One resource section (resource container) of a resource: the scripts that run in an application, its endpoints,
-    // the files of a file location, the tables of a database. Its label and the types it holds come from the type table
     const props = defineProps<{
         resourceId: string;
         section: string;
@@ -24,7 +22,6 @@
 
     const allowedTypes = computed(() => Object.keys(rule.value?.holds ?? {}) as ResourceType[]);
 
-    // The children of the resource of the types this section holds
     const children = computed(() =>
         resourceStore.getChildren(props.resourceId)
             .filter(child => allowedTypes.value.includes(child.type))
@@ -51,7 +48,6 @@
         newName.value = '';
     }
 
-    // Opens the details of the child by selecting its node on the canvas
     function openChild(childId: string) {
         const viewNode = viewStore.viewNodes.find(node => node.entityId === childId);
         if (viewNode) UIStore.setSelectedEntity(viewNode.id, 'node');

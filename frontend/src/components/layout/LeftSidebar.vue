@@ -265,7 +265,7 @@ import ExternalBar from '../ExternalBar.vue';
     color: #dc2626;
 }
 
-/* Expanding a resource to show its extra information (API urls, databases) */
+/* Expanding a resource */
 .sidebar-expand-button,
 .sidebar-expand-spacer {
     flex: 0 0 auto;
@@ -306,7 +306,7 @@ import ExternalBar from '../ExternalBar.vue';
     margin-left: -4px;
 }
 
-/* A problem, e.g. an API url that is not used in any API connection */
+/* Problems */
 .sidebar-item.error {
     background: #fef2f2;
     color: #b91c1c;

@@ -3,16 +3,14 @@ import { ref } from "vue";
 import api from "../helpers/axios";
 import type { Environment } from "./environment.store";
 
-// An admin manages the users of the organisation and is admin in every environment of it
 export type OrganisationRole = 'admin' | 'member';
 
 export interface OrganisationUser {
     id: string;
     email: string;
     organisationRole: OrganisationRole;
-    // An inactive user was removed: it cannot log in, but can be brought back
+    // An inactive user was removed, but can be brought back
     isActive: boolean;
-    // Every environment of the organisation, with the role of the user in it
     environments: (Pick<Environment, 'id' | 'name' | 'role'>)[];
 }
 
@@ -40,13 +38,11 @@ export const useOrganisationStore = defineStore('organisation', () => {
         organisationUsers.value = res.data;
     }
 
-    // Only an admin of the organisation can add a user; it becomes a member of the organisation
     async function addUser(email: string, password: string) {
         await api.post('/auth/signup', { email, password });
         await fetchUsers();
     }
 
-    // Removing makes a user inactive; restoring brings it back; deleting an inactive user hides it for everyone
     async function deactivateUser(userId: string) {
         const res = await api.post<OrganisationUsers>(`/org/users/${userId}/deactivate`);
         organisationUsers.value = res.data;

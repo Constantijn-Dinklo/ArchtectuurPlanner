@@ -4,7 +4,6 @@ import type { InformationFlow } from "../stores/information/informationFlow.stor
 import { usePartService } from "./part.service";
 import { allowsEnds, CONNECTION_KIND_NAMES, getConnectionKindInfo, getConnectionKindRule, type Connection, type ConnectionKind } from "../types/connection.types";
 
-// One way information can go: an api of the sender, or another kind
 export interface MethodOption {
     key: string;
     kind: ConnectionKind;
@@ -13,14 +12,11 @@ export interface MethodOption {
     icon: string;
 }
 
-// Which connection information comes through. A flow names its connection; this works out the connections it
-// could go through instead, and how to show them
 export function useInformationSourceService() {
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const { getHolderIds, getPart } = usePartService();
 
-    // The connections information can go through from the source to the target: their ends are those parts, or hold them
     function getCarryingConnections(sourceId: string, targetId: string): Connection[] {
         const sourceIds = getHolderIds(sourceId);
         const targetIds = getHolderIds(targetId);
@@ -28,7 +24,6 @@ export function useInformationSourceService() {
             .filter(connection => targetIds.includes(connection.target.id));
     }
 
-    // E.g. "API https://…/orders", "By hand: weekly export", "Unknown"
     function describeConnection(connection: Connection) {
         const kind = connection.kind === 'api'
             ? `API ${apiStore.getApi(connection.apiId)?.url ?? ''}`.trim()
@@ -36,24 +31,19 @@ export function useInformationSourceService() {
         return connection.description ? `${kind}: ${connection.description}` : kind;
     }
 
-    // What a flow goes through, as text: its connection
     function describeFlowRoute(flow: InformationFlow) {
         const connection = connectionStore.getConnection(flow.connectionId);
         return connection ? describeConnection(connection) : undefined;
     }
 
-    // Whether a connection of this kind can go from the source to the target (CONNECTION_KINDS)
     function fits(kind: ConnectionKind, sourceId: string, targetId: string) {
         return allowsEnds(kind, getPart(sourceId)?.type, getPart(targetId)?.type);
     }
 
-    // Whether information can go from the source to the target through an api of the source
     function canGoThroughApi(sourceId: string, targetId: string) {
         return CONNECTION_KIND_NAMES.some(kind => getConnectionKindRule(kind).throughApiOfSource && fits(kind, sourceId, targetId));
     }
 
-    // How information can go from the source to the target: through one of the apis of the source, or one of the
-    // other ways. Only the kinds that fit the two ends and carry information ('not chosen yet' is no way)
     function getApiMethodOptions(sourceId: string, targetId: string): MethodOption[] {
         if (!canGoThroughApi(sourceId, targetId)) return [];
         return apiStore.getOwnerApis(sourceId).map(api => ({

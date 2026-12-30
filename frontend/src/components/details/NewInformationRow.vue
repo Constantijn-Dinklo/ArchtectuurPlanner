@@ -2,11 +2,9 @@
     import { ref } from 'vue';
     import type { InformationFieldToAdd, InformationObjectToAdd } from '../../types/connectionEnd.types';
 
-    // Inputs to make a new field or object, for the sections where information is made
     withDefaults(defineProps<{
-        // Only fields can be made, for a data section that cannot hold objects (the columns of a table)
         fieldsOnly?: boolean;
-        // The name of the object it goes in, when it is not made loose
+        // The name of the object it goes in; without it, it is made loose
         inObject?: string;
     }>(), {
         fieldsOnly: false,

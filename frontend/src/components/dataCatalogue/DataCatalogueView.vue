@@ -5,7 +5,6 @@
     import { useInformationObjectStore } from '../../stores/information/informationObject.store';
     import DataCatalogueCard from './DataCatalogueCard.vue';
 
-    // An overview of all information in the environment, with the chains it takes through the architecture
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const dataCatalogueService = useDataCatalogueService();

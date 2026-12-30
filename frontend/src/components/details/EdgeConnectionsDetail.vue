@@ -14,16 +14,12 @@
     import type { TreeItem } from '../../types/informationTree.types';
     import InformationTree from './InformationTree.vue';
 
-    // The connections of one edge, as cards. A connection is shown per piece: writing to two files of a file location
-    // is two cards, one per file, though it is one connection. A card can be opened: how the information gets there
-    // (its kind), and what goes through it
     const props = defineProps<{
         sourceId: string;
         targetId: string;
         connectionIds: string[];
     }>();
 
-    // A card: one piece of a connection
     interface EdgeCard {
         key: string;
         icon: string;
@@ -42,7 +38,6 @@
     const { getFlowItems } = useFlowItemsService();
     const resourceStore = useResourceStore();
 
-    // The name of the part of a piece, e.g. the file it writes to
     function getPartName(piece: ConnectionPiece) {
         return piece.partId ? partService.getPart(piece.partId)?.name ?? 'Unknown' : undefined;
     }
@@ -66,15 +61,12 @@
     }));
 
     // <-- What goes through a piece: its flows -->
-    // A row per piece of information. What goes along in an object comes below it, further in
     interface RowItem extends FlowItem {
-        // Where the api carries it; undefined without an api, or when the api does not carry it
+        // Undefined without an api, or when the api does not carry it
         apiEntry?: Entry;
         children: RowItem[];
     }
 
-    // As a tree, with the same problems of what the api carries as on the api card. What does not go through this
-    // connection, but does through another one, is no problem: it is only shown for context, in grey
     function toTreeItem(card: EdgeCard, item: RowItem): TreeItem<RowItem> {
         const api = getApiOf(card);
         const problemSummary = api && item.apiEntry && getProblemSummary(getApiEntryProblems(api, item.apiEntry));
@@ -89,8 +81,6 @@
         };
     }
 
-    // What goes through the connection, with everything else the api carries next to it: what does not go through it has
-    // no flows. What goes through on its own is not repeated in the object it is in in the api, unless it has a problem there
     function withCarried(passed: RowItem[], api: Api, parentEntryId: string | null, usedEntryIds: Set<string>): RowItem[] {
         const entries = getEntriesIn(api, parentEntryId);
         const isShown = (entry: Entry): boolean => !usedEntryIds.has(entry.entryId) ||
@@ -114,7 +104,6 @@
         ];
     }
 
-    // The api an api connection goes through
     function getApiOf(card: EdgeCard) {
         return 'apiId' in card.connection ? apiStore.getApi(card.connection.apiId) : undefined;
     }
@@ -130,12 +119,10 @@
         return withCarried(passed, api, null, getUsedEntryIds(api, card.piece.flows));
     }
 
-    // Whether any information is known to go through it
     function hasInformation(card: EdgeCard) {
         return card.piece.flows.length > 0;
     }
 
-    // Every card starts collapsed
     const expandedCards = ref<Set<string>>(new Set());
 
     function toggleCard(card: EdgeCard) {
@@ -205,7 +192,6 @@
                 class="edge-connection-body"
             >
                 <template v-if="card.connection">
-                    <!-- Only shown, not changed here for now: how it goes is in the header, the api below -->
                     <div v-if="card.connection.description" class="connection-description">
                         {{ card.connection.description }}
                     </div>

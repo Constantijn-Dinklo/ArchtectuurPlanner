@@ -1,4 +1,3 @@
-// Changes only the properties that differ, so whatever reads a property that stayed the same is not run again
 export function updateInPlace<T extends object>(target: T, source: T) {
     const record = target as Record<string, unknown>;
     const next = source as Record<string, unknown>;
@@ -10,9 +9,7 @@ export function updateInPlace<T extends object>(target: T, source: T) {
     }
 }
 
-// Takes over what the backend sent into the list that is already there. An item that did not change stays the same
-// object, and the list stays the same array when nothing was added, removed or reordered. That way a refetch only
-// redraws what actually changed
+// An unchanged item stays the same object, and an unchanged list the same array: a refetch only redraws what changed
 export function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
     const existing = new Map(current.map(item => [item.id, item]));
     const merged = incoming.map(item => {
@@ -25,9 +22,7 @@ export function mergeById<T extends { id: string }>(current: T[], incoming: T[])
     return unchanged ? current : merged;
 }
 
-// Shares requests between everyone who asks at the same time. Asking while a request runs gets one more request after
-// it, as the running one may have started before the change it is asked for: everyone who asks in the meantime shares
-// that one. So many callers make at most two requests, and the last answer always comes after the last change
+// Asking while a request runs gives one more after it: the running one may have started before the change
 export function shareRequest(request: () => Promise<void>) {
     let running: Promise<void> | undefined;
     let next: Promise<void> | undefined;

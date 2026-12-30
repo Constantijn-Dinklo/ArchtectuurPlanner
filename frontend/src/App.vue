@@ -18,7 +18,6 @@ onMounted(() => {
   authStore.getProfile();
 })
 
-// All architecture data belongs to an environment, so one is chosen before anything else is loaded
 watch(
   () => authStore.auth.isAuthenticated,
   async (isAuthenticated) => {

@@ -13,10 +13,8 @@ export const useUIStore = defineStore('UI', () => {
     const informationFieldSearch = ref('');
     const informationObjectSearch = ref('');
 
-    // The table whose name is being edited on the canvas
     const editingTableId = ref<string>();
 
-    // The components (rows inside an application or file location) that are opened on the canvas
     const expandedComponentIds = ref<Set<string>>(new Set());
 
     function setLevelOfDetail(LoD: LevelOfDetail){

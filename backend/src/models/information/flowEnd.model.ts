@@ -4,6 +4,7 @@ import { DATA_SECTION_NAMES, DataSection } from '../../types/resource.type';
 export interface IFlowEnd {
     resourceId: Types.ObjectId;
     dataSection: DataSection;
+    // The entry of the information itself, also when that is in an object
     entryId: Types.ObjectId;
 }
 

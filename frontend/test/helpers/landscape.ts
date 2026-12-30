@@ -10,13 +10,11 @@ import { useInformationObjectStore } from '../../src/stores/information/informat
 import { useResourceStore } from '../../src/stores/resources/resource.store';
 import { getDataSectionNames, type DataSection, type DataSectionRef, type Entry, type Kind, type ResourceType } from '../../src/types/resource.type';
 
-// Information as the stores know it: a field or an object
 interface Information {
     kind: Kind;
     id: string;
 }
 
-// Fresh stores, filled directly with what the backend would have sent. Every test makes its own landscape
 export function createLandscape() {
     const pinia = createPinia();
     // The stores show messages through the toast service, which needs an app. It is never mounted
@@ -30,20 +28,17 @@ export function createLandscape() {
 
     let lastId = 0;
     const newId = (name: string) => `${name}-${++lastId}`;
-    // Where each entry was put, so a flow only needs its two entries
     const places = new Map<string, DataSectionRef>();
 
     function toEntry({ kind, id }: Information, parent?: Entry): Entry {
         return { entryId: newId('entry'), kind, informationId: id, parentEntryId: parent?.entryId ?? null };
     }
 
-    // Returns the id of the resource
     function addResource(type: ResourceType, name: string, parentId: string | null = null) {
         const information = Object.fromEntries(getDataSectionNames(type).map(dataSection => [dataSection, []]));
         return resourceStore.setResource({ id: newId(name), type, name, description: '', parentId, information }).id;
     }
 
-    // source: the id of the resource the information originates from
     function addField(fieldName: string, source?: string): Information {
         const id = newId(fieldName);
         useInformationFieldStore().setInformationFields([
@@ -60,7 +55,6 @@ export function createLandscape() {
         return { kind: 'object', id };
     }
 
-    // Puts the information in a data section, in an object there when a parent is given
     function put(resourceId: string, dataSection: DataSection, information: Information, parent?: Entry): Entry {
         const entry = toEntry(information, parent);
         resourceStore.getResource(resourceId)!.information[dataSection]!.push(entry);
@@ -68,14 +62,12 @@ export function createLandscape() {
         return entry;
     }
 
-    // Returns the id of the api. What it carries is loose in it
     function addApi(ownerId: string, carried: Information[]) {
         const id = newId('api');
         apiStore.apis.push({ id, ownerId, url: `/${id}`, hasAuthentication: false, information: carried.map(information => toEntry(information)) });
         return id;
     }
 
-    // Adds something to what the api carries, in an object there when a parent is given
     function putInApi(apiId: string, information: Information, parent?: Entry): Entry {
         const entry = toEntry(information, parent);
         apiStore.getApi(apiId)!.information.push(entry);
@@ -89,12 +81,10 @@ export function createLandscape() {
         return base.id;
     }
 
-    // Returns the id of the connection. It goes through the api when one is given, otherwise by hand
     function connect(sourceId: string, targetId: string, apiId?: string) {
         return addConnection(sourceId, targetId, apiId ? { kind: 'api', apiId } : { kind: 'manual' });
     }
 
-    // Something gets there, but nobody knows yet how. Returns the id of the connection
     function connectUnknown(sourceId: string, targetId: string) {
         return addConnection(sourceId, targetId, { kind: 'unknown' });
     }

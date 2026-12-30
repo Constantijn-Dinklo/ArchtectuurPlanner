@@ -1,7 +1,6 @@
 <script setup lang="ts">
     import { ref } from 'vue';
 
-    // A row in a detail section that opens to show what is in the slot
     defineProps<{
         icon: string;
         label: string;

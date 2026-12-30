@@ -4,22 +4,19 @@
     import InformationTreePicker from './InformationTreePicker.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
-    // A list of information with a way to add to it: the information as a tree, a tree to pick more from, and
-    // optionally inputs to make new information. What can be picked and where it is saved is up to the parent
     withDefaults(defineProps<{
         items: TreeItem<T>[];
         nodes: PickNode[];
         emptyText: string;
         pickPlaceholder?: string;
         pickEmpty?: string;
-        // The title of the nodes in the picker, next to an extra group
+        // Only shown next to an extra group
         pickTitle?: string;
-        // A group of its own in the picker, picked for something else
+        // A second group in the picker, that does something else with what is picked
         extra?: PickGroup;
-        // Saves the picks while the picker stays open
         send: SendPicked;
         allowNew?: boolean;
-        // The title of the remove button of a row; no button when it returns nothing
+        // No remove button when it returns nothing
         removeTitle?: (item: TreeItem<T>) => string | undefined;
     }>(), {
         pickPlaceholder: '+ Add…',

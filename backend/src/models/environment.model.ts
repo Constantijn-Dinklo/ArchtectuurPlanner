@@ -3,6 +3,7 @@ import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 export interface IEnvironment extends Document {
     organisationId: Types.ObjectId;
     name: string;
+    // Also its first admin
     createdBy: Types.ObjectId | null;
 }
 

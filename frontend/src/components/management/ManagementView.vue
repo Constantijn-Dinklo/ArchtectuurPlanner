@@ -1,4 +1,3 @@
-<!-- The management environment (beheer omgeving). For now the users of the organisation: their roles, removing them and bringing them back -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useOrganisationStore, type OrganisationRole } from '../../stores/organisation.store';
@@ -10,7 +9,6 @@ const isLoading = ref(true);
 const error = ref('');
 const actionError = ref('');
 
-// The users whose environments are shown
 const expandedUsers = ref<Set<string>>(new Set());
 
 const activeUsers = computed(() => organisationStore.organisationUsers?.users.filter(user => user.isActive) ?? []);
@@ -43,7 +41,6 @@ function toggleUser(userId: string) {
     expandedUsers.value = expanded;
 }
 
-// Runs a change and shows the message of the backend when it fails, for example when the last admin would be removed
 async function runAction(action: () => Promise<void>, fallbackMessage: string) {
     actionError.value = '';
     try {
@@ -71,7 +68,6 @@ function restoreUser(userId: string) {
     runAction(() => organisationStore.restoreUser(userId), 'The user could not be brought back');
 }
 
-// A new user starts as member with the password the admin gives it
 const newUserEmail = ref('');
 const newUserPassword = ref('');
 const addedMessage = ref('');
@@ -172,7 +168,6 @@ function deleteUser(userId: string, email: string) {
                                 <li v-for="environment in user.environments" :key="environment.id" class="environment-row">
                                     <i class="pi pi-sitemap environment-icon" />
                                     <span class="environment-name">{{ environment.name }}</span>
-                                    <!-- An organisation admin is admin everywhere, so only a member's role can be changed per environment -->
                                     <div v-if="isCurrentUserAdmin && user.organisationRole === 'member'" class="role-switch">
                                         <button
                                             v-for="role in (['admin', 'editor', 'viewer'] as const)"
@@ -201,7 +196,7 @@ function deleteUser(userId: string, email: string) {
                     </li>
                 </ul>
 
-                <!-- Removed users: only admins can bring them back or delete them for good -->
+                <!-- Removed users -->
                 <template v-if="isCurrentUserAdmin && inactiveUsers.length">
                     <h2 class="section-title">Inactive users</h2>
                     <ul class="user-list">

@@ -16,7 +16,6 @@
     const connectionStore = useConnectionStore();
 
     const database = computed(() => resourceStore.getResource(props.databaseId));
-    // The connections of the database, in either direction
     const connections = computed(() => connectionStore.getPartConnections(props.databaseId));
 
     function onEngineChange() {

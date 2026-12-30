@@ -18,7 +18,6 @@ function addFileLocation() {
     newFileLocation.value = '';
 }
 
-// Its files and scripts go with it
 function removeFileLocation(id: string) {
     resourceStore.deleteResource(id);
 }

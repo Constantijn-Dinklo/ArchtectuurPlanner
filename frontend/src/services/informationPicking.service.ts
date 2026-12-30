@@ -6,37 +6,31 @@ import type { Entry, InformationPath, Kind } from "../types/resource.type";
 import type { PickNode, Picked } from "../types/informationTree.types";
 
 interface EntryPickOptions {
-    // Whether it is already there; path: the entry in the objects around it, from the outside in
+    // Already there, so it cannot be picked again
     isPresent: (entry: Entry, path: InformationPath) => boolean;
-    // Whether it may go there, e.g. through an api only what the api carries. By default anything
+    // Whether it may go there, e.g. only what the api carries. Without it: anything
     allows?: (path: InformationPath) => boolean;
-    // Whether this entry may be picked, e.g. only what nothing brings yet. By default any
+    // Whether this entry may be picked, e.g. only what nothing brings. Without it: any
     allowsEntry?: (entry: Entry) => boolean;
-    // Only fields can go there (the columns of a table): objects only show what is in them
+    // Objects cannot be picked, and only show what is in them
     fieldsOnly?: boolean;
-    // What sets an entry apart from the same information elsewhere there
     hint?: (entry: Entry) => string | undefined;
 }
 
 interface DefinitionPickOptions {
-    // Whether it is already there: the information in the objects around it, from the outside in
+    // Already there, so it cannot be picked again
     isPresent: (path: InformationPath) => boolean;
-    // Objects it cannot be picked, e.g. an object that has the one it would go in in it
     excludeObject?: (objectId: string) => boolean;
-    // Without what is in the objects: only the objects and fields themselves
+    // Without showing what is in the objects
     flat?: boolean;
 }
 
-// What the information tree picker shows (InformationTreePicker.vue): the entries of a data section, or every field and
-// object with what is in its definition
 export function useInformationPickingService() {
     const resourceStore = useResourceStore();
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
 
-    // The entries (what is loose in a data section) with what is in them. What may not go there on its own nor in the
-    // objects around it only shows when something in it may; then it cannot be picked
     function fromEntries(entries: Entry[], options: EntryPickOptions, around: InformationPath = []): PickNode[] {
         const allows = options.allows ?? (() => true);
         const objectsFirst = [...entries].sort((a, b) => Number(b.kind === 'object') - Number(a.kind === 'object'));
@@ -77,7 +71,6 @@ export function useInformationPickingService() {
         };
     }
 
-    // Every object with what is in its definition, and every field
     function fromDefinitions(options: DefinitionPickOptions): PickNode[] {
         const byName = (a: PickNode, b: PickNode) => a.label.localeCompare(b.label);
         return [
@@ -91,13 +84,10 @@ export function useInformationPickingService() {
         ];
     }
 
-    // For what is left out of a definition: the paths of ids in the object, e.g. 'address/street'
     function getLeftOutPaths(picked: Picked) {
         return picked.leaveOut.map(node => node.key.split('/').slice(1).join('/'));
     }
 
-    // The entry information arrived at from this entry in another data section. connectionId: only through that
-    // connection, as it can go there several ways, each to an entry of its own
     function getArrivalOf(sourceEntryId: string, target: { resourceId: string, dataSection: string }, connectionId?: string | null) {
         return informationFlowStore.getFlowsOutOfEntry(sourceEntryId).find(flow =>
             flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection &&

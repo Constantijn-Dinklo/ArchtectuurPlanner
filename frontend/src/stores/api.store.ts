@@ -13,7 +13,7 @@ export interface Api {
     ownerId: string;
     url: string;
     hasAuthentication: boolean;
-    // What is sent through this api, as entries of its own: in an object the parts of it the api carries
+    // What the api carries: its own list, not that of its owner
     information: Entry[];
 }
 
@@ -22,7 +22,6 @@ export const useApiStore = defineStore('api', () => {
 
     const toast = useToast();
 
-    // Shared, so an answer from before a change never comes after the one from after it
     const fetchApis = shareRequest(async () => {
         const res = await api.get<Api[]>('/apis');
         apis.value = mergeById(apis.value, res.data);
@@ -52,7 +51,6 @@ export const useApiStore = defineStore('api', () => {
             const res = await api.delete(`/apis/${id}`);
             if(!res) return;
             apis.value = apis.value.filter((api) => api.id !== id);
-            // Scripts that read through a removed api stay connected to its application
             await refreshAfterChange();
         }
         catch(error: any) {
@@ -73,18 +71,14 @@ export const useApiStore = defineStore('api', () => {
         }
     }
 
-    // What the owner of the api sends on, an object with everything in it there except the entries left out. parentEntryId:
-    // the object in the api it goes in
     async function addInformation(apiId: string, kind: Kind, informationId: string, parentEntryId: string | null = null, leaveOut: string[] = []) {
         return changeInformation(() => api.post<Api>(`/apis/${apiId}/information`, { kind, informationId, parentEntryId, leaveOut }));
     }
 
-    // What the api no longer carries, no longer goes through its connections either
     async function removeInformation(apiId: string, entryId: string) {
         await changeInformation(() => api.delete<Api>(`/apis/${apiId}/information/${entryId}`));
     }
 
-    // Returns whether it was saved
     async function changeInformation(change: () => Promise<{ data: Api }>) {
         try {
             setApi((await change()).data);

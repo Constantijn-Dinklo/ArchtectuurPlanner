@@ -9,7 +9,6 @@ export interface CanvasNode {
   
   data: {
     label: string;
-    // type: NodeType | 'unknown'; //Change to 'type' when rendering each type seperately
     resourceId: string;
   }
 

@@ -24,7 +24,6 @@
         { dataSection: 'output' as const, title: 'Outputs', items: props.data.outputs ?? [], problemsOf: getProblemsOf('output') }
     ]);
 
-    // Dropped next to the objects: out of its object, or from the input to the output
     function onColumnDragOver(event: DragEvent, dataSection: 'input' | 'output') {
         if (informationDragService.canDrop(props.data.resourceId, dataSection)) event.preventDefault();
     }
@@ -32,8 +31,7 @@
 
 <template>
     <div class="application-node">
-        <!-- Top and bottom connection points. They come before the handles of the component rows: an edge without
-             a handle id attaches to the first handle of the node -->
+        <!-- Before the handles of the component rows: an edge without a handle id attaches to the first handle -->
         <Handle
             type="target"
             :position="Position.Top"
@@ -102,8 +100,7 @@
             </div>
         </div>
 
-        <!-- The scripts that run in the application and its endpoints, each resource section with its rows, from the
-             database level on -->
+        <!-- Scripts and endpoints -->
         <ComponentRows
             v-for="section in props.data.components ?? []"
             :key="section.name"
@@ -173,7 +170,7 @@
     font-size: var(--canvas-type-node-title);
 }
 
-/* Room for the website link, so a long name stops before it */
+/* Room for the website link */
 .application-header.has-website {
     position: relative;
     padding-right: 2em;

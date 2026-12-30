@@ -9,10 +9,8 @@
     const resourceStore = useResourceStore();
 
     const table = computed(() => resourceStore.getResource(props.data.resourceId));
-    // A table only holds fields: its columns
     const columns = computed(() => resourceStore.getDataSectionFields(table.value, 'contains'));
 
-    // Deleting asks for a second click, so a table is not removed by accident
     const isConfirmingDelete = ref(false);
     let confirmTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -33,7 +31,6 @@
 
     const isEditingName = computed(() => UIStore.editingTableId === props.data.resourceId);
 
-    // Opens the input with the current name selected, also when a new table starts in edit mode
     watch(isEditingName, async (isEditing) => {
         if (!isEditing) return;
 

@@ -7,8 +7,6 @@
     import InformationRows from './InformationRows.vue';
     import NewInformationRow from './NewInformationRow.vue';
 
-    // What a file or table holds: what is written to it from other parts (chosen under their Sends to or Writes to),
-    // and new information stored in it. What was written stays when the write goes, so everything can be removed here
     const props = defineProps<{
         resourceId: string;
     }>();
@@ -18,7 +16,6 @@
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
-    // The contains of the resource, as its type table describes it: its label, and whether it only holds fields
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'contains') : undefined);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'contains'));
     const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'contains').length);

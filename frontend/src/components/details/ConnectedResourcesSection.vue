@@ -15,30 +15,19 @@
     import ExpandableDetailRow from './ExpandableDetailRow.vue';
     import InformationEditor from './InformationEditor.vue';
 
-    // What something is connected to, as a detail section, in three levels:
-    // 1. a row per connected resource
-    // 2. inside it a row per part: a table of a database, a file of a file location, an api or a way information goes
-    // 3. inside a part the information that goes through it
-    // It does not know what it is used for: the parent gives the ends, what the parts of a resource are and what
-    // information can go on them, and saves what is emitted. An end of the resource itself (no part) only says the two
-    // are connected
     const props = withDefaults(defineProps<{
         title: string;
         addPlaceholder: string;
         emptyText: string;
-        // Shown on a part without information
         informationEmptyText: string;
         ends: ConnectionEnd[];
-        // What the parts of a connected resource are; ends are the parts it has
         getPartSpec: (resourceId: string, ends: ConnectionEnd[]) => PartSpec;
-        // What can be picked to go through a part
         getPickNodes: (end: ConnectionEnd) => PickNode[];
         pickEmpty?: string;
-        // The title of what can be picked, next to an extra group
+        // Only shown next to an extra group
         pickTitle?: string;
-        // A group of its own in the picker of a part, picked for something else
+        // A second group in the picker: what is already here that nothing brings
         getExtraGroup?: (end: ConnectionEnd) => PickGroup | undefined;
-        // Sends what was picked for a part (SendPicked)
         sendPicked: (end: ConnectionEnd, picked: Picked[], pickedExtra: Picked[]) => Promise<boolean>;
         // The resource itself, which cannot be picked
         excludeResourceId?: string;
@@ -51,9 +40,8 @@
 
     const emit = defineEmits<{
         connect: [target: ConnectionEndTarget];
-        // resourceId: the connected resource, with every part of it
         disconnect: [resourceId: string];
-        // index: the position of the end in ends
+        // index is the position in ends
         removeEnd: [index: number];
         remove: [index: number, item: TreeItem<string[]>];
     }>();
@@ -67,7 +55,7 @@
 
     // <-- Level 1 and 2: connected resources and their parts -->
     interface Part {
-        // The position of the end in ends
+        // The position in ends
         index: number;
         end: ConnectionEnd;
         label: string;
@@ -82,22 +70,18 @@
         spec: PartSpec;
     }
 
-    // The resource a part belongs to: a table to its database, a file to its file location
     function getRowId(end: ConnectionEnd) {
         return partService.getContainerId(end.resourceId) ?? end.resourceId;
     }
 
-    // How a part is shown, or undefined for an end of the resource itself
     function describePart(end: ConnectionEnd): Omit<Part, 'index' | 'end'> | undefined {
         const connection = connectionStore.getConnection(end.connectionId);
-        // An api connection shows only its url: the icon already says it is an api
         if (connection?.kind === 'api') {
             const url = apiStore.getApi(connection.apiId)?.url ?? 'Unknown API';
             return { label: connection.description ? `${url}: ${connection.description}` : url, icon: getConnectionKindInfo('api').icon };
         }
         if (connection) return { label: informationSourceService.describeConnection(connection), icon: getConnectionKindInfo(connection.kind).icon };
         if (end.apiId) return { label: apiStore.getApi(end.apiId)?.url ?? 'Unknown API', icon: 'pi pi-globe' };
-        // A table or file inside the connected resource
         if (partService.getContainerId(end.resourceId)) {
             const part = partService.getPart(end.resourceId);
             return { label: part?.name ?? 'Unknown', icon: part?.icon ?? 'pi pi-box' };

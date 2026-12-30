@@ -19,7 +19,6 @@ function addDatabase() {
     newDatabaseName.value = ''
 }
 
-// Its tables are inside it and go with it
 function removeDatabase(id: string) {
     resourceStore.deleteResource(id);
 }

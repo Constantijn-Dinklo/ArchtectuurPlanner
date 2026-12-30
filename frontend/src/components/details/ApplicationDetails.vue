@@ -16,7 +16,6 @@ const props = defineProps<{
 
 const application = computed(() => resourceStore.getResource(props.applicationId));
 
-// Only the changed property is sent; the information of the application has its own routes
 function updateProperty(property: 'version' | 'developer' | 'hosting' | 'websiteUrl', value: string) {
     if (!application.value) return;
     resourceStore.updateResource(application.value.id, { [property]: value });
@@ -80,7 +79,6 @@ function updateProperty(property: 'version' | 'developer' | 'hosting' | 'website
                 </select>
             </label>
 
-            <!-- A SaaS application runs elsewhere, so it has a website -->
             <label
                 v-if="application.hosting === 'saas'"
                 class="detail-property"
@@ -112,7 +110,7 @@ function updateProperty(property: 'version' | 'developer' | 'hosting' | 'website
         <!-- Components: the scripts that run in this application -->
         <ResourceSection :resource-id="application.id" section="components" />
 
-        <!-- What this application receives from other resources, and what it sends to them -->
+        <!-- What it receives and sends -->
         <InformationFlowsSection :resource-id="application.id" direction="incoming" />
         <InformationFlowsSection :resource-id="application.id" direction="outgoing" />
 
@@ -121,7 +119,7 @@ function updateProperty(property: 'version' | 'developer' | 'hosting' | 'website
         <InputSection :resource-id="application.id" />
         <OutputSection :resource-id="application.id" />
 
-        <!-- Endpoints: where the information of this application is used by people -->
+        <!-- Endpoints -->
         <ResourceSection :resource-id="application.id" section="endpoints" />
     </div>
 </template>

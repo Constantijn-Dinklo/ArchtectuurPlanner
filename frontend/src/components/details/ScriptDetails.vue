@@ -7,7 +7,6 @@
     import InputSection from './InputSection.vue';
     import OutputSection from './OutputSection.vue';
 
-    // A script lives in an application or on a server: what it reads and writes, what it takes in and produces
     const props = defineProps<{
         scriptId: string;
     }>();
@@ -22,7 +21,6 @@
         resourceStore.updateResource(script.value.id, { [property]: value });
     }
 
-    // Deleting asks for a second click, so a script is not removed by accident
     const isConfirmingDelete = ref(false);
     let confirmTimeout: ReturnType<typeof setTimeout> | undefined;
 

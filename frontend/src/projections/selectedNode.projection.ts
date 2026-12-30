@@ -29,13 +29,11 @@ export function useSelectedNodeProjection() {
         const selectedEntityId = getSelectedEntityId();
         if(!selectedEntityId) { return }
 
-        // Any resource: a server, an application, a script, a table, ...
         const node = resourceStore.getResource(selectedEntityId);
         if(!node) { return }
 
         return {
             node,
-            // The connections of the resource, in either direction
             connections: connectionStore.getPartConnections(selectedEntityId)
         };
     });

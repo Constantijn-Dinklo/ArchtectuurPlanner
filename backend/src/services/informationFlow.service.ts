@@ -20,7 +20,9 @@ export interface Direction {
 }
 
 export interface FlowEndToCreate extends DataSectionRef {
+    // Without it: the first entry that has the information, or in the target one that nothing brings yet or a new one
     entryId?: string | null;
+    // The object in the target it arrives in; without it, it arrives loose
     parentEntryId?: string | null;
 }
 
@@ -30,7 +32,9 @@ export interface FlowToCreate {
     source: FlowEndToCreate;
     target: FlowEndToCreate;
     connectionId?: string | null;
+    // Entry ids in the object that stay behind, with what is in them
     leaveOut?: string[];
+    // When the api does not carry it yet, it is added to the api instead of refused
     addToApi?: boolean;
 }
 
@@ -174,6 +178,7 @@ export async function createFlow(user: User, flow: FlowToCreate) {
 interface FlowRoute {
     source: DataSectionRef;
     target: DataSectionRef;
+    // Null when no connection is needed: inside one resource, or from its parent
     connectionId: string | null;
 }
 
@@ -252,6 +257,7 @@ export type PickToSend =
 export interface PicksToSend {
     source: DataSectionRef;
     target: DataSectionRef;
+    // Without it: the connection between the two, made when there is none
     connectionId?: string | null;
     picks: PickToSend[];
 }
@@ -353,6 +359,7 @@ export interface ComesFrom {
     target: DataSectionRef & { entryId: string };
     source: DataSectionRef;
     connectionId?: string | null;
+    // Only for an undecided connection: the way it gets first
     way?: ChosenWay | null;
 }
 

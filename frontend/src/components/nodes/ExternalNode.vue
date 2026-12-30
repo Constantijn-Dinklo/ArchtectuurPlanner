@@ -26,8 +26,6 @@
         return (item: InformationItem) => informationProblemsService.getItemProblems(props.data.resourceId, dataSection, item);
     }
 
-    // A black box: only the information going in and out is known.
-    // Like the inputs and outputs of an application: what goes in on the left, what comes out on the right
     const columns = computed(() => [
         { title: 'Receives', items: props.data.received, problemsOf: getProblemsOf('receives') },
         { title: 'Provides', items: props.data.provided, problemsOf: getProblemsOf('provides') }
@@ -57,7 +55,6 @@
                 </span>
             </span>
 
-            <!-- At the database level the kind of resource is shown on the right of the banner -->
             <span v-if="props.data.expanded" class="banner-badge">External</span>
         </header>
 

@@ -23,18 +23,15 @@
 
     const external = computed(() => resourceStore.getResource(props.externalId));
 
-    // What it receives only comes in through flows (Receives from). It stays when its flow goes, so it is removed by hand
     const received = computed(() => dataSectionInformationService.getSplit(props.externalId, 'receives'));
     const receivedCount = computed(() => resourceStore.getLooseEntries(props.externalId, 'receives').length);
 
-    // What it provides is set by hand
     const provided = computed(() => resourceStore.getLooseEntries(external.value, 'provides'));
 
     async function addProvided(kind: Kind, information: object) {
         return !!external.value && resourceStore.addInformation(external.value.id, 'provides', kind, information);
     }
 
-    // The entry it provides at exactly this place: the path starts at what is loose
     function getProvidedAt(path: InformationPath) {
         const entries = resourceStore.getEntries(external.value, 'provides');
         return findByPath(entries, path).find(entry => {
@@ -44,11 +41,8 @@
         });
     }
 
-    // Any existing information can be provided by an external element: every object with what is in its definition,
-    // and every field. What goes in an object it already provides goes in there
     const providable = computed(() => pickingService.fromDefinitions({ isPresent: path => !!getProvidedAt(path) }));
 
-    // One by one: it stops at the first that is refused. Returns whether all of them were saved (SendPicked)
     async function addPicked(picked: Picked[]) {
         for (const pick of picked) {
             const into = pick.into && getProvidedAt(pick.into.key.split('/').map((id, index, ids) => ({
@@ -152,14 +146,14 @@
             </label>
         </section>
 
-        <!-- The apis the external element offers, and what is sent through them -->
+        <!-- APIs -->
         <ApisSection :resource-id="external.id" />
 
-        <!-- What it receives from other resources, and what it sends to them, like an application -->
+        <!-- What it receives from and sends to other resources -->
         <InformationFlowsSection :resource-id="external.id" direction="incoming" />
         <InformationFlowsSection :resource-id="external.id" direction="outgoing" />
 
-        <!-- The information the external element receives: nothing is added or moved here by hand, only removed or linked again -->
+        <!-- What it receives: only removed or linked again by hand -->
         <section v-collapsible class="detail-section">
             <div class="detail-section-title">
                 <span>Receives</span>
@@ -186,7 +180,7 @@
             </template>
         </section>
 
-        <!-- The information we can read from the external element -->
+        <!-- What it provides -->
         <section v-collapsible class="detail-section">
             <div class="detail-section-title">
                 <span>Provides</span>

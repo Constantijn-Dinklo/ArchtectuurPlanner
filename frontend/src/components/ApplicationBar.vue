@@ -13,14 +13,12 @@ const apiStore = useApiStore();
 const newApplicationName = ref('');
 const expanded = ref(true);
 
-// Focuses the url input as soon as it appears
 const vFocus = { mounted: (el: HTMLElement) => el.focus() };
 
 const tempApplicationId = ref<string | null>(null);
 
 const { getUnusedApiProblem } = useInformationProblemsService();
 
-// The API urls of an application start hidden and can be shown per application
 const expandedApplications = ref<Set<string>>(new Set());
 
 function toggleApplication(applicationId: string) {
@@ -33,7 +31,6 @@ function toggleApplication(applicationId: string) {
     expandedApplications.value = expanded;
 }
 
-// An API url that no API connection uses is shown as a problem
 function getUnusedApiCount(applicationId: string) {
     return apiStore.getOwnerApis(applicationId).filter(getUnusedApiProblem).length;
 }
@@ -55,7 +52,6 @@ function removeApplication(id: string){
 }
 
 function addTempApi(applicationId: string) {
-    // Show the urls of the application, so the new one appears where it belongs
     expandedApplications.value = new Set([...expandedApplications.value, applicationId]);
     tempApplicationId.value = applicationId;
     tempUrl.value = '';

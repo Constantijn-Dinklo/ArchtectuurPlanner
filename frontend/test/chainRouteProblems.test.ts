@@ -5,8 +5,6 @@ import { useInformationProblemsService } from '../src/services/informationProble
 import { useResourceStore } from '../src/stores/resources/resource.store';
 import { createLandscape } from './helpers/landscape';
 
-// The problems only a whole route can have: how the information gets from its source to the places that have it
-
 let landscape: ReturnType<typeof createLandscape>;
 let appA: string;
 let appB: string;
@@ -23,7 +21,6 @@ function getChain({ kind, id }: Information) {
     return useInformationChainService().getChain(kind, id)!;
 }
 
-// Every problem in the chain with the step it is at; undefined when it is about the information as a whole
 function getProblems(information: Information) {
     return getChain(information).problems.map(({ kind, severity, stepKey: at }) => ({ kind, severity, at }));
 }
@@ -109,7 +106,6 @@ describe('the source', () => {
         const atB = landscape.put(appB, 'input', email);
 
         expect(getProblems(email).filter(({ at }) => !at)).toEqual([{ kind: 'sourceNotHeld', severity: 'error', at: undefined }]);
-        // The details do not have it: there only the gap itself shows
         expect(useInformationProblemsService().getEntryProblems(appB, 'input', atB).map(({ kind }) => kind)).toEqual(['notBrought']);
     });
 
@@ -132,7 +128,6 @@ describe('the source', () => {
 });
 
 describe('a resource that sends the information on', () => {
-    // App A sends email to App B, which sends it on to App C
     function sendOn() {
         const email = landscape.addField('email', appA);
         const [inB, outB, inC] = [landscape.put(appB, 'input', email), landscape.put(appB, 'output', email), landscape.put(appC, 'input', email)];
@@ -159,7 +154,6 @@ describe('a resource that sends the information on', () => {
 });
 
 describe('a table that holds an object by its columns', () => {
-    // Only fields can go to a table, so whether they get there says it all
     it.each([
         { sent: true, problems: [] },
         { sent: false, problems: ['notBrought', 'notUsed'] }

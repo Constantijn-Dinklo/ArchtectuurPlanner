@@ -2,8 +2,6 @@
     import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
     import { useEnvironmentStore, type Environment, type EnvironmentMembers } from '../../stores/environment.store';
 
-    // Shows the current environment in the navigation rail. Clicking it opens a panel to switch to another
-    // environment (of the own organisation or one the user was added to), create one, and add members
     const environmentStore = useEnvironmentStore();
 
     const isOpen = ref(false);
@@ -24,7 +22,6 @@
             .join('')
     );
 
-    // Environments grouped per owning organisation, the own organisation first
     const groups = computed(() => {
         const byOrganisation = new Map<string, { name: string, isOwn: boolean, environments: Environment[] }>();
         for (const environment of environmentStore.environments) {
@@ -77,7 +74,6 @@
         members.value = await environmentStore.removeMember(environmentStore.currentEnvironmentId, memberId);
     }
 
-    // Clicking outside the panel closes it
     function onDocumentClick(event: MouseEvent) {
         const target = event.target as Node;
         if (!isOpen.value || panel.value?.contains(target) || trigger.value?.contains(target)) return;
@@ -163,7 +159,7 @@
                 </button>
             </div>
 
-            <!-- Members of the current environment: users of other organisations, e.g. consultants -->
+            <!-- Members of the current environment -->
             <template v-if="environmentStore.currentEnvironment">
                 <div class="panel-title members-title">
                     Access to {{ environmentStore.currentEnvironment.name }}

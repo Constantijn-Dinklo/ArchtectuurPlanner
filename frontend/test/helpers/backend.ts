@@ -2,17 +2,12 @@ import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 
 
 import api from '../../src/helpers/axios';
 
-// What the faked backend does with a request: answer it, or never answer because the network drops
 type Reply = { status: number, data?: unknown } | 'no answer';
 
-// Takes the place of the network under the real requests, so a request goes through everything the app does with it.
-// reply: what to do with a request that changes something. A test can change what is stored while it is handled
 export function fakeBackend(reply: (config: InternalAxiosRequestConfig) => Reply | Promise<Reply> = () => ({ status: 200 })) {
     const backend = {
-        // What reading gives back
         stored: { resources: [] as unknown[], informationFlows: [] as unknown[], connections: [] as unknown[], apis: [] as unknown[] },
         canRead: true,
-        // Every request that was sent, in order
         requests: [] as InternalAxiosRequestConfig[]
     };
 

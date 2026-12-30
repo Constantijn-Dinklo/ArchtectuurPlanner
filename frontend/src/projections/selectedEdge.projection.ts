@@ -46,8 +46,6 @@ export function useSelectedEdgeProjection() {
         }
     }
 
-    // The connections on the edge: those drawn between the two ends of the edge (a script or file at its resource while
-    // components are hidden, a table at its database, a file while it is shown)
     function getSelectedEdgeConnections(inputEntityId: string, outputEntityId: string) {
         return connectionStore.connections.filter((connection) =>
             getConnectionPieces(connection).some((piece) => piece.sourceId === inputEntityId && piece.targetId === outputEntityId)

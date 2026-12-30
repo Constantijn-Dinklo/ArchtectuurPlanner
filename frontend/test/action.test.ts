@@ -12,7 +12,6 @@ import { useResourceStore } from '../src/stores/resources/resource.store';
 import { fakeBackend } from './helpers/backend';
 import { createLandscape } from './helpers/landscape';
 
-// The messages on the screen, as one text each
 let messages: string[];
 const showMessage = ({ summary, detail }: ToastMessageOptions) => messages.push([summary, detail].filter(Boolean).join('. '));
 
@@ -24,7 +23,6 @@ beforeEach(() => {
 
 afterEach(() => ToastEventBus.off('add', showMessage));
 
-// What is stored after a change, also when a colleague made it
 const CHANGED = {
     resources: [{ id: 'app', type: 'application', name: 'App A', description: '', parentId: null, information: { input: [], output: [] } }],
     informationFlows: [{ id: 'flow' }],

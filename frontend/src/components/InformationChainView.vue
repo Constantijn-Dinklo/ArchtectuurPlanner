@@ -4,12 +4,10 @@ import { computed } from 'vue';
 import type { InformationChain } from '../services/informationChain.service';
 import InformationChainBranch from './InformationChainBranch.vue';
 
-// The chain(s) of one piece of information, with its problems
 const props = defineProps<{
     chain: InformationChain;
 }>();
 
-// Problems that belong to the information as a whole, or to a step that is not part of any chain
 const groupProblems = computed(() => {
     const shownStepKeys = new Set(
         props.chain.chains.flatMap(chain => chain.steps.flatMap(step => step.problems.map(problem => problem.stepKey)))

@@ -3,18 +3,11 @@
     import { Popover } from 'primevue';
     import type { PickGroup, PickNode, Picked, SendPicked } from '../../types/informationTree.types';
 
-    // Picks information out of a tree, several at once. Each checkbox counts on its own:
-    // - ticking an object ticks everything in it; unticking a part of it then leaves that part out of the object
-    // - ticking a part of an object that is not ticked picks that part on its own
-    // - what is already there is ticked and cannot be unticked, but what is new in it can be picked: it goes in there
-    // An extra group, below the nodes under a title of its own, is picked for something else. An object ticked there is
-    // taken whole: what is in it is ticked along and cannot be unticked
-    // The picker stays open until the picks are saved (send), and keeps them when they are not
     const props = withDefaults(defineProps<{
         nodes: PickNode[];
         placeholder?: string;
         emptyMessage?: string;
-        // The title of the nodes, shown only next to an extra group
+        // Only shown next to an extra group
         title?: string;
         extra?: PickGroup;
         send: SendPicked;
@@ -34,7 +27,6 @@
     const hasNodes = computed(() => props.nodes.length > 0 || extraNodes.value.length > 0);
 
     const isSending = ref(false);
-    // The picks were not saved: they are still there when the picker is opened again
     const keepsPicks = ref(false);
 
     function open(event: Event) {
@@ -48,7 +40,6 @@
 
     const within = (node: PickNode): PickNode[] => node.children.flatMap(child => [child, ...within(child)]);
 
-    // In the extra group what is ticked whole: each ticked one whose object is not ticked
     const tickedExtra = computed(() => {
         const tops: PickNode[] = [];
         const walk = (nodes: PickNode[]) => nodes.forEach(node => {
@@ -59,7 +50,6 @@
         return tops;
     });
 
-    // What is in those goes along with them
     const takenAlong = computed(() => new Set(tickedExtra.value.flatMap(within).map(node => node.key)));
 
     const canTick = (node: PickNode) => !isSending.value && !node.present && !node.unpickable && !takenAlong.value.has(node.key);
@@ -79,8 +69,6 @@
         return !!node.present || ticked.value.has(node.key) || takenAlong.value.has(node.key);
     }
 
-    // What was picked, from the ticks: each ticked one whose object is not ticked is picked, with what in it is not ticked
-    // left out. One that is in an object that is already there goes in there
     const picked = computed(() => {
         const result: Picked[] = [];
         const walk = (nodes: PickNode[], current: Picked | undefined, into: PickNode | undefined) => {
@@ -132,7 +120,6 @@
         isExtra: boolean;
     }
 
-    // The visible rows: opened objects show what is in them; while searching everything that matches is open
     function toRows(nodes: PickNode[], isExtra: boolean) {
         const text = search.value.trim().toLowerCase();
         const result: Row[] = [];
@@ -148,7 +135,6 @@
         return result;
     }
 
-    // The nodes, and the extra group when it has something. A title only when there are both
     const groups = computed(() => {
         const main = { key: 'nodes', title: undefined as string | undefined, rows: toRows(props.nodes, false), empty: props.nodes.length ? 'Nothing found' : props.emptyMessage };
         if (!extraNodes.value.length) return [main];
@@ -208,7 +194,6 @@
                             />
                             <span v-if="row.node.kind === 'object'" class="object-icon">▱</span>
                             <span>{{ row.node.label }}</span>
-                            <!-- The hint is for picking it on its own, not for what is taken along in an object that is ticked whole -->
                             <span v-if="row.node.hint && !takenAlong.has(row.node.key)" class="tree-picker-hint">{{ row.node.hint }}</span>
                             <span v-if="row.node.present" class="tree-picker-hint">already there</span>
                         </label>

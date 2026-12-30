@@ -8,8 +8,6 @@
     import NewInformationRow from './NewInformationRow.vue';
     import InformationTreePicker from './InformationTreePicker.vue';
 
-    // What a resource puts out: what it forwards from its input (a flow inside the resource), and new information
-    // it makes itself. Where it goes is chosen under Sends to (Writes to for a script)
     const props = defineProps<{
         resourceId: string;
     }>();
@@ -19,12 +17,10 @@
 
     const resource = computed(() => resourceStore.getResource(props.resourceId));
 
-    // The output of the resource, as its type table describes it: its label, and whether it only holds fields
     const section = computed(() => resource.value ? findDataSection(resource.value.type, 'output') : undefined);
     const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'output').length);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'output'));
 
-    // What can be forwarded: what comes into the input, also a part of an object on its own
     const input = computed(() => ({ resourceId: props.resourceId, dataSection: 'input' as const }));
     const output = computed(() => ({ resourceId: props.resourceId, dataSection: 'output' as const }));
     const forwardable = computed(() => dataSectionInformationService.getPickNodes(input.value, output.value, section.value?.onlyFields));
@@ -46,7 +42,6 @@
             removable
             editable
         />
-        <!-- Forwarding gets a flow inside the resource, from its input to its output -->
         <InformationTreePicker
             :nodes="forwardable"
             placeholder="+ Forward from the input…"

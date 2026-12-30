@@ -10,7 +10,6 @@ let appA: string;
 let appB: string;
 let appC: string;
 
-// App A has apis; App B and App C can receive from it
 beforeEach(() => {
     landscape = createLandscape();
     appA = landscape.addResource('application', 'App A');
@@ -109,7 +108,6 @@ describe('an api that no connection uses', () => {
 });
 
 describe('an object in an api', () => {
-    // App A has Person with Address in it, and street in the Address when hasStreet. The api carries all of it
     function carryPerson(hasStreet: boolean) {
         const street = landscape.addField('street', appA);
         const address = landscape.addObject('Address', [street], appA);
@@ -122,7 +120,6 @@ describe('an object in an api', () => {
         const addressInApi = landscape.putInApi(api, address, personInApi);
         const streetInApi = landscape.putInApi(api, street, addressInApi);
 
-        // Person and Address go to App B, without the street
         const connection = landscape.connect(appA, appB, api);
         const personAtB = landscape.put(appB, 'input', person);
         landscape.send(personAtA, personAtB, connection);

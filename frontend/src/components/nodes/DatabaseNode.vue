@@ -8,7 +8,6 @@
         label: string;
         engine?: string;
         tableCount: number;
-        // Tables can only be added when they are visible, at the database level of detail
         canAddTables: boolean;
         resourceId: string;
     }
@@ -26,7 +25,6 @@
 
         try {
             const table = await resourceStore.createResource('table', 'New table', { parentId: props.data.resourceId });
-            // The new table opens with its name in edit mode, so it can be named right away
             UIStore.editingTableId = table?.id;
         }
         finally {
@@ -42,7 +40,7 @@
             :position="Position.Top"
         />
 
-        <!-- The table nodes are rendered by Vue Flow as children on top of this node -->
+        <!-- The tables are nodes of their own, drawn on top by Vue Flow -->
         <header class="database-header">
             <span class="database-icon">
                 <svg viewBox="0 0 16 16" aria-hidden="true">

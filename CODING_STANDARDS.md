@@ -32,10 +32,16 @@ Never only `source` or `target`: the name says what is at that end.
 - **The frontend sends an action through `run` in `action.store.ts`**, which reloads the data and shows the message. Callers don't do that themselves.
 - **A request that changes something has no time limit.** When no answer comes, say that it is not known whether it was saved, not that it failed.
 
+## Frontend
+
+- **A change reloads what it can affect itself**, through `action.store.ts` or `refresh.ts`, never from a watcher: a watcher on data that depends on what it fetches keeps fetching.
+- **Text on the canvas** uses the sizes in `canvasType.css`. Change a size there, not in a node.
+
 ## Comments
 
 - **Only write a comment when the code would look wrong, or a reasonable change would break it, without the comment**: a workaround, a hidden constraint, an order that matters. Say why, in one or two lines.
+- **A field of an interface gets a comment when its name cannot say everything**: what null or undefined means, which of several things an id points to, or what a rule does. First try a better name; a field such as `label` needs nothing.
 - **What the code does** follows from its names. When it needs explaining, choose better names or split it up.
 - **How the app behaves** goes in `docs/`, what a word means in `GLOSSARY.md`, and why something was chosen in `docs/adr/`.
-- **Dividers stay**: in a longer file, a line such as `// <-- Reading -->` above a group of functions shows what is where.
+- **Dividers stay**: in a longer file, a line such as `// <-- Reading -->` above a group of functions shows what is where. So do short labels in a template or style, such as `<!-- Components -->` and `/* Header */`.
 - **An exception**: `app.ts`, `middelware.ts`, `server.ts` and `routes/auth.ts` in the backend keep short comments that say what each part is for.

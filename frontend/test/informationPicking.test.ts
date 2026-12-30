@@ -29,7 +29,6 @@ describe('what is picked in an object that already goes there', () => {
     });
 });
 
-// The picker only closes and forgets the picks when all of them were saved
 describe('forwarding what was picked', () => {
     function pickTwo() {
         const landscape = createLandscape();

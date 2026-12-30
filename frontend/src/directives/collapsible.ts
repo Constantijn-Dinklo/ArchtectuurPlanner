@@ -1,9 +1,7 @@
 import type { Directive } from 'vue';
 
-// Makes a details section collapsible: clicking its title shows or hides everything else in the section.
-// Use it on the section element: <section v-collapsible> (open) or <section v-collapsible="true"> (starts collapsed).
-// The title is the direct child with the class 'detail-section-title' or 'section-title'.
-// Clicks on buttons, inputs and links inside the title do not toggle the section.
+// Use on the section element: v-collapsible (open) or v-collapsible="true" (starts collapsed). Its title is the direct child
+// with the class 'detail-section-title' or 'section-title'
 
 const TITLE_SELECTOR = ':scope > .detail-section-title, :scope > .section-title';
 

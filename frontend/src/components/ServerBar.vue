@@ -5,7 +5,6 @@ import { getChildTypes, getResourceIcon } from '../types/resource.type';
 
 const resourceStore = useResourceStore();
 const servers = computed(() => resourceStore.getByType('server'));
-// What a server can hold: the types the type table allows in it
 const placeable = computed(() => resourceStore.getByType(...getChildTypes('server')));
 
 const newServerName = ref('');
@@ -24,12 +23,10 @@ function addServer() {
     newServerName.value = '';
 }
 
-// Refused while resources are inside it
 function removeServer(serverId: string) {
     resourceStore.deleteResource(serverId);
 }
 
-// The resources of a server start hidden and can be shown per server
 const expandedServers = ref<Set<string>>(new Set());
 
 function toggleServer(serverId: string) {
@@ -43,13 +40,11 @@ function toggleServer(serverId: string) {
 }
 
 function addTempEntity(serverId: string) {
-    // Show the resources of the server, so the new one appears where it belongs
     expandedServers.value = new Set([...expandedServers.value, serverId]);
     tempServerId.value = serverId;
     tempId.value = '';
 }
 
-// The resource goes into the server
 function addEntity(serverId: string) {
     if (tempId.value) resourceStore.setParent(tempId.value, serverId);
 
@@ -57,7 +52,6 @@ function addEntity(serverId: string) {
     tempId.value = '';
 }
 
-// Another resource takes the place of one in the server: the first goes out of it, the other into it
 async function replaceEntity(serverId: string, currentId: string, event: Event) {
     const newId = (event.target as HTMLSelectElement).value;
     if (!newId || newId === currentId) return;

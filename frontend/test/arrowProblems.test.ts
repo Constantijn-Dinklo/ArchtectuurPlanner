@@ -10,13 +10,11 @@ beforeEach(() => {
     landscape = createLandscape();
 });
 
-// The kind, severity and affected information of each problem on the arrow, in the order they are shown
 function getProblems(sourceId: string, targetId: string) {
     return useInformationProblemsService().getArrowProblems(sourceId, targetId)
         .map(({ kind, severity, items }) => ({ kind, severity, items }));
 }
 
-// App A is the source of a field and sends it to App B over the connection
 function sendField(name: string, appA: string, appB: string, connection: string) {
     const field = landscape.addField(name, appA);
     const received = landscape.put(appB, 'input', field);
@@ -159,7 +157,6 @@ describe('an arrow without problems', () => {
 });
 
 describe('an object on an arrow', () => {
-    // App A sends Form with name in it to App B, through an api that carries only the Form, or nothing
     function sendForm(carriesForm: boolean) {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');

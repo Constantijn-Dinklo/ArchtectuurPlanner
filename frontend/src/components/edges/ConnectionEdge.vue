@@ -16,15 +16,11 @@
         targetPosition: props.targetPosition
     }));
 
-    // The number of problems when there are only warnings
     const warningCount = computed(() => props.data?.severity === 'warning' ? props.data.problemCount : 0);
-    // At least one error, also when there are warnings as well
     const hasError = computed(() => props.data?.severity === 'error');
 
     const kinds = computed(() => props.data?.connectionKinds ?? []);
 
-    // Only connections that are not a system link (an API or a database connection), such as by hand, a file or
-    // unknown: shown with a dashed line
     const isLooseOnly = computed(() =>
         kinds.value.length > 0 && kinds.value.every(kind => !getConnectionKindRule(kind).systemLink)
     );
@@ -33,8 +29,6 @@
         return `${count} ${count === 1 ? single : multiple}`;
     }
 
-    // Counted per kind, e.g. "1 API · 1 DB · 2 by hand". A connection of which it is not chosen yet how it goes only
-    // shows as the dashed line
     const label = computed(() => {
         const counts = new Map<string, number>();
         for (const kind of kinds.value.filter(kind => getConnectionKindRule(kind).carriesInformation)) {
@@ -51,7 +45,6 @@
     const edgeStyle = computed(() => ({
         stroke: hasError.value ? '#ef4444' : warningCount.value ? '#f59e0b' : props.selected ? '#6366f1' : '#94a3b8',
         strokeWidth: props.selected ? 2 : 1.5,
-        // Dashed: only connections that are not a system link (by hand, a file, unknown, ...)
         strokeDasharray: isLooseOnly.value ? '6 4' : undefined
     }));
 

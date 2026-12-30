@@ -7,25 +7,19 @@ export type AddInformationFieldRequest =
       }
     | {
           informationFieldId: string;
-          // Where it comes from; without a data section the routes decide
           source: DataSectionRef;
-          // The connection the information comes through; none inside one resource
           connectionId?: string | null;
       };
 
 
 
-// The resource a piece of information originates from. Every InformationField and InformationObject has at most
-// one source; it is never set automatically, and information without a source is shown with a warning.
-// Its type is looked up from the resource
 export interface InformationSource {
+    // Where the information originates, not where a flow starts
     resourceId: string;
 }
 
-// What can be picked as a source: the resource
 export type SourceTarget = InformationSource;
 
-// How a piece of information comes into being at its source
 export type SourceMethod = 'input' | 'computed' | 'imported' | 'generated' | 'other';
 
 export const SOURCE_METHODS: { method: SourceMethod, label: string }[] = [

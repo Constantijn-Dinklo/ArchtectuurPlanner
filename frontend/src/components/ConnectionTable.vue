@@ -12,8 +12,6 @@
   import { CONNECTION_END_TYPES } from '../types/resource.type';
   import { getConnectionKindInfo, getConnectionKindRule, getKindOptions, getKindWhenConnecting, type Connection, type ConnectionKind, type PartType } from '../types/connection.types';
 
-  // Every connection between two resources, in one table. A connection always has both ends, so a new one is made
-  // with the row at the top. Its ends never change: how it goes (the kind) and the description can
   const connectionStore = useConnectionStore();
   const apiStore = useApiStore();
   const resourceStore = useResourceStore();
@@ -21,14 +19,12 @@
 
   onMounted(() => connectionStore.fetchConnections());
 
-  // Resources that can be connected, from the type table. A table is reached through its database
   const resourceOptions = computed(() =>
     resourceStore.getByType(...CONNECTION_END_TYPES)
       .map(resource => ({ id: resource.id, type: resource.type as PartType, label: resourceStore.getLabel(resource.id) }))
       .sort((a, b) => a.label.localeCompare(b.label))
   );
 
-  // A resource, or a script: "Nightly import (on Webshop)"
   function getName(partId: string) {
     return partService.getPartLabel(partId);
   }
@@ -43,8 +39,6 @@
   const newKind = ref<ConnectionKind>('undecided');
   const newApiId = ref<string>();
 
-  // The kind starts as what fits the two ends: with a database or file location the way is known, between applications and
-  // external elements it can stay undecided. Only the kinds that fit the two can be chosen
   const getType = (id: string | undefined) => resourceStore.getResource(id)?.type;
   watch([newSourceId, newTargetId], ([sourceId, targetId]) => {
     newKind.value = getKindWhenConnecting(getType(sourceId), getType(targetId));
@@ -79,7 +73,6 @@
   }
 
   // <-- Changing a connection -->
-  // A connection that is changed to an api first needs its api
   const choosingApiFor = ref<string>();
 
   function changeKind(connection: Connection, kind: ConnectionKind) {
@@ -100,7 +93,6 @@
     if (description !== connection.description) connectionStore.updateConnection(connection.id, { description });
   }
 
-  // Deleting a connection also removes the flows through it
   const menu = ref();
   const selectedRow = ref<Connection>();
   const menuItems = ref([

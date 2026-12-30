@@ -9,7 +9,6 @@ export const APPLICATION_HOSTINGS: { hosting: ApplicationHosting, label: string 
     { hosting: 'onPremise', label: 'On-premise' }
 ];
 
-// A website typed without a protocol is opened as https
 export function getWebsiteHref(url: string) {
     return /^https?:\/\//i.test(url) ? url : `https://${url}`;
 }
@@ -20,13 +19,13 @@ export interface ApplicationNodeData {
     label: string;
     resourceId: string;
 
-    // Only for a SaaS application with a website: where to open it
+    // Only for a SaaS application with a website
     websiteHref?: string;
 
-    // Only where the node shows its information
+    // Undefined at the levels of detail that do not show information
     inputs?: InformationItem[];
     outputs?: InformationItem[];
 
-    // From the database level on: the scripts that run in the application and its endpoints, per resource section
+    // Its scripts and endpoints, from the database level on
     components?: CanvasComponentSection[];
 }

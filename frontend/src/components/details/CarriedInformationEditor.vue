@@ -10,8 +10,6 @@
     import InformationTree from './InformationTree.vue';
     import InformationTreePicker from './InformationTreePicker.vue';
 
-    // What an api carries, as a tree, and a tree to pick more from what its owner sends on. An object can be opened to
-    // see the parts of it the api carries, to leave parts out, and to add what its owner has in it but the api does not
     const props = defineProps<{
         api: Api;
     }>();
@@ -35,7 +33,6 @@
 
     const items = computed(() => getEntriesIn(props.api, null).map(toItem));
 
-    // What the owner sends on: the data sections it sends from. What the api carries at the same place is there
     const nodes = computed(() => {
         const owner = resourceStore.getResource(props.api.ownerId);
         if (!owner) return [];
@@ -44,8 +41,6 @@
         }));
     });
 
-    // What goes in an object the api already carries goes in there. One by one: it stops at the first that is refused.
-    // Returns whether all of them were saved (SendPicked)
     async function addPicked(picked: Picked[]) {
         for (const { node, into, leaveOut } of picked) {
             const parent = into ? findPicked(into) : undefined;
@@ -56,7 +51,6 @@
         return true;
     }
 
-    // The entry of the api at the place of an entry of the owner
     function findPicked(node: { entryId?: string }) {
         const path: InformationPath = [];
         for (let entry = resourceStore.getEntry(node.entryId); entry; entry = resourceStore.getEntry(entry.parentEntryId)) {
@@ -81,7 +75,6 @@
             <template #extra="{ item }">
                 <i v-if="item.problemSummary?.severity === 'error'" class="pi pi-exclamation-triangle missing-icon" />
             </template>
-            <!-- What the owner has in the object, but the api does not carry: left out, or new since it was added -->
             <template #inside="{ item }">
                 <div v-if="getNotInApi(api, item.data).length" class="not-in-api">
                     <button

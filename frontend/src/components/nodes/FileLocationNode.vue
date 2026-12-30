@@ -5,13 +5,10 @@
     import type { CanvasComponentSection } from '../../types/component.types';
     import ComponentRows from './ComponentRows.vue';
 
-    // A file location only stores files (scripts are files as well). Information is never stored in it directly,
-    // only inside its files, so the node shows its files and no information of its own
     interface FileLocationNodeData {
         label: string;
         resourceId: string;
         expanded: boolean;
-        // From the database level on: the files in the file location
         components?: CanvasComponentSection[];
     }
 
@@ -23,7 +20,7 @@
 </script>
 
 <template>
-    <!-- Database level: a banner like the application node, with what is stored below it -->
+    <!-- Database level: a banner, with the files below it -->
     <div v-if="props.data.expanded" class="file-location-card">
         <!-- Before the handles of the component rows: an edge without a handle id attaches to the first handle -->
         <Handle

@@ -8,9 +8,6 @@
     import InformationRows from './InformationRows.vue';
     import InformationTreePicker from './InformationTreePicker.vue';
 
-    // What an endpoint uses: information of its parent (what an application outputs), each with a flow from there.
-    // The endpoint is part of its parent, so that flow needs no connection. What no flow brings anymore stays, with
-    // a problem
     const props = defineProps<{
         resourceId: string;
     }>();
@@ -25,12 +22,10 @@
     const count = computed(() => resourceStore.getLooseEntries(props.resourceId, 'uses').length);
     const information = computed(() => dataSectionInformationService.getSplit(props.resourceId, 'uses'));
 
-    // The data section of the parent it uses from, from the type table: the output of an application
     const parentDataSection = computed(() =>
         resource.value && parent.value ? getParentDataSections(parent.value.type, resource.value.type, 'uses')[0] : undefined
     );
 
-    // What can be used: what the parent holds there, also a part of an object on its own. Using it gets a flow from there
     const from = computed(() => parent.value && parentDataSection.value ? { resourceId: parent.value.id, dataSection: parentDataSection.value } : undefined);
     const to = computed(() => ({ resourceId: props.resourceId, dataSection: 'uses' as const }));
     const usable = computed(() => from.value ? dataSectionInformationService.getPickNodes(from.value, to.value, section.value?.onlyFields) : []);

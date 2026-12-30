@@ -18,8 +18,6 @@ export interface SourceOptionGroup {
     items: SourceOption[];
 }
 
-// The Data catalogue page and the information chains work on all information and everything it passes through. The canvas
-// loads most of that, but only for its level of detail and only once it has been opened, so they load everything they need
 export function useDataCatalogueService() {
     const informationFieldStore = useInformationFieldStore();
     const informationObjectStore = useInformationObjectStore();
@@ -39,8 +37,6 @@ export function useDataCatalogueService() {
         ]);
     }
 
-    // Only what information lives in can be a source. Tables and files show what they are part of,
-    // as they often share a name with those of another database or file location
     function getSourceOptions(): SourceOptionGroup[] {
         const toResourceOption = (id: string, name: string): SourceOption => ({ id, name, target: { resourceId: id } });
         const getParentName = (id: string | null) => resourceStore.getResource(id)?.name ?? 'Unknown resource';
@@ -67,7 +63,6 @@ export function useDataCatalogueService() {
             .filter(group => group.items.length);
     }
 
-    // The source also gets the information, so what that place holds is fetched again
     async function setSource(kind: InformationKind, id: string, target: SourceTarget | null) {
         const { source } = kind === 'field'
             ? await informationFieldStore.setSource(id, target)

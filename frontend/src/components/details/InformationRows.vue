@@ -15,8 +15,6 @@
     import NewInformationRow from './NewInformationRow.vue';
     import ViaConnection from './ViaConnection.vue';
 
-    // Entries of a data section as a tree. An object can be opened to see what is in it here, and to change that: make
-    // something new in it, put something from the same data section in it, or take it out
     const props = withDefaults(defineProps<{
         resourceId: string;
         dataSection: DataSection;
@@ -31,20 +29,16 @@
         editable: false
     });
 
-    // What a row needs to act on its entry
     interface Row {
         entry: Entry;
-        // The flows that bring it here; more than one when it arrives from more than one place
+        // The flows that bring it here
         flows: InformationFlow[];
-        // The flows through a connection that bring it here, except what came along in an object: that came the same way
-        // as the object
+        // Those through a connection, without what came along in an object
         viaFlows: InformationFlow[];
-        // Where information without a flow can come from: in two groups, without the empty one
+        // Where it could come from when nothing brings it
         whereFrom: WhereFromGroup[];
     }
 
-    // One option of "Where does it come from?": link it again from where it already is, or say it comes from a place that
-    // does not have it yet
     type WhereFromOption = ({ type: 'repair' } & FlowRepair) | ({ type: 'sender' } & FlowSender);
 
     interface WhereFromGroup {
@@ -69,9 +63,7 @@
             key: entry.entryId,
             kind: entry.kind,
             label: getName(entry),
-            // In an object, the object already says which one it is
             hint: inObject ? undefined : dataSectionInformationService.getEntryHint(props.resourceId, props.dataSection, entry),
-            // The same as on the canvas
             problemSummary: getProblemSummary(informationProblemsService.getEntryProblems(props.resourceId, props.dataSection, entry)),
             marker: flows.length ? '↳' : undefined,
             children: resourceStore.getChildEntries(entry.entryId).map(child => toItem(child, true)),
@@ -92,7 +84,6 @@
         ].filter(group => group.items.length);
     }
 
-    // Picking an option never happens by itself: it is always a choice in the dropdown, also when there is one
     function chooseWhereFrom(entry: Entry, chosen: WhereFromOption | undefined) {
         if (chosen?.type === 'repair') flowRepairService.repair(props.resourceId, props.dataSection, entry, chosen);
         else if (chosen?.type === 'sender') flowRepairService.comeFrom(props.resourceId, props.dataSection, entry, chosen);
@@ -105,8 +96,6 @@
         return item.kind === 'object' ? 'Remove, with everything in it' : 'Remove';
     }
 
-    // What is loose in the data section can go in an object there, except the object itself and an object that has this
-    // one in it
     function getPutInOptions(object: Entry) {
         return resourceStore.getLooseEntries(props.resourceId, props.dataSection)
             .filter(entry => entry.entryId !== object.entryId && !(entry.kind === 'object' &&
@@ -124,7 +113,6 @@
         if (entryId) resourceStore.moveInformation(props.resourceId, props.dataSection, entryId, object.entryId);
     }
 
-    // One level up: into the object around it, or loose
     function takeOut(entry: Entry) {
         resourceStore.moveInformation(props.resourceId, props.dataSection, entry.entryId, resourceStore.getEntry(entry.parentEntryId)?.parentEntryId ?? null);
     }

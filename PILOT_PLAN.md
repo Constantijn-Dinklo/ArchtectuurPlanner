@@ -49,6 +49,16 @@ Until these are built, the default is used without asking.
 ## Later
 
 - [ ] **Rename source to origin**: "source" is used both for where information originates and for the start of a flow or connection. Only the first becomes "origin", in the glossary, the code, the database and the screen
+- [ ] **Clearer names for fields that now need a comment**: only names in the code, nothing changes in the database or the requests. Take out the comments that are no longer needed afterwards
+  - `PickNode.present` → `isAlreadyThere`
+  - `Picked.into` → `intoObject`
+  - `ResourceSectionRule.empty` → `emptyText`, as in `PartSpec`
+  - `ArrowProblem.hint` → `solution`: `hint` means something else in the tree and the picker
+  - `PartInfo.hostId` → `parentId`, as everywhere else
+  - `CanvasComponentRow.held` → `heldInformation`
+  - `systemLink` → `isSystemLink`
+  - `standalone` → `canStandAlone`
+  - `ConnectionPiece.sourceId` and `targetId` → `drawnFromId` and `drawnToId`: it can be the parent of what is connected
 - [ ] **Deleting**: write down what happens when each thing is removed (a resource with its children and flows, information from a data section or an api, a connection, an api). From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (in a transaction)
 - [ ] **Other actions that take more than one request**: they can stop halfway. Give each one backend operation, as "User actions" in `CODING_STANDARDS.md` says:
   - Dragging information into or out of an object on the canvas, when the item stands for more than one entry (`drop` and `dropOutside` in `informationDrag.service.ts`)

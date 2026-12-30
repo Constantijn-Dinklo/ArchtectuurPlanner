@@ -19,22 +19,12 @@
     import { getReceivingDataSection, getSendingDataSection, receivesOnlyFields, type Entry } from '../../types/resource.type';
     import ConnectedResourcesSection from './ConnectedResourcesSection.vue';
 
-    // What an application or script receives from other parts (incoming) or sends to them (outgoing). For a script it
-    // is called Reads from and Writes to, but it works the same. The rows are the parts it is connected to, with the
-    // information of the flows between them, so the 'Sends to' of one and the 'Receives from' of the other agree.
-    // - an application, external element or script has a part per connection: how the information gets there (an api
-    //   of the sender, by hand, ...), with what goes through it. Picking it connects the two without a way yet (an
-    //   undecided connection, a dashed line), which is not shown as a part: like a database without a table chosen
-    // - a database is connected per table, through its database connection
-    // - a file location per file, through a file connection
-    // - a table or file that is picked but has no information yet is only kept while the panel shows this resource
     const props = defineProps<{
         resourceId: string;
         direction: 'incoming' | 'outgoing';
     }>();
 
     interface FlowEnd extends ConnectionEnd {
-        // Every flow on this end
         flows: InformationFlow[];
     }
 
@@ -53,19 +43,16 @@
 
     const isIncoming = computed(() => props.direction === 'incoming');
 
-    // [source, target] between this resource and the other one
     function getEnds(otherId: string): [string, string] {
         return isIncoming.value ? [otherId, props.resourceId] : [props.resourceId, otherId];
     }
 
-    // The other end, when the connection or flow goes from source to target in this direction
     function getOtherId(sourceId: string, targetId: string) {
         if (sourceId === targetId) return undefined;
         if (isIncoming.value) return targetId === props.resourceId ? sourceId : undefined;
         return sourceId === props.resourceId ? targetId : undefined;
     }
 
-    // Applications, external elements and scripts are connected per connection
     function isPerConnection(partId: string) {
         const type = partService.getPart(partId)?.type;
         return type === 'application' || type === 'external' || type === 'script';
@@ -73,7 +60,6 @@
 
     const isScript = computed(() => partService.getPart(props.resourceId)?.type === 'script');
 
-    // Tables and files picked without information yet
     const pending = ref<ConnectionEndTarget[]>([]);
     watch(() => props.resourceId, () => { pending.value = []; });
 
@@ -92,8 +78,6 @@
             return end;
         }
 
-        // The end of a connection: its own part for an application or external element, otherwise the resource. A
-        // connection that carries nothing yet (undecided) only shows the resource
         function getConnectionEnd(otherId: string, connection: Connection | undefined) {
             if (!connection || !getConnectionKindRule(connection.kind).carriesInformation || !isPerConnection(otherId)) return getEnd({ resourceId: otherId });
             return getEnd({
@@ -123,7 +107,6 @@
         return [...byKey.values()];
     });
 
-    // An application or external element has the ways information goes as its parts, through an api of the sender
     function getPartSpec(otherId: string, partEnds: ConnectionEnd[]) {
         const [sourceId, targetId] = getEnds(otherId);
         return connectionParts.forResource(otherId, partEnds, () => connectionParts.connectionTypes(otherId, sourceId, targetId, partEnds));
@@ -131,13 +114,10 @@
 
     // <-- What can go on an end -->
 
-    // What goes through an end as a tree, with the flows of each as data
     function toTreeItem(item: FlowItem): TreeItem<string[]> {
         return { key: item.key, kind: item.kind, label: item.label, data: item.flowIds, children: item.children.map(toTreeItem) };
     }
 
-    // What can go on an end: what the sender has in the data section it sends from, through an api only what the api
-    // carries. What already goes on this end is there; a table only takes fields
     function getPickNodes(end: ConnectionEnd): PickNode[] {
         const flowEnds = getFlowEnds(end.resourceId);
         if (!flowEnds) return [];
@@ -151,7 +131,6 @@
         });
     }
 
-    // A script reads and writes, an application receives and sends
     const texts = computed(() => {
         if (isIncoming.value) {
             const verb = isScript.value ? 'Reads from' : 'Receives from';
@@ -180,15 +159,11 @@
         return { id: partId, type: partService.getPart(partId)?.type as PartType };
     }
 
-    // The connections between this resource and the other one, in this direction
     function getConnectionsWith(otherId: string) {
         const [sourceId, targetId] = getEnds(otherId);
         return informationSourceService.getCarryingConnections(sourceId, targetId);
     }
 
-    // Picking a resource connects the two with the kind that fits them: undecided between applications and external
-    // elements, otherwise the database or file connection. The first way chosen fills in the undecided connection,
-    // every next way is a connection of its own
     async function connect(target: ConnectionEndTarget) {
         const [sourceId, targetId] = getEnds(target.resourceId);
 
@@ -209,15 +184,11 @@
         await connectionStore.createConnection({ ...method, source: toPart(sourceId), target: toPart(targetId) } as ConnectionInput);
     }
 
-    // The connections with the other resource in this direction go, with everything that goes through them
     async function disconnect(otherId: string) {
         pending.value = pending.value.filter(target => partService.getContainerId(target.resourceId) !== otherId);
         await connectionStore.disconnect(...getEnds(otherId));
     }
 
-    // A connection, with what goes through it, or a table of a database or file of a file location. Like a database
-    // without tables, the two stay connected without a way chosen when the last way goes: the resource itself is
-    // removed with its own row
     async function removeEnd(index: number) {
         const end = ends.value[index];
         if (!end) return;
@@ -229,8 +200,6 @@
         await informationFlowStore.removeFlowsBetween(...getEnds(end.resourceId));
     }
 
-    // The data sections the information goes between, from the type table: out of the data section of the sender that
-    // sends (the output of an application) into the data section of the receiver that receives (its input)
     function getFlowEnds(otherId: string) {
         const [sourceId, targetId] = getEnds(otherId);
         const sourceType = partService.getPart(sourceId)?.type;
@@ -244,13 +213,9 @@
         };
     }
 
-    // Only existing information is received or sent: new information is made in the inputs or outputs. What goes in an
-    // object that already goes this way arrives in it there. What is already here (pickedExtra) goes along in the same
-    // action, as what the picker showed for it. Returns whether it was saved
     async function sendPicked(end: ConnectionEnd, picked: Picked[], pickedExtra: Picked[]) {
         const flowEnds = getFlowEnds(end.resourceId);
         if (!flowEnds) return false;
-        // Out of a data section, so it always has its entry (fromEntries)
         const toPickedEntry = ({ kind, informationId, entryId }: PickNode) => ({ kind, informationId, entryId: entryId! });
         const outcome = await informationFlowStore.sendPicks({
             ...flowEnds,
@@ -264,7 +229,6 @@
                 })),
                 ...pickedExtra.map(({ node }): PickToSend => {
                     const entry = resourceStore.getEntry(node.entryId);
-                    // Only what can come from there can be picked. Otherwise the backend refuses it, and says why
                     return { type: (entry && getHowFromThere(end, entry)) ?? 'comesFrom', ...toPickedEntry(node) };
                 })
             ]
@@ -274,15 +238,10 @@
 
     // <-- What this resource already has that nothing brings, said to come from the other end -->
 
-    // Only in Receives from: the entries here that nothing brings and that the other end could bring this way, in the
-    // objects they are in. The hint says what happens: when the other end has the information already, it is linked again
-    // ("link again"); otherwise the other end gets it ("comes from"). An object that something brings is only shown for
-    // what is in it
     function getBroughtFromThereGroup(end: ConnectionEnd): PickGroup | undefined {
         const flowEnds = isIncoming.value ? getFlowEnds(end.resourceId) : undefined;
         if (!flowEnds) return undefined;
         const { target } = flowEnds;
-        // Looked up once per entry: the check and the hint both need it
         const found = new Map<string, ReturnType<typeof getHowFromThere>>();
         const howFromThere = (entry: Entry) => {
             if (!found.has(entry.entryId)) found.set(entry.entryId, getArrivingFlows(entry).length ? undefined : getHowFromThere(end, entry));
@@ -291,7 +250,6 @@
         const nodes = pickingService.fromEntries(resourceStore.getLooseEntries(target.resourceId, target.dataSection), {
             isPresent: () => false,
             allowsEntry: entry => !!howFromThere(entry),
-            // In an object, the object already says which one it is
             hint: entry => [
                 entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry),
                 howFromThere(entry) && (howFromThere(entry) === 'linkAgain' ? 'link again' : 'comes from')
@@ -300,21 +258,17 @@
         return { title: 'Already here, nothing brings it yet', nodes };
     }
 
-    // How an entry here gets brought from the data section the other end sends from, through this end's connection:
-    // what the picker shows and what is sent. Undefined when it cannot come from there
     function getHowFromThere(end: ConnectionEnd, entry: Entry): 'linkAgain' | 'comesFrom' | undefined {
         const flowEnds = getFlowEnds(end.resourceId);
         const found = flowEnds && flowRepairService.findFrom(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
         return found && (found.type === 'repair' ? 'linkAgain' : 'comesFrom');
     }
 
-    // What no longer goes: its flows, with what went along in an object
     function removeItem(item: TreeItem<string[]>) {
         informationFlowStore.removeFlows(item.data);
     }
 
     // <-- An unknown way, filled in once it is known: the same connection, so what goes through it stays -->
-    // The same two dropdowns as for a new way: an api of the sender, or another way that is known
     function getUnknownPickers(end: ConnectionEnd) {
         const partEnds = ends.value.filter(candidate => candidate.resourceId === end.resourceId && candidate.connectionId);
         return getPartSpec(end.resourceId, partEnds).pickers.map(picker => ({
@@ -357,8 +311,6 @@
         @remove="(_, item) => removeItem(item)"
     >
         <template #part-settings="{ end }">
-            <!-- How it goes is the part itself: another way is a connection of its own. Only an unknown way can still be
-                 filled in, once someone finds out how it goes -->
             <template v-if="connectionStore.getConnection(end.connectionId)">
                 <div v-if="end.connectionKind === 'unknown'" class="method-setting">
                     <span>How</span>
@@ -415,7 +367,6 @@
     min-width: 0;
 }
 
-/* Nobody knows yet how it gets there: an api or another way, side by side */
 .unknown-pickers {
     display: flex;
     flex: 1;

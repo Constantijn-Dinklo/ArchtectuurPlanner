@@ -118,7 +118,7 @@
 
 <!-- Shared styling for the detail components (DatabaseDetails, TableDetails, ServerDetails, ConnectionsDetail) -->
 <style>
-/* Collapsible sections (v-collapsible): the title toggles everything else in the section */
+/* Collapsible sections (v-collapsible) */
 .collapse-toggle {
     cursor: pointer;
     user-select: none;

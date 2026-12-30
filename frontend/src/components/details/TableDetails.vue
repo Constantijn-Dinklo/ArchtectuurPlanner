@@ -3,14 +3,12 @@
     import { useResourceStore } from '../../stores/resources/resource.store';
     import ContainsSection from './ContainsSection.vue';
 
-    // A table is a component of its database, with its own details: its columns
     const props = defineProps<{
         tableId: string;
     }>();
 
     const resourceStore = useResourceStore();
 
-    // Deleting asks for a second click, so a table is not removed by accident
     const isConfirmingDelete = ref(false);
     let confirmTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -22,7 +20,6 @@
         }
         clearTimeout(confirmTimeout);
         isConfirmingDelete.value = false;
-        // Scripts that used the table stay connected to its database
         resourceStore.deleteResource(tableId);
     }
 
@@ -50,7 +47,7 @@
             </button>
         </header>
 
-        <!-- Its columns: what is written to it from other parts, and new columns -->
+        <!-- Its columns -->
         <ContainsSection :resource-id="table.id" />
 
     </div>

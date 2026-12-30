@@ -87,6 +87,7 @@ export function getEntriesWithin(entries: IEntry[], entryId: string): IEntry[] {
     return getChildEntries(entries, entryId).flatMap((entry) => [entry, ...getEntriesWithin(entries, entry.entryId.toString())]);
 }
 
+// Information with the objects around it, from the outside in: Form, Address, street
 export type InformationPath = { kind: Kind, informationId: string }[];
 
 export function findByPath(entries: IEntry[], path: InformationPath): IEntry[] {

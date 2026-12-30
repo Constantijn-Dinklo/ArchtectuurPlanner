@@ -14,7 +14,6 @@ const informationObjectStore = useInformationObjectStore();
 const dataCatalogueService = useDataCatalogueService();
 const informationChainService = useInformationChainService();
 
-// A chain shows every place that holds the information, also those the canvas has not loaded for its level of detail
 onMounted(() => {
     dataCatalogueService.fetchDataCatalogue();
 });

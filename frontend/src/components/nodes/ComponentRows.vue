@@ -5,10 +5,6 @@
     import { getTypeLabel } from '../../types/resource.type';
     import NodeInformationItem from './NodeInformationItem.vue';
 
-    // The components of a resource (its scripts, files and endpoints) as thin rows inside the node of the resource.
-    // Every row has its own handles, so edges go to and from the component itself. A row with an input and output (a
-    // script) opens to show both; any other row opens to show what it holds (what a file contains, what an endpoint uses)
-    // title: what the section is called in the node, 'Files' in a file location
     withDefaults(defineProps<{
         components: CanvasComponentRow[];
         title?: string;
@@ -22,7 +18,6 @@
         return UIStore.selectedEntityType === 'node' && !!component.viewNodeId && UIStore.selectedEntityId === component.viewNodeId;
     }
 
-    // Opens the details of the component in the details panel
     function selectComponent(component: CanvasComponentRow) {
         if (component.viewNodeId) UIStore.setSelectedEntity(component.viewNodeId, 'node');
     }
@@ -50,7 +45,7 @@
                 :title="getTypeLabel(component.type)"
                 @click.stop="UIStore.toggleComponentExpanded(component.id)"
             >
-                <!-- Edges to and from the component attach here: incoming on the left, outgoing on the right -->
+                <!-- Edges attach here: incoming left, outgoing right -->
                 <Handle
                     :id="getComponentHandleId(component.id, 'in')"
                     type="target"
@@ -98,7 +93,7 @@
                 />
             </div>
 
-            <!-- Script: what it takes in and what it produces, like the inputs and outputs of an application -->
+            <!-- Script: what it takes in and produces -->
             <div
                 v-if="UIStore.expandedComponentIds.has(component.id) && (component.inputs || component.outputs)"
                 class="script-information"
@@ -177,7 +172,7 @@
     background: #fffaf5;
 }
 
-/* An endpoint: where people use the information of the application */
+/* Endpoint */
 .component.endpoint {
     border-color: #ddd6fe;
     background: #faf5ff;
@@ -218,7 +213,7 @@
     box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.25);
 }
 
-/* Searching for information: the components that use it stand out, the others fade */
+/* Searching */
 .component.search-match {
     outline: 1px solid var(--p-primary-color);
     outline-offset: 1px;
@@ -372,7 +367,7 @@
     font-style: italic;
 }
 
-/* Script: inputs and outputs side by side, like in the application node */
+/* Script: inputs and outputs side by side */
 
 .script-information {
     display: grid;

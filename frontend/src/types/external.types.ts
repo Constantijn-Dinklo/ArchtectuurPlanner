@@ -1,8 +1,5 @@
 import type { ExternalKind } from "./resource.type";
 
-// An element outside the domain (company). It is a black box: we only know which information we send to it
-// (receives) and which information we read from it (provides), not what happens inside
-
 export const EXTERNAL_KINDS: { kind: ExternalKind, label: string, icon: string }[] = [
     { kind: 'unknown', label: 'Unknown', icon: 'pi pi-globe' },
     { kind: 'system', label: 'System', icon: 'pi pi-server' },
