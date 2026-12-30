@@ -20,8 +20,8 @@
 
     function getOtherEnds(side: 'writers' | 'readers') {
         const ids = new Set(side === 'writers'
-            ? informationFlowStore.getFlowsInto(props.fileId).map(flow => flow.source.resourceId)
-            : informationFlowStore.getFlowsOutOf(props.fileId).map(flow => flow.target.resourceId));
+            ? informationFlowStore.getFlowsInto(props.fileId).map(flow => flow.sourceInformationSection.resourceId)
+            : informationFlowStore.getFlowsOutOf(props.fileId).map(flow => flow.targetInformationSection.resourceId));
         ids.delete(props.fileId);
         return [...ids]
             .map(id => ({ id, label: partService.getPartLabel(id), icon: partService.getPart(id)?.icon ?? 'pi pi-box' }))

@@ -31,9 +31,9 @@ export function useDataSectionInformationService() {
         if (seen.has(entry.entryId)) return [];
         seen.add(entry.entryId);
         return getArrivingFlows(entry).flatMap(flow => {
-            if (flow.source.resourceId !== flow.target.resourceId) return [flow.source.resourceId];
-            const source = resourceStore.getEntry(flow.source.entryId);
-            return source ? getSenderIds(source, seen) : [];
+            if (flow.sourceInformationSection.resourceId !== flow.targetInformationSection.resourceId) return [flow.sourceInformationSection.resourceId];
+            const sourceEntry = resourceStore.getEntry(flow.sourceInformationSection.entryId);
+            return sourceEntry ? getSenderIds(sourceEntry, seen) : [];
         });
     }
 
@@ -63,7 +63,7 @@ export function useDataSectionInformationService() {
 
     function goesTo(entryId: string, to: DataSectionRef) {
         return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
-            flow.target.resourceId === to.resourceId && flow.target.dataSection === to.dataSection
+            flow.targetInformationSection.resourceId === to.resourceId && flow.targetInformationSection.dataSection === to.dataSection
         );
     }
 
@@ -77,11 +77,11 @@ export function useDataSectionInformationService() {
 
     async function addPicked(from: DataSectionRef, to: DataSectionRef, picked: Picked[]) {
         for (const { node, into, leaveOut } of picked) {
-            const source = { resourceId: from.resourceId, dataSection: from.dataSection, entryId: node.entryId };
+            const sourceInformationSection = { resourceId: from.resourceId, dataSection: from.dataSection, entryId: node.entryId };
             const parentEntryId = into?.entryId ? pickingService.getArrivalOf(into.entryId, to) : undefined;
             const isSaved = await resourceStore.addInformation(to.resourceId, to.dataSection, node.kind, {
                 [node.kind === 'field' ? 'informationFieldId' : 'informationObjectId']: node.informationId,
-                source,
+                sourceInformationSection,
                 parentEntryId,
                 leaveOut: leaveOut.map(left => left.entryId)
             });

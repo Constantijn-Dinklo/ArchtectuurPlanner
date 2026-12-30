@@ -20,10 +20,10 @@
     const isUnknown = computed(() => connection.value?.kind === 'unknown');
     const severity = computed(() => isUnknown.value ? getSeverity('unknownWay') : undefined);
     const label = computed(() => informationSourceService.describeFlowRoute(props.flow));
-    const prefix = computed(() => props.showSender ? `${resourceStore.getResource(props.flow.source.resourceId)?.name ?? 'Unknown'} ` : '');
+    const prefix = computed(() => props.showSender ? `${resourceStore.getResource(props.flow.sourceInformationSection.resourceId)?.name ?? 'Unknown'} ` : '');
 
     const candidates = computed(() =>
-        informationSourceService.getCarryingConnections(props.flow.source.resourceId, props.flow.target.resourceId)
+        informationSourceService.getCarryingConnections(props.flow.sourceInformationSection.resourceId, props.flow.targetInformationSection.resourceId)
     );
 
     // The browser shows the choice right away. When it is refused the flow does not change, so nothing is drawn again:

@@ -88,11 +88,11 @@ export function useInformationPickingService() {
         return picked.leaveOut.map(node => node.key.split('/').slice(1).join('/'));
     }
 
-    function getArrivalOf(sourceEntryId: string, target: { resourceId: string, dataSection: string }, connectionId?: string | null) {
+    function getArrivalOf(sourceEntryId: string, targetInformationSection: { resourceId: string, dataSection: string }, connectionId?: string | null) {
         return informationFlowStore.getFlowsOutOfEntry(sourceEntryId).find(flow =>
-            flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection &&
+            flow.targetInformationSection.resourceId === targetInformationSection.resourceId && flow.targetInformationSection.dataSection === targetInformationSection.dataSection &&
             (!connectionId || flow.connectionId === connectionId)
-        )?.target.entryId;
+        )?.targetInformationSection.entryId;
     }
 
     return { fromEntries, fromDefinitions, getLeftOutPaths, getArrivalOf };

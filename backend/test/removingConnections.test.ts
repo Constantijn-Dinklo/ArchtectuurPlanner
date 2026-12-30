@@ -31,12 +31,12 @@ describe('removing what connects two resources', () => {
         }).expect(201)).body.id as string;
     }
 
-    async function send(informationId: string, source: End, target: End, connectionId?: string) {
+    async function send(informationId: string, sourceInformationSection: End, targetInformationSection: End, connectionId?: string) {
         return await sendInformation(client, {
             kind: 'field',
             informationId,
-            source: { resourceId: source.id, dataSection: source.dataSection },
-            target: { resourceId: target.id, dataSection: target.dataSection },
+            sourceInformationSection: { resourceId: sourceInformationSection.id, dataSection: sourceInformationSection.dataSection },
+            targetInformationSection: { resourceId: targetInformationSection.id, dataSection: targetInformationSection.dataSection },
             connectionId
         });
     }

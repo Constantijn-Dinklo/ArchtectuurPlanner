@@ -16,8 +16,8 @@ export interface InformationFlow {
     kind: Kind;
     // The field or the object, depending on the kind
     informationId: string;
-    source: FlowEnd;
-    target: FlowEnd;
+    sourceInformationSection: FlowEnd;
+    targetInformationSection: FlowEnd;
 
     // Null inside one resource, and from an application to its own endpoint
     connectionId: string | null;
@@ -34,16 +34,16 @@ export type PickToSend =
     | PickedEntry & { type: 'comesFrom' };
 
 export interface PicksToSend {
-    source: DataSectionRef;
-    target: DataSectionRef;
+    sourceInformationSection: DataSectionRef;
+    targetInformationSection: DataSectionRef;
     // Without it: the connection between the two, made when there is none
     connectionId: string | null;
     picks: PickToSend[];
 }
 
 export interface ComesFrom {
-    target: FlowEnd;
-    source: DataSectionRef;
+    targetInformationSection: FlowEnd;
+    sourceInformationSection: DataSectionRef;
     connectionId: string | null;
     // Only for an undecided connection: the way it gets first
     way?: ChosenWay;
@@ -73,12 +73,12 @@ export const useInformationFlowStore = defineStore('informationFlow', () => {
             return map;
         });
     }
-    const byTarget = indexBy(flow => flow.target.resourceId);
-    const bySource = indexBy(flow => flow.source.resourceId);
+    const byTarget = indexBy(flow => flow.targetInformationSection.resourceId);
+    const bySource = indexBy(flow => flow.sourceInformationSection.resourceId);
     const byConnection = indexBy(flow => flow.connectionId);
     const byInformation = indexBy(flow => flow.informationId);
-    const byTargetEntry = indexBy(flow => flow.target.entryId);
-    const bySourceEntry = indexBy(flow => flow.source.entryId);
+    const byTargetEntry = indexBy(flow => flow.targetInformationSection.entryId);
+    const bySourceEntry = indexBy(flow => flow.sourceInformationSection.entryId);
 
     function getFlowsInto(resourceId: string) {
         return byTarget.value.get(resourceId) ?? [];

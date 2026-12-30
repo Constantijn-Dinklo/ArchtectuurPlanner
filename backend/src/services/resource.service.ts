@@ -266,8 +266,8 @@ export async function removeResourceFlows(user: User, resourceIds: string[]) {
     await InformationFlow.deleteMany({
         environmentId: user.environmentId,
         $or: [
-            { 'source.resourceId': { $in: resourceIds } },
-            { 'target.resourceId': { $in: resourceIds } }
+            { 'sourceInformationSection.resourceId': { $in: resourceIds } },
+            { 'targetInformationSection.resourceId': { $in: resourceIds } }
         ]
     });
 
@@ -308,7 +308,7 @@ export async function pushEntry(user: User, resourceId: string, dataSection: Dat
 }
 
 async function hasArrivingFlow(user: User, entry: IEntry) {
-    return !!(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId }));
+    return !!(await InformationFlow.exists({ environmentId: user.environmentId, 'targetInformationSection.entryId': entry.entryId }));
 }
 
 function getParentObjectEntry(resource: IResource, dataSection: DataSection, parentEntryId: string) {
@@ -371,7 +371,7 @@ async function removeEntry(user: User, resourceId: string, dataSection: DataSect
     await pullEntries(user, resourceId, dataSection, entryIds);
     await InformationFlow.deleteMany({
         environmentId: user.environmentId,
-        $or: [{ 'source.entryId': { $in: entryIds } }, { 'target.entryId': { $in: entryIds } }]
+        $or: [{ 'sourceInformationSection.entryId': { $in: entryIds } }, { 'targetInformationSection.entryId': { $in: entryIds } }]
     });
 }
 
@@ -379,14 +379,14 @@ async function removeEntry(user: User, resourceId: string, dataSection: DataSect
 export type InformationToAdd = { parentEntryId?: string | null } & (
     | { fieldName: string }
     | { objectName: string }
-    | { informationFieldId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string }
-    | { informationObjectId: string, source?: FlowEndToCreate, connectionId?: string | null, entryId?: string, leaveOut?: string[] }
+    | { informationFieldId: string, sourceInformationSection?: FlowEndToCreate, connectionId?: string | null, entryId?: string }
+    | { informationObjectId: string, sourceInformationSection?: FlowEndToCreate, connectionId?: string | null, entryId?: string, leaveOut?: string[] }
 );
 
 export async function addInformation(user: User, resourceId: string, dataSection: unknown, kind: Kind, information: InformationToAdd) {
     const resource = await getExistingResource(user, resourceId);
     const usedDataSection = checkDataSection(resource, dataSection, kind);
-    const isLinkingAgain = 'source' in information && !!information.source
+    const isLinkingAgain = 'sourceInformationSection' in information && !!information.sourceInformationSection
         && getEntries(resource, usedDataSection).some((entry) => entry.entryId.toString() === information.entryId);
     if(getDataSectionRule(resource.type, usedDataSection).onlyFlowsAdd && !isLinkingAgain) throw new Error("Only what is sent to it is added here, nothing can be added or moved by hand");
 
@@ -404,13 +404,13 @@ export async function addInformation(user: User, resourceId: string, dataSection
     else {
         informationId = 'informationFieldId' in information ? information.informationFieldId : information.informationObjectId;
         if(!informationId) throw new Error(`Choose the ${kind}`);
-        if(information.source) {
-            if(!DATA_SECTION_NAMES.includes(information.source.dataSection)) throw new Error("Choose the data section it comes from");
+        if(information.sourceInformationSection) {
+            if(!DATA_SECTION_NAMES.includes(information.sourceInformationSection.dataSection)) throw new Error("Choose the data section it comes from");
             await createFlow(user, {
                 kind,
                 informationId,
-                source: information.source,
-                target: { resourceId, dataSection: usedDataSection, entryId: information.entryId, parentEntryId },
+                sourceInformationSection: information.sourceInformationSection,
+                targetInformationSection: { resourceId, dataSection: usedDataSection, entryId: information.entryId, parentEntryId },
                 connectionId: information.connectionId ?? null,
                 leaveOut: getLeaveOut(information),
                 addToApi: !!information.entryId

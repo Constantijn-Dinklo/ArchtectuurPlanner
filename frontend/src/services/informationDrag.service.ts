@@ -22,26 +22,26 @@ export function useInformationDragService() {
         dragged.value = undefined;
     }
 
-    function canDrop(resourceId: string, dataSection: DataSection, target?: InformationItem) {
+    function canDrop(resourceId: string, dataSection: DataSection, targetItem?: InformationItem) {
         const from = dragged.value;
-        if (!from || from.resourceId !== resourceId || (target && target.kind !== 'object')) return false;
+        if (!from || from.resourceId !== resourceId || (targetItem && targetItem.kind !== 'object')) return false;
         if (from.dataSection !== dataSection) {
             const type = resourceStore.getResource(resourceId)?.type;
             return !!type && getInternalFlows(type).some(flow => flow.from === from.dataSection && flow.to === dataSection);
         }
-        const targetEntryId = target?.entries[0]!.entryId ?? null;
+        const targetEntryId = targetItem?.entries[0]!.entryId ?? null;
         const isItself = from.item.entries.some(({ entryId }) =>
             entryId === targetEntryId || resourceStore.getEntriesWithin(entryId).some(within => within.entryId === targetEntryId)
         );
         return !isItself && from.item.entries.some(entry => entry.parentEntryId !== targetEntryId);
     }
 
-    async function drop(resourceId: string, dataSection: DataSection, target?: InformationItem) {
+    async function drop(resourceId: string, dataSection: DataSection, targetItem?: InformationItem) {
         const from = dragged.value;
-        const allowed = canDrop(resourceId, dataSection, target);
+        const allowed = canDrop(resourceId, dataSection, targetItem);
         end();
         if (!from || !allowed) return;
-        const parentEntryId = target?.entries[0]!.entryId ?? null;
+        const parentEntryId = targetItem?.entries[0]!.entryId ?? null;
 
         if (from.dataSection === dataSection) {
             for (const entry of from.item.entries.filter(candidate => candidate.parentEntryId !== parentEntryId)) {
@@ -52,7 +52,7 @@ export function useInformationDragService() {
         const { kind, informationId, entries } = from.item;
         await resourceStore.addInformation(resourceId, dataSection, kind, {
             [kind === 'field' ? 'informationFieldId' : 'informationObjectId']: informationId,
-            source: { resourceId, dataSection: from.dataSection, entryId: entries[0]!.entryId },
+            sourceInformationSection: { resourceId, dataSection: from.dataSection, entryId: entries[0]!.entryId },
             parentEntryId
         });
     }

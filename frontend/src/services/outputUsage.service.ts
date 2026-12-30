@@ -8,7 +8,7 @@ export function useOutputUsageService() {
 
     function isUnusedEntry(resourceId: string, entry: Entry) {
         return ![entry, ...resourceStore.getEntriesWithin(entry.entryId)].some(({ entryId }) =>
-            informationFlowStore.getFlowsOutOfEntry(entryId).some(flow => flow.target.resourceId !== resourceId)
+            informationFlowStore.getFlowsOutOfEntry(entryId).some(flow => flow.targetInformationSection.resourceId !== resourceId)
         );
     }
 

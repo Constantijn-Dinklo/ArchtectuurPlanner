@@ -7,8 +7,8 @@ export interface IInformationFlow {
     kind: Kind;
     // The field or the object, depending on the kind
     informationId: Types.ObjectId;
-    source: IFlowEnd;
-    target: IFlowEnd;
+    sourceInformationSection: IFlowEnd;
+    targetInformationSection: IFlowEnd;
 
     // Null inside one resource, and from an application to its own endpoint
     connectionId: Types.ObjectId | null;
@@ -31,11 +31,11 @@ const InformationFlowSchema = new Schema<IInformationFlow>(
             type: Schema.Types.ObjectId,
             required: true
         },
-        source: {
+        sourceInformationSection: {
             type: FlowEndSchema,
             required: true
         },
-        target: {
+        targetInformationSection: {
             type: FlowEndSchema,
             required: true
         },

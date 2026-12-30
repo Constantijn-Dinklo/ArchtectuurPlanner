@@ -60,7 +60,7 @@ describe('sending everything that was picked', () => {
     }
 
     async function getArrivedAt({ entryId }: Entry) {
-        return (await getFlows()).find((flow) => flow.source.entryId === entryId).target.entryId as string;
+        return (await getFlows()).find((flow) => flow.sourceInformationSection.entryId === entryId).targetInformationSection.entryId as string;
     }
 
     async function getStored() {
@@ -74,8 +74,8 @@ describe('sending everything that was picked', () => {
 
     const send = (entry: Entry, more: { parentEntryId?: string, leaveOut?: string[] } = {}) => ({ type: 'send', ...entry, ...more });
 
-    function sendPicks(picks: object[], connectionId?: string, target: object = { resourceId: appB, dataSection: 'input' }) {
-        return client.post('/informationFlows/sendPicks', { source: { resourceId: appA, dataSection: 'output' }, target, connectionId, picks });
+    function sendPicks(picks: object[], connectionId?: string, targetInformationSection: object = { resourceId: appB, dataSection: 'input' }) {
+        return client.post('/informationFlows/sendPicks', { sourceInformationSection: { resourceId: appA, dataSection: 'output' }, targetInformationSection, connectionId, picks });
     }
 
     async function expectRefused(request: () => ReturnType<typeof sendPicks>, reason: RegExp) {
@@ -198,8 +198,8 @@ describe('sending everything that was picked', () => {
             const flows = await getFlows();
             expect(flows).toHaveLength(4);
             expect(flows.every((flow) => flow.connectionId === byHand)).toBe(true);
-            expect(flows.find((flow) => flow.target.entryId === phoneHere.entryId).source.entryId).toBe(phone.entryId);
-            expect(flows.map((flow) => flow.target.entryId)).toEqual(expect.arrayContaining([formHere.entryId, streetHere.entryId]));
+            expect(flows.find((flow) => flow.targetInformationSection.entryId === phoneHere.entryId).sourceInformationSection.entryId).toBe(phone.entryId);
+            expect(flows.map((flow) => flow.targetInformationSection.entryId)).toEqual(expect.arrayContaining([formHere.entryId, streetHere.entryId]));
         });
 
         it('links again through an api that does not carry it yet, and adds it to the api', async () => {
@@ -212,8 +212,8 @@ describe('sending everything that was picked', () => {
             const { apis, flows } = await getStored();
             expect(apis.find((api: any) => api.id === apiId).information).toEqual([expect.objectContaining({ informationId: email.informationId })]);
             expect(flows).toEqual([expect.objectContaining({
-                source: expect.objectContaining({ entryId: email.entryId }),
-                target: expect.objectContaining({ entryId: emailHere.entryId }),
+                sourceInformationSection: expect.objectContaining({ entryId: email.entryId }),
+                targetInformationSection: expect.objectContaining({ entryId: emailHere.entryId }),
                 connectionId: throughApi
             })]);
         });
@@ -343,18 +343,18 @@ describe('sending everything that was picked', () => {
         ['file', 'fileLocation', 'file']
     ])('to a %s, without a chosen connection', (type, holderType, connectionKind) => {
         let holder: string;
-        let target: { resourceId: string, dataSection: string };
+        let targetInformationSection: { resourceId: string, dataSection: string };
 
         beforeEach(async () => {
             holder = await addResource(holderType, 'Storage');
-            target = { resourceId: await addResource(type, 'Customers', holder), dataSection: 'contains' };
+            targetInformationSection = { resourceId: await addResource(type, 'Customers', holder), dataSection: 'contains' };
         });
 
         it('goes through the connection of what it is in, made by the first pick', async () => {
             const email = await addOutput('field', 'email');
             const phone = await addOutput('field', 'phone');
 
-            await sendPicks([send(email), send(phone)], undefined, target).expect(201);
+            await sendPicks([send(email), send(phone)], undefined, targetInformationSection).expect(201);
 
             const { connections, flows } = await getStored();
             expect(connections).toEqual([expect.objectContaining({
@@ -363,7 +363,7 @@ describe('sending everything that was picked', () => {
                 targetResource: expect.objectContaining({ id: holder })
             })]);
             expect(flows.map((flow) => flow.connectionId)).toEqual([connections[0].id, connections[0].id]);
-            expect(await getTree(target.resourceId, 'contains')).toEqual({ email: {}, phone: {} });
+            expect(await getTree(targetInformationSection.resourceId, 'contains')).toEqual({ email: {}, phone: {} });
         });
 
         it('a pick sees what the ones before it did: the same field arrives at one entry', async () => {
@@ -372,11 +372,11 @@ describe('sending everything that was picked', () => {
             await client.post(`/resources/${appA}/information/output/fields`, { informationField: { informationFieldId: email.informationId, parentEntryId: form.entryId } }).expect(201);
             const inForm = (await getEntries(appA, 'output')).find((entry) => entry.parentEntryId === form.entryId);
 
-            await sendPicks([send(email), send({ ...email, entryId: inForm.entryId })], undefined, target).expect(201);
+            await sendPicks([send(email), send({ ...email, entryId: inForm.entryId })], undefined, targetInformationSection).expect(201);
 
-            const [column, ...others] = await getEntries(target.resourceId, 'contains');
+            const [column, ...others] = await getEntries(targetInformationSection.resourceId, 'contains');
             expect(others).toEqual([]);
-            expect((await getFlows()).map((flow) => flow.target.entryId)).toEqual([column.entryId, column.entryId]);
+            expect((await getFlows()).map((flow) => flow.targetInformationSection.entryId)).toEqual([column.entryId, column.entryId]);
         });
     });
 

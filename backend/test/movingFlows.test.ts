@@ -54,8 +54,8 @@ describe('moving information to another connection', () => {
         return await sendInformation(client, {
             kind,
             informationId,
-            source: { resourceId: appA, dataSection: 'output', entryId },
-            target: { resourceId: appB, dataSection: 'input' },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input' },
             connectionId
         });
     }
@@ -109,7 +109,7 @@ describe('moving information to another connection', () => {
         const { form, email } = await addForm();
         const emailFlow = await send(email, byHand);
         const formFlow = await send(form, byHand);
-        await client.patch(`/resources/${appB}/information/input/${emailFlow.target.entryId}`, { parentEntryId: formFlow.target.entryId }).expect(200);
+        await client.patch(`/resources/${appB}/information/input/${emailFlow.targetInformationSection.entryId}`, { parentEntryId: formFlow.targetInformationSection.entryId }).expect(200);
 
         await move(formFlow.id, unknown).expect(200);
 

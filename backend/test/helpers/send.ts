@@ -8,17 +8,17 @@ interface End {
 interface Sending {
     kind: string;
     informationId: string;
-    source: End & { entryId?: string };
-    target: End & { parentEntryId?: string };
+    sourceInformationSection: End & { entryId?: string };
+    targetInformationSection: End & { parentEntryId?: string };
     connectionId?: string;
 }
 
-export async function sendInformation(client: TestClient, { kind, informationId, source, target, connectionId }: Sending) {
-    const { parentEntryId, ...to } = target;
-    const { entryId = await findEntryId(client, source, informationId), ...from } = source;
+export async function sendInformation(client: TestClient, { kind, informationId, sourceInformationSection, targetInformationSection, connectionId }: Sending) {
+    const { parentEntryId, ...to } = targetInformationSection;
+    const { entryId = await findEntryId(client, sourceInformationSection, informationId), ...from } = sourceInformationSection;
     const flows = (await client.post('/informationFlows/sendPicks', {
-        source: from,
-        target: to,
+        sourceInformationSection: from,
+        targetInformationSection: to,
         connectionId,
         picks: [{ type: 'send', kind, informationId, entryId, parentEntryId }]
     }).expect(201)).body;

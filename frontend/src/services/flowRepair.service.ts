@@ -23,7 +23,7 @@ import { useDataSectionInformationService } from "./dataSectionInformation.servi
 export interface FlowRepair {
     key: string;
     label: string;
-    source: DataSectionRef & { entryId: string };
+    sourceInformationSection: DataSectionRef & { entryId: string };
     connectionId: string | null;
 }
 
@@ -31,7 +31,7 @@ export interface FlowRepair {
 export interface FlowSender {
     key: string;
     label: string;
-    source: DataSectionRef;
+    sourceInformationSection: DataSectionRef;
     connectionId: string | null;
     way?: ChosenWay;
 }
@@ -89,22 +89,22 @@ export function useFlowRepairService() {
         return `${describeSection(resourceId, dataSection)}${hint ? `, ${hint}` : ''}${way}`;
     }
 
-    function alreadySends(entryId: string, target: DataSectionRef, connection?: Connection) {
+    function alreadySends(entryId: string, targetInformationSection: DataSectionRef, connection?: Connection) {
         return informationFlowStore.getFlowsOutOfEntry(entryId).some(flow =>
             flow.connectionId === (connection?.id ?? null) &&
-            flow.target.resourceId === target.resourceId && flow.target.dataSection === target.dataSection
+            flow.targetInformationSection.resourceId === targetInformationSection.resourceId && flow.targetInformationSection.dataSection === targetInformationSection.dataSection
         );
     }
 
-    function toRepairs(place: Place, entry: Entry, target: DataSectionRef): FlowRepair[] {
+    function toRepairs(place: Place, entry: Entry, targetInformationSection: DataSectionRef): FlowRepair[] {
         const { resourceId, dataSection, connection } = place;
         const entries = getHoldingEntries(resourceId, dataSection, entry.informationId)
-            .filter(({ entryId }) => !alreadySends(entryId, target, connection))
+            .filter(({ entryId }) => !alreadySends(entryId, targetInformationSection, connection))
             .filter(() => !connection || getConnectionKindRule(connection.kind).carriesInformation);
         return entries.map((holding) => ({
             key: `${holding.entryId}:${connection?.id ?? ''}`,
             label: describePlace(place, getEntryHint(resourceId, dataSection, holding)),
-            source: { resourceId, dataSection, entryId: holding.entryId },
+            sourceInformationSection: { resourceId, dataSection, entryId: holding.entryId },
             connectionId: connection?.id ?? null
         }));
     }
@@ -117,7 +117,7 @@ export function useFlowRepairService() {
         const toSender = (way?: ChosenWay): FlowSender => ({
             key: `${resourceId}:${dataSection}:${connection?.id ?? ''}:${way ? getWayKey(way) : ''}`,
             label: describePlace({ ...place, way }),
-            source: { resourceId, dataSection },
+            sourceInformationSection: { resourceId, dataSection },
             connectionId: connection?.id ?? null,
             way
         });
@@ -160,19 +160,19 @@ export function useFlowRepairService() {
 
     function getWhereFrom(resourceId: string, dataSection: DataSection, entry: Entry): WhereFrom {
         const places = getPlaces(resourceId, dataSection);
-        const target = { resourceId, dataSection };
+        const targetInformationSection = { resourceId, dataSection };
         return {
-            repairs: places.flatMap(place => toRepairs(place, entry, target)),
+            repairs: places.flatMap(place => toRepairs(place, entry, targetInformationSection)),
             senders: places.flatMap(place => toSenders(place, entry))
         };
     }
 
-    function findFrom(target: DataSectionRef, entry: Entry, source: DataSectionRef, connectionId: string | null): FromThere | undefined {
-        const places = getPlaces(target.resourceId, target.dataSection).filter(place =>
-            place.resourceId === source.resourceId && place.dataSection === source.dataSection &&
+    function findFrom(targetInformationSection: DataSectionRef, entry: Entry, sourceInformationSection: DataSectionRef, connectionId: string | null): FromThere | undefined {
+        const places = getPlaces(targetInformationSection.resourceId, targetInformationSection.dataSection).filter(place =>
+            place.resourceId === sourceInformationSection.resourceId && place.dataSection === sourceInformationSection.dataSection &&
             (connectionId ? place.connection?.id === connectionId : true)
         );
-        const repair = places.flatMap(place => toRepairs(place, entry, target))[0];
+        const repair = places.flatMap(place => toRepairs(place, entry, targetInformationSection))[0];
         if (repair) return { type: 'repair', ...repair };
         const sender = places.flatMap(place => toSenders(place, entry)).find(sender => connectionId || !sender.way);
         return sender && { type: 'sender', ...sender };
@@ -183,7 +183,7 @@ export function useFlowRepairService() {
         await resourceStore.addInformation(resourceId, dataSection, entry.kind, {
             [idKey]: entry.informationId,
             entryId: entry.entryId,
-            source: chosen.source,
+            sourceInformationSection: chosen.sourceInformationSection,
             connectionId: chosen.connectionId
         });
         await apiStore.fetchApis();
@@ -191,8 +191,8 @@ export function useFlowRepairService() {
 
     function comeFrom(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowSender) {
         return informationFlowStore.comeFrom({
-            target: { resourceId, dataSection, entryId: entry.entryId },
-            source: chosen.source,
+            targetInformationSection: { resourceId, dataSection, entryId: entry.entryId },
+            sourceInformationSection: chosen.sourceInformationSection,
             connectionId: chosen.connectionId,
             way: chosen.way
         });

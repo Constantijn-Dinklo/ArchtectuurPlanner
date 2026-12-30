@@ -29,13 +29,13 @@ describe('an entry that arrives from more than one place', () => {
         await connect(appA);
         const fromC = await connect(appC);
 
-        const target = { resourceId: appB, dataSection: 'input' };
-        const first = await sendInformation(client, { kind: 'field', informationId: email.id, source: { resourceId: appA, dataSection: 'output' }, target });
+        const targetInformationSection = { resourceId: appB, dataSection: 'input' };
+        const first = await sendInformation(client, { kind: 'field', informationId: email.id, sourceInformationSection: { resourceId: appA, dataSection: 'output' }, targetInformationSection });
         await client.post(`/resources/${appB}/information/input/fields`, {
             informationField: {
                 informationFieldId: email.id,
-                entryId: first.target.entryId,
-                source: { resourceId: appC, dataSection: 'output' },
+                entryId: first.targetInformationSection.entryId,
+                sourceInformationSection: { resourceId: appC, dataSection: 'output' },
                 connectionId: fromC
             }
         }).expect(201);
@@ -49,7 +49,7 @@ describe('an entry that arrives from more than one place', () => {
 
     async function getSendersInto(entryId: string) {
         const flows = (await client.get('/informationFlows').expect(200)).body;
-        return flows.filter((flow: any) => flow.target.entryId === entryId).map((flow: any) => flow.source.resourceId);
+        return flows.filter((flow: any) => flow.targetInformationSection.entryId === entryId).map((flow: any) => flow.sourceInformationSection.resourceId);
     }
 
     it('has one entry that both flows go into', async () => {
@@ -58,7 +58,7 @@ describe('an entry that arrives from more than one place', () => {
         const input = await getInput(appB);
         expect(input).toHaveLength(1);
         expect((await getSendersInto(input[0].entryId)).sort()).toEqual([appA, appC].sort());
-        expect(first.target.entryId).toBe(input[0].entryId);
+        expect(first.targetInformationSection.entryId).toBe(input[0].entryId);
     });
 
     it('keeps the entry when one of the flows is removed', async () => {

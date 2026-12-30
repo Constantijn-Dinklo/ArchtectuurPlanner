@@ -7,7 +7,7 @@ export type AddInformationFieldRequest =
       }
     | {
           informationFieldId: string;
-          source: DataSectionRef;
+          sourceInformationSection: DataSectionRef;
           connectionId?: string | null;
       };
 

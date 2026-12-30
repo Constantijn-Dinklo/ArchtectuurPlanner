@@ -31,8 +31,8 @@ describe('what an api carries', () => {
         await sendInformation(client, {
             kind: 'field',
             informationId: test.id,
-            source: { resourceId: app1, dataSection: 'output' },
-            target: { resourceId: app2, dataSection: 'input' }
+            sourceInformationSection: { resourceId: app1, dataSection: 'output' },
+            targetInformationSection: { resourceId: app2, dataSection: 'input' }
         });
 
         await client.delete(`/apis/${api.id}/information/${carried[0].entryId}`).expect(200);
@@ -40,6 +40,6 @@ describe('what an api carries', () => {
         const input = await getInput(app2);
         expect(input).toEqual([expect.objectContaining({ kind: 'field', informationId: test.id })]);
         const flows = (await client.get('/informationFlows').expect(200)).body;
-        expect(flows.filter((flow: any) => flow.target.entryId === input[0].entryId)).toEqual([]);
+        expect(flows.filter((flow: any) => flow.targetInformationSection.entryId === input[0].entryId)).toEqual([]);
     });
 });

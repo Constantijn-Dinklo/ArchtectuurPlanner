@@ -90,7 +90,7 @@ export function useInformationProblemsService() {
         }
 
         for (const flow of arrivingFlows.filter(flow => !informationTransferService.isSentByApi(flow))) {
-            const senderName = resourceStore.getResource(flow.source.resourceId)?.name ?? 'another part';
+            const senderName = resourceStore.getResource(flow.sourceInformationSection.resourceId)?.name ?? 'another part';
             problems.push(toProblem('notCarried', `Sent from ${senderName} through an API that does not send it`));
         }
 
@@ -188,7 +188,7 @@ export function useInformationProblemsService() {
         };
         for (const flow of informationFlowStore.flows) {
             const kind = getWayProblem(flow);
-            if (kind) getOnArrow(flow.source.resourceId, flow.target.resourceId)[kind].push(flow);
+            if (kind) getOnArrow(flow.sourceInformationSection.resourceId, flow.targetInformationSection.resourceId)[kind].push(flow);
         }
         const usedConnectionIds = new Set(informationFlowStore.flows.map(flow => flow.connectionId));
         for (const connection of connectionStore.connections) {

@@ -16,24 +16,24 @@ export function useFlowItemsService() {
     const resourceStore = useResourceStore();
 
     function getCarryingFlow(flow: InformationFlow) {
-        const from = resourceStore.getEntry(flow.source.entryId)?.parentEntryId;
-        const to = resourceStore.getEntry(flow.target.entryId)?.parentEntryId;
+        const from = resourceStore.getEntry(flow.sourceInformationSection.entryId)?.parentEntryId;
+        const to = resourceStore.getEntry(flow.targetInformationSection.entryId)?.parentEntryId;
         if (!from || !to) return undefined;
         return informationFlowStore.getFlowsOutOfEntry(from)
-            .find(candidate => candidate.target.entryId === to && candidate.connectionId === flow.connectionId);
+            .find(candidate => candidate.targetInformationSection.entryId === to && candidate.connectionId === flow.connectionId);
     }
 
     function getObjectsAlong(sourceEntryId: string, targetParentId: string | null | undefined, connectionId: string | null): InformationPath {
         const from = resourceStore.getEntry(sourceEntryId)?.parentEntryId;
         if (!from || !targetParentId) return [];
         const along = informationFlowStore.getFlowsOutOfEntry(from)
-            .find(candidate => candidate.target.entryId === targetParentId && candidate.connectionId === connectionId);
+            .find(candidate => candidate.targetInformationSection.entryId === targetParentId && candidate.connectionId === connectionId);
         return along ? getFlowPath(along) : [];
     }
 
     function getFlowPath(flow: InformationFlow): InformationPath {
-        const targetParentId = resourceStore.getEntry(flow.target.entryId)?.parentEntryId;
-        return [...getObjectsAlong(flow.source.entryId, targetParentId, flow.connectionId), { kind: flow.kind, informationId: flow.informationId }];
+        const targetParentId = resourceStore.getEntry(flow.targetInformationSection.entryId)?.parentEntryId;
+        return [...getObjectsAlong(flow.sourceInformationSection.entryId, targetParentId, flow.connectionId), { kind: flow.kind, informationId: flow.informationId }];
     }
 
     function getFlowItems(flows: InformationFlow[]): FlowItem[] {

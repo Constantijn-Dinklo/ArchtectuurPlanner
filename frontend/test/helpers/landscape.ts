@@ -94,8 +94,8 @@ export function createLandscape() {
             id: newId('flow'),
             kind: from.kind,
             informationId: from.informationId,
-            source: { ...places.get(from.entryId)!, entryId: from.entryId },
-            target: { ...places.get(to.entryId)!, entryId: to.entryId },
+            sourceInformationSection: { ...places.get(from.entryId)!, entryId: from.entryId },
+            targetInformationSection: { ...places.get(to.entryId)!, entryId: to.entryId },
             connectionId
         });
     }

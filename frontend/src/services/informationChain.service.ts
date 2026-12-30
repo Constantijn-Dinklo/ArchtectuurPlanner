@@ -32,8 +32,8 @@ export interface ChainStep {
 }
 
 export interface ChainEdge {
-    source: ChainStep;
-    target: ChainStep;
+    sourceStep: ChainStep;
+    targetStep: ChainStep;
     // Empty when the information travels on its own
     carriedByObjectIds: string[];
     // The source has to reach the target, but it is not known how
@@ -146,14 +146,14 @@ export function useInformationChainService() {
 
         const steps = new Map<string, ChainStep>();
         edges.forEach(edge => {
-            steps.set(stepKey(edge.source), edge.source);
-            steps.set(stepKey(edge.target), edge.target);
+            steps.set(stepKey(edge.sourceStep), edge.sourceStep);
+            steps.set(stepKey(edge.targetStep), edge.targetStep);
         });
 
         const holderSteps = holders.map(holderToStep);
         const sourceStep = source && resourceStore.getResource(source.resourceId) ? getSourceStep(source, id) : undefined;
         const flowEdges = sourceStep ? toSourceFlow(edges, sourceStep) : edges;
-        const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.source), stepKey(edge.target)]));
+        const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.sourceStep), stepKey(edge.targetStep)]));
         const ownInputKey = sourceStep?.side === 'output' ? stepKey({ resourceId: sourceStep.resourceId, side: 'input' }) : undefined;
 
         const looseSteps = new Map<string, ChainStep>();
@@ -163,7 +163,7 @@ export function useInformationChainService() {
         looseSteps.forEach((step, key) => steps.set(key, step));
 
         const unconnectedSteps = sourceStep ? getUnconnectedSteps(sourceStep, flowEdges, [...looseSteps.values()]) : [];
-        const unconnectedEdges: ChainEdge[] = unconnectedSteps.map(target => ({ source: sourceStep!, target, carriedByObjectIds: [], unconnected: true }));
+        const unconnectedEdges: ChainEdge[] = unconnectedSteps.map(targetStep => ({ sourceStep: sourceStep!, targetStep, carriedByObjectIds: [], unconnected: true }));
 
         const problems: ChainProblem[] = [
             ...knownProblems,
@@ -209,14 +209,14 @@ export function useInformationChainService() {
     }
 
     function toSourceFlow(edges: ChainEdge[], sourceStep: ChainStep): ChainEdge[] {
-        const flow = edges.filter(edge => stepKey(edge.source) !== stepKey(edge.target));
+        const flow = edges.filter(edge => stepKey(edge.sourceStep) !== stepKey(edge.targetStep));
         if (sourceStep.side !== 'output') return flow;
 
         const sourceKey = stepKey(sourceStep);
         const inputKey = stepKey({ resourceId: sourceStep.resourceId, side: 'input' });
-        const isOwnInput = !flow.some(edge => stepKey(edge.target) === inputKey) &&
-            flow.every(edge => stepKey(edge.source) !== inputKey || stepKey(edge.target) === sourceKey);
-        return isOwnInput ? flow.filter(edge => stepKey(edge.source) !== inputKey) : flow;
+        const isOwnInput = !flow.some(edge => stepKey(edge.targetStep) === inputKey) &&
+            flow.every(edge => stepKey(edge.sourceStep) !== inputKey || stepKey(edge.targetStep) === sourceKey);
+        return isOwnInput ? flow.filter(edge => stepKey(edge.sourceStep) !== inputKey) : flow;
     }
 
     // Steps that only a loop leads to have no first step, so the first of them that is left is used
@@ -225,10 +225,10 @@ export function useInformationChainService() {
         const next = new Map<string, string[]>();
         const hasIncoming = new Set<string>();
         for (const edge of edges) {
-            steps.set(stepKey(edge.source), edge.source);
-            steps.set(stepKey(edge.target), edge.target);
-            hasIncoming.add(stepKey(edge.target));
-            next.set(stepKey(edge.source), [...(next.get(stepKey(edge.source)) ?? []), stepKey(edge.target)]);
+            steps.set(stepKey(edge.sourceStep), edge.sourceStep);
+            steps.set(stepKey(edge.targetStep), edge.targetStep);
+            hasIncoming.add(stepKey(edge.targetStep));
+            next.set(stepKey(edge.sourceStep), [...(next.get(stepKey(edge.sourceStep)) ?? []), stepKey(edge.targetStep)]);
         }
 
         const reached = new Set<string>();
@@ -254,7 +254,7 @@ export function useInformationChainService() {
     // ---- Edges ----
 
     function withoutLoops(edges: ChainEdge[]) {
-        return edges.filter(edge => stepKey(edge.source) !== stepKey(edge.target));
+        return edges.filter(edge => stepKey(edge.sourceStep) !== stepKey(edge.targetStep));
     }
 
     function getEdges(flows: InformationFlow[]): ChainEdge[] {
@@ -275,13 +275,13 @@ export function useInformationChainService() {
         const toStep = (end: FlowEnd) => resourceStore.getResource(end.resourceId)?.type === 'application'
             ? toSideStep(end.resourceId, end.dataSection as 'input' | 'output', end.entryId)
             : getPartStep(end.resourceId);
-        const source = toStep(flow.source);
-        const target = toStep(flow.target);
+        const sourceStep = toStep(flow.sourceInformationSection);
+        const targetStep = toStep(flow.targetInformationSection);
 
         const connection = connectionStore.getConnection(flow.connectionId);
         return {
-            source,
-            target,
+            sourceStep,
+            targetStep,
             carriedByObjectIds: carriedByObjectId ? [carriedByObjectId] : [],
             apiIds: connection?.kind === 'api' ? [connection.apiId] : []
         };
@@ -317,11 +317,11 @@ export function useInformationChainService() {
         const linkApiIds = new Map<string, Set<string>>();
 
         for (const edge of edges) {
-            const sourceKey = stepKey(edge.source);
-            const targetKey = stepKey(edge.target);
+            const sourceKey = stepKey(edge.sourceStep);
+            const targetKey = stepKey(edge.targetStep);
 
-            steps.set(sourceKey, edge.source);
-            steps.set(targetKey, edge.target);
+            steps.set(sourceKey, edge.sourceStep);
+            steps.set(targetKey, edge.targetStep);
             hasIncoming.add(targetKey);
 
             const targets = next.get(sourceKey) ?? [];
@@ -364,14 +364,14 @@ export function useInformationChainService() {
             visited.add(key);
             const currentPath = [...path, key];
             // Stop at steps that are already in the path, so a loop does not go on forever
-            const targets = (next.get(key) ?? []).filter(target => !currentPath.includes(target));
+            const targets = (next.get(key) ?? []).filter(targetKey => !currentPath.includes(targetKey));
 
             if (targets.length === 0) {
                 chains.push(toChain(currentPath));
                 return;
             }
-            for (const target of targets) {
-                walk(target, currentPath);
+            for (const targetKey of targets) {
+                walk(targetKey, currentPath);
             }
         }
 
@@ -497,13 +497,13 @@ export function useInformationChainService() {
 
         const missingAt = new Set<string>();
         for (const flow of flows) {
-            const isForwarded = flow.source.resourceId === flow.target.resourceId;
+            const isForwarded = flow.sourceInformationSection.resourceId === flow.targetInformationSection.resourceId;
             const has = isForwarded
-                ? holders.some(holder => getPartId(holder) === flow.source.resourceId && holder.role === 'input')
-                : partProvides(holders, flow.source.resourceId);
+                ? holders.some(holder => getPartId(holder) === flow.sourceInformationSection.resourceId && holder.role === 'input')
+                : partProvides(holders, flow.sourceInformationSection.resourceId);
             if (has) continue;
 
-            const step = flowToEdge(flow).source;
+            const step = flowToEdge(flow).sourceStep;
             const key = stepKey(step);
             if (missingAt.has(key)) continue;
             missingAt.add(key);

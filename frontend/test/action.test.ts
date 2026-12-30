@@ -147,8 +147,8 @@ describe('the time limit of a request', () => {
 
 describe('"comes from"', () => {
     const request = {
-        target: { resourceId: 'app-b', dataSection: 'input' as const, entryId: 'entry' },
-        source: { resourceId: 'app-a', dataSection: 'output' as const },
+        targetInformationSection: { resourceId: 'app-b', dataSection: 'input' as const, entryId: 'entry' },
+        sourceInformationSection: { resourceId: 'app-a', dataSection: 'output' as const },
         connectionId: null
     };
 
@@ -166,8 +166,8 @@ describe('"comes from"', () => {
 
 describe('sending what was picked', () => {
     const toSend = {
-        source: { resourceId: 'app-a', dataSection: 'output' as const },
-        target: { resourceId: 'app-b', dataSection: 'input' as const },
+        sourceInformationSection: { resourceId: 'app-a', dataSection: 'output' as const },
+        targetInformationSection: { resourceId: 'app-b', dataSection: 'input' as const },
         connectionId: 'connection',
         picks: [
             { type: 'send' as const, kind: 'field' as const, informationId: 'email', entryId: 'entry-1' },

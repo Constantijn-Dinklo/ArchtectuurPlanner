@@ -89,7 +89,7 @@
         }
 
         function addFlow(flow: InformationFlow) {
-            const otherId = getOtherId(flow.source.resourceId, flow.target.resourceId);
+            const otherId = getOtherId(flow.sourceInformationSection.resourceId, flow.targetInformationSection.resourceId);
             if (!otherId) return;
             getConnectionEnd(otherId, connectionStore.getConnection(flow.connectionId)).flows.push(flow);
         }
@@ -122,12 +122,12 @@
         const flowEnds = getFlowEnds(end.resourceId);
         if (!flowEnds) return [];
         const api = end.apiId ? apiStore.getApi(end.apiId) : undefined;
-        const receiverType = partService.getPart(flowEnds.target.resourceId)?.type;
-        return pickingService.fromEntries(resourceStore.getLooseEntries(flowEnds.source.resourceId, flowEnds.source.dataSection), {
-            isPresent: entry => (end as FlowEnd).flows.some(flow => flow.source.entryId === entry.entryId),
+        const receiverType = partService.getPart(flowEnds.targetInformationSection.resourceId)?.type;
+        return pickingService.fromEntries(resourceStore.getLooseEntries(flowEnds.sourceInformationSection.resourceId, flowEnds.sourceInformationSection.dataSection), {
+            isPresent: entry => (end as FlowEnd).flows.some(flow => flow.sourceInformationSection.entryId === entry.entryId),
             allows: end.apiId ? path => carries(api, path) : undefined,
             fieldsOnly: !!receiverType && receivesOnlyFields(receiverType),
-            hint: entry => getEntryHint(flowEnds.source.resourceId, flowEnds.source.dataSection, entry)
+            hint: entry => getEntryHint(flowEnds.sourceInformationSection.resourceId, flowEnds.sourceInformationSection.dataSection, entry)
         });
     }
 
@@ -208,8 +208,8 @@
         const targetDataSection = targetType && getReceivingDataSection(targetType);
         if (!sourceDataSection || !targetDataSection) return undefined;
         return {
-            source: { resourceId: sourceResourceId, dataSection: sourceDataSection },
-            target: { resourceId: targetResourceId, dataSection: targetDataSection }
+            sourceInformationSection: { resourceId: sourceResourceId, dataSection: sourceDataSection },
+            targetInformationSection: { resourceId: targetResourceId, dataSection: targetDataSection }
         };
     }
 
@@ -224,7 +224,7 @@
                 ...picked.map((pick): PickToSend => ({
                     type: 'send',
                     ...toPickedEntry(pick.node),
-                    parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.target, end.connectionId) : undefined,
+                    parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.targetInformationSection, end.connectionId) : undefined,
                     leaveOut: pick.leaveOut.map(left => left.entryId!)
                 })),
                 ...pickedExtra.map(({ node }): PickToSend => {
@@ -241,17 +241,17 @@
     function getBroughtFromThereGroup(end: ConnectionEnd): PickGroup | undefined {
         const flowEnds = isIncoming.value ? getFlowEnds(end.resourceId) : undefined;
         if (!flowEnds) return undefined;
-        const { target } = flowEnds;
+        const { targetInformationSection } = flowEnds;
         const found = new Map<string, ReturnType<typeof getHowFromThere>>();
         const howFromThere = (entry: Entry) => {
             if (!found.has(entry.entryId)) found.set(entry.entryId, getArrivingFlows(entry).length ? undefined : getHowFromThere(end, entry));
             return found.get(entry.entryId);
         };
-        const nodes = pickingService.fromEntries(resourceStore.getLooseEntries(target.resourceId, target.dataSection), {
+        const nodes = pickingService.fromEntries(resourceStore.getLooseEntries(targetInformationSection.resourceId, targetInformationSection.dataSection), {
             isPresent: () => false,
             allowsEntry: entry => !!howFromThere(entry),
             hint: entry => [
-                entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry),
+                entry.parentEntryId ? undefined : getEntryHint(targetInformationSection.resourceId, targetInformationSection.dataSection, entry),
                 howFromThere(entry) && (howFromThere(entry) === 'linkAgain' ? 'link again' : 'comes from')
             ].filter(Boolean).join(', ') || undefined
         });
@@ -260,7 +260,7 @@
 
     function getHowFromThere(end: ConnectionEnd, entry: Entry): 'linkAgain' | 'comesFrom' | undefined {
         const flowEnds = getFlowEnds(end.resourceId);
-        const found = flowEnds && flowRepairService.findFrom(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
+        const found = flowEnds && flowRepairService.findFrom(flowEnds.targetInformationSection, entry, flowEnds.sourceInformationSection, end.connectionId ?? null);
         return found && (found.type === 'repair' ? 'linkAgain' : 'comesFrom');
     }
 

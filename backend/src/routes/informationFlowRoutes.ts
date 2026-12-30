@@ -59,11 +59,11 @@ router.post('/sendPicks', async (req: AuthenticatedRequest, res: Response) => {
         const user = getUser(req);
         const { connectionId, picks } = req.body;
         if(!Array.isArray(picks) || !picks.length) throw new Error("Choose the information to send");
-        const source = getEnd(req.body.source);
-        const target = getEnd(req.body.target);
+        const sourceInformationSection = getEnd(req.body.sourceInformationSection);
+        const targetInformationSection = getEnd(req.body.targetInformationSection);
         const toSend = {
-            source: { resourceId: source.resourceId, dataSection: source.dataSection },
-            target: { resourceId: target.resourceId, dataSection: target.dataSection },
+            sourceInformationSection: { resourceId: sourceInformationSection.resourceId, dataSection: sourceInformationSection.dataSection },
+            targetInformationSection: { resourceId: targetInformationSection.resourceId, dataSection: targetInformationSection.dataSection },
             connectionId: typeof connectionId === 'string' ? connectionId : null,
             picks: picks.map(getPick)
         };
@@ -83,13 +83,13 @@ function getWay(value: any): ChosenWay | null {
 
 router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
     try {
-        const target = getEnd(req.body.target);
-        if(!target.entryId) throw new Error("Choose the information it is about");
-        const { resourceId, dataSection } = getEnd(req.body.source);
+        const targetInformationSection = getEnd(req.body.targetInformationSection);
+        if(!targetInformationSection.entryId) throw new Error("Choose the information it is about");
+        const { resourceId, dataSection } = getEnd(req.body.sourceInformationSection);
         const user = getUser(req);
         const comesFrom = {
-            target: { resourceId: target.resourceId, dataSection: target.dataSection, entryId: target.entryId },
-            source: { resourceId, dataSection },
+            targetInformationSection: { resourceId: targetInformationSection.resourceId, dataSection: targetInformationSection.dataSection, entryId: targetInformationSection.entryId },
+            sourceInformationSection: { resourceId, dataSection },
             connectionId: typeof req.body.connectionId === 'string' ? req.body.connectionId : null,
             way: getWay(req.body.way)
         };

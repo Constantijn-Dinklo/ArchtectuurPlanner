@@ -56,8 +56,8 @@ describe('information that comes from somewhere it is not yet', () => {
         return (await client.get('/informationFlows').expect(200)).body as any[];
     }
 
-    function comesFrom(target: object, source: object, connectionId?: string) {
-        return client.post('/informationFlows/comesFrom', { target, source, connectionId });
+    function comesFrom(targetInformationSection: object, sourceInformationSection: object, connectionId?: string) {
+        return client.post('/informationFlows/comesFrom', { targetInformationSection, sourceInformationSection, connectionId });
     }
 
     it('copies the field over a connection with the same id, with a flow into the entry that was there', async () => {
@@ -78,8 +78,8 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getFlows()).toEqual([expect.objectContaining({
             kind: 'field',
             informationId: email.fieldId,
-            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
         const { informationFields } = (await client.get('/resources').expect(200)).body;
@@ -98,8 +98,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const input = await getDataSection(appB, 'input');
         expect(input).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId })]);
         expect(await getFlows()).toEqual([expect.objectContaining({
-            source: { resourceId: appB, dataSection: 'input', entryId: input[0].entryId },
-            target: { resourceId: appB, dataSection: 'output', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appB, dataSection: 'input', entryId: input[0].entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'output', entryId: email.entryId },
             connectionId: null
         })]);
     });
@@ -117,8 +117,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const output = await getDataSection(appA, 'output');
         expect(output).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId })]);
         expect(await getFlows()).toEqual([expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
-            target: { resourceId: endpoint, dataSection: 'uses', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            targetInformationSection: { resourceId: endpoint, dataSection: 'uses', entryId: email.entryId },
             connectionId: null
         })]);
     });
@@ -133,13 +133,13 @@ describe('information that comes from somewhere it is not yet', () => {
         const sent = await sendInformation(client, {
             kind: 'field',
             informationId: email.fieldId,
-            source: { resourceId: appA, dataSection: 'output' },
-            target: { resourceId: appB, dataSection: 'input' },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input' },
             connectionId: fromA
         });
 
         const refused = await comesFrom(
-            { resourceId: appB, dataSection: 'input', entryId: sent.target.entryId },
+            { resourceId: appB, dataSection: 'input', entryId: sent.targetInformationSection.entryId },
             { resourceId: appC, dataSection: 'output' },
             fromC
         ).expect(400);
@@ -191,11 +191,11 @@ describe('information that comes from somewhere it is not yet', () => {
         const formFlow = await sendInformation(client, {
             kind: 'object',
             informationId: sentForm.informationId,
-            source: { resourceId: appA, dataSection: 'output' },
-            target: { resourceId: appB, dataSection: 'input' },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input' },
             connectionId
         });
-        const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.target.entryId);
+        const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.targetInformationSection.entryId);
 
         await comesFrom(
             { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
@@ -208,8 +208,8 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(output).toHaveLength(2);
         expect(sentPhone).toMatchObject({ kind: 'field', parentEntryId: sentForm.entryId });
         expect(await getFlows()).toContainEqual(expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: sentPhone.entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: sentPhone.entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
             connectionId
         }));
         await client.post('/informationFlows/remove', { flowIds: [formFlow.id] }).expect(200);
@@ -245,12 +245,12 @@ describe('information that comes from somewhere it is not yet', () => {
         for(const { informationId, entryId } of [form, email, address, street]) {
             expect(flows).toContainEqual(expect.objectContaining({
                 informationId,
-                source: { resourceId: appA, dataSection: 'output', entryId: copyOf(informationId).entryId },
-                target: { resourceId: appB, dataSection: 'input', entryId },
+                sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: copyOf(informationId).entryId },
+                targetInformationSection: { resourceId: appB, dataSection: 'input', entryId },
                 connectionId
             }));
         }
-        const formFlow = flows.find((flow: any) => flow.target.entryId === form.entryId);
+        const formFlow = flows.find((flow: any) => flow.targetInformationSection.entryId === form.entryId);
         await client.post('/informationFlows/remove', { flowIds: [formFlow.id] }).expect(200);
         expect(await getFlows()).toEqual([]);
     });
@@ -266,8 +266,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const emailFlow = await sendInformation(client, {
             kind: 'field',
             informationId: sentEmail.informationId,
-            source: { resourceId: appC, dataSection: 'output' },
-            target: { resourceId: appB, dataSection: 'input', parentEntryId: form.entryId },
+            sourceInformationSection: { resourceId: appC, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', parentEntryId: form.entryId },
             connectionId: fromC
         });
 
@@ -282,11 +282,11 @@ describe('information that comes from somewhere it is not yet', () => {
         const copiedEmail = output.find((entry: any) => entry.informationId === sentEmail.informationId);
         expect(copiedEmail).toMatchObject({ kind: 'field', parentEntryId: copiedForm.entryId });
         expect(await getDataSection(appB, 'input')).toHaveLength(2);
-        const intoEmail = (await getFlows()).filter((flow: any) => flow.target.entryId === emailFlow.target.entryId);
+        const intoEmail = (await getFlows()).filter((flow: any) => flow.targetInformationSection.entryId === emailFlow.targetInformationSection.entryId);
         expect(intoEmail).toHaveLength(2);
-        expect(intoEmail).toContainEqual(expect.objectContaining({ source: emailFlow.source, connectionId: fromC }));
+        expect(intoEmail).toContainEqual(expect.objectContaining({ sourceInformationSection: emailFlow.sourceInformationSection, connectionId: fromC }));
         expect(intoEmail).toContainEqual(expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: copiedEmail.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: copiedEmail.entryId },
             connectionId: fromA
         }));
     });
@@ -307,8 +307,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const output = await getDataSection(appA, 'output');
         expect(output).toEqual([expect.objectContaining({ kind: 'field', informationId: email.informationId, parentEntryId: null })]);
         expect(await getFlows()).toEqual([expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
     });
@@ -340,8 +340,8 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getApiInformation(apiId)).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId, parentEntryId: null })]);
         const output = await getDataSection(appA, 'output');
         expect(await getFlows()).toEqual([expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
     });
@@ -382,11 +382,11 @@ describe('information that comes from somewhere it is not yet', () => {
         const formFlow = await sendInformation(client, {
             kind: 'object',
             informationId: sentForm.informationId,
-            source: { resourceId: appA, dataSection: 'output' },
-            target: { resourceId: appB, dataSection: 'input' },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input' },
             connectionId
         });
-        const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.target.entryId);
+        const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.targetInformationSection.entryId);
 
         await comesFrom(
             { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
@@ -401,8 +401,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const sentPhone = (await getDataSection(appA, 'output')).find((entry: any) => entry.informationId === phone.informationId);
         expect(sentPhone).toMatchObject({ parentEntryId: sentForm.entryId });
         expect(await getFlows()).toContainEqual(expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: sentPhone.entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: sentPhone.entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
             connectionId
         }));
     });
@@ -418,14 +418,14 @@ describe('information that comes from somewhere it is not yet', () => {
         await client.post(`/resources/${appB}/information/input/fields`, { informationField: {
             informationFieldId: sentEmail.informationId,
             entryId: email.entryId,
-            source: { resourceId: appA, dataSection: 'output', entryId: sentEmail.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: sentEmail.entryId },
             connectionId
         } }).expect(201);
 
         expect(await getApiInformation(apiId)).toEqual([expect.objectContaining({ kind: 'field', informationId: sentEmail.informationId, parentEntryId: null })]);
         expect(await getFlows()).toEqual([expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: sentEmail.entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: sentEmail.entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
     });
@@ -449,8 +449,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appB, 'input', 'email');
 
         await client.post('/informationFlows/comesFrom', {
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
-            source: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
             way: { kind: 'api', apiId: api.id }
         }).expect(201);
@@ -459,8 +459,8 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getApiInformation(api.id)).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId, parentEntryId: null })]);
         const output = await getDataSection(appA, 'output');
         expect(await getFlows()).toEqual([expect.objectContaining({
-            source: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output', entryId: output[0].entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
     });
@@ -473,8 +473,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appB, 'input', 'email');
 
         await client.post('/informationFlows/comesFrom', {
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
-            source: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
             way: { kind: 'unknown' }
         }).expect(201);
@@ -483,7 +483,7 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(await getApiInformation(api.id)).toEqual([]);
         expect(await getDataSection(appA, 'output')).toEqual([expect.objectContaining({ kind: 'field', informationId: email.fieldId })]);
         expect(await getFlows()).toEqual([expect.objectContaining({
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
     });
@@ -495,8 +495,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appB, 'input', 'email');
 
         const refused = await client.post('/informationFlows/comesFrom', {
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
-            source: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
             way: { kind: 'unknown' }
         }).expect(400);
@@ -512,8 +512,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appB, 'output', 'email');
 
         const refused = await client.post('/informationFlows/comesFrom', {
-            target: { resourceId: appB, dataSection: 'output', entryId: email.entryId },
-            source: { resourceId: appB, dataSection: 'input' },
+            targetInformationSection: { resourceId: appB, dataSection: 'output', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appB, dataSection: 'input' },
             way: { kind: 'unknown' }
         }).expect(400);
 
@@ -530,8 +530,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appB, 'input', 'email');
 
         const refused = await client.post('/informationFlows/comesFrom', {
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
-            source: { resourceId: appA, dataSection: 'output' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'output' },
             connectionId,
             way: { kind: 'api', apiId: apiOfB.id }
         }).expect(400);
@@ -549,8 +549,8 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appB, 'input', 'email');
 
         await client.post('/informationFlows/comesFrom', {
-            target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
-            source: { resourceId: appA, dataSection: 'input' },
+            targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
+            sourceInformationSection: { resourceId: appA, dataSection: 'input' },
             connectionId,
             way: { kind: 'unknown' }
         }).expect(400);
@@ -612,8 +612,8 @@ describe('information that comes from somewhere it is not yet', () => {
             await refuseFlowOf(email.informationId);
 
             await client.post('/informationFlows/comesFrom', {
-                target: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
-                source: { resourceId: appA, dataSection: 'output' },
+                targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+                sourceInformationSection: { resourceId: appA, dataSection: 'output' },
                 connectionId,
                 way: { kind: 'unknown' }
             }).expect(400);
@@ -635,8 +635,8 @@ describe('information that comes from somewhere it is not yet', () => {
             await refuseFlowOf(email.informationId);
 
             await client.post('/informationFlows/comesFrom', {
-                target: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
-                source: { resourceId: appA, dataSection: 'output' },
+                targetInformationSection: { resourceId: appB, dataSection: 'input', entryId: form.entryId },
+                sourceInformationSection: { resourceId: appA, dataSection: 'output' },
                 connectionId,
                 way: { kind: 'api', apiId: api.id }
             }).expect(400);
