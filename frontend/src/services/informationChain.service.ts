@@ -1,7 +1,6 @@
-import { usePartService } from "./part.service";
 import { useInformationFieldStore } from "../stores/information/informationField.store";
 import { useInformationObjectStore } from "../stores/information/informationObject.store";
-import { useInformationFlowStore, type FlowEnd, type InformationFlow } from "../stores/information/informationFlow.store";
+import { useInformationFlowStore, type InformationFlow } from "../stores/information/informationFlow.store";
 import { useResourceStore } from "../stores/resources/resource.store";
 import { useApiStore } from "../stores/api.store";
 import { useConnectionStore } from "../stores/connection.store";
@@ -9,26 +8,13 @@ import { getSeverity, getWorstSeverity, useInformationProblemsService, worstFirs
 import type { InformationSource } from "../types/informationField.type";
 import type { InformationProblem, ProblemKind, ProblemSeverity } from "../types/informationProblem.types";
 import { useFlowItemsService } from "./flowItems.service";
-import { canArriveIn, findDataSection, getDataSectionNames, getDisplay, getResourceIcon, getTypeLabel, RESOURCE_TYPES, type DataRole, type DataSection, type ResourceType } from "../types/resource.type";
-
-const HOLDER_ROLES: Record<DataRole, HolderRole> = {
-    input: 'input',
-    output: 'output',
-    contains: 'contains',
-    provides: 'provided',
-    receives: 'received',
-    uses: 'endpoint'
-};
+import { findDataSection, getDataSectionNames, getDisplay, getInternalFlows, getResourceIcon, getSendingDataSection, getTypeLabel, isOnlyFields, RESOURCE_TYPES, type DataSection, type DataSectionRef } from "../types/resource.type";
 
 export type InformationKind = 'field' | 'object';
 
-export interface ChainStep {
-    resourceId: string;
-    side?: 'input' | 'output';
+export interface ChainStep extends DataSectionRef {
     // Only when the information is there more than once
     entryId?: string;
-    // The script, file or endpoint inside the resource, when the step is one
-    componentId?: string;
 }
 
 export interface ChainEdge {
@@ -69,17 +55,6 @@ export interface ChainBranch {
     children: ChainBranch[];
 }
 
-export type HolderRole = 'input' | 'output' | 'column' | 'provided' | 'received' | 'contains' | 'endpoint';
-
-export interface ChainHolder {
-    resourceId: string;
-    componentId?: string;
-    role: HolderRole;
-    dataSection: DataSection;
-    // Only when the information is there more than once
-    entryId?: string;
-}
-
 export interface ChainProblem {
     kind: ProblemKind;
     severity: ProblemSeverity;
@@ -101,14 +76,14 @@ export interface InformationChain {
     branches: ChainBranch[];
     // The objects that have it in their definition
     containingObjectNames: string[];
-    holders: ChainHolder[];
+    // Every place that has it
+    holders: ChainStep[];
     problems: ChainProblem[];
     status: ChainStatus;
 }
 
 export function stepKey(step: ChainStep) {
-    if (step.componentId) return `component:${step.componentId}`;
-    return `${step.resourceId}:${step.side ?? ''}${step.entryId ? `:${step.entryId}` : ''}`;
+    return `${step.resourceId}:${step.dataSection}${step.entryId ? `:${step.entryId}` : ''}`;
 }
 
 function toRouteProblem(kind: ProblemKind, text: string, stepKey?: string): ChainProblem {
@@ -120,7 +95,6 @@ export function useInformationChainService() {
     const informationObjectStore = useInformationObjectStore();
     const informationFlowStore = useInformationFlowStore();
     const resourceStore = useResourceStore();
-    const partService = usePartService();
     const apiStore = useApiStore();
     const connectionStore = useConnectionStore();
     const informationProblemsService = useInformationProblemsService();
@@ -150,15 +124,14 @@ export function useInformationChainService() {
             steps.set(stepKey(edge.targetStep), edge.targetStep);
         });
 
-        const holderSteps = holders.map(holderToStep);
-        const sourceStep = source && resourceStore.getResource(source.resourceId) ? getSourceStep(source, id) : undefined;
+        const sourceStep = source ? getSourceStep(source, id) : undefined;
         const flowEdges = sourceStep ? toSourceFlow(edges, sourceStep) : edges;
         const flowKeys = new Set(flowEdges.flatMap(edge => [stepKey(edge.sourceStep), stepKey(edge.targetStep)]));
-        const ownInputKey = sourceStep?.side === 'output' ? stepKey({ resourceId: sourceStep.resourceId, side: 'input' }) : undefined;
+        const ownInputKeys = sourceStep ? getOwnInputKeys(sourceStep) : [];
 
         const looseSteps = new Map<string, ChainStep>();
-        [...holderSteps, ...(sourceStep ? [sourceStep] : [])]
-            .filter(step => !flowKeys.has(stepKey(step)) && stepKey(step) !== ownInputKey)
+        [...holders, ...(sourceStep ? [sourceStep] : [])]
+            .filter(step => !flowKeys.has(stepKey(step)) && !ownInputKeys.includes(stepKey(step)))
             .forEach(step => looseSteps.set(stepKey(step), step));
         looseSteps.forEach((step, key) => steps.set(key, step));
 
@@ -167,7 +140,7 @@ export function useInformationChainService() {
 
         const problems: ChainProblem[] = [
             ...knownProblems,
-            ...sourceStep ? getNotConnectedProblems(kind, sourceStep, unconnectedSteps, holders, knownProblems) : []
+            ...sourceStep ? getNotConnectedProblems(kind, sourceStep, unconnectedSteps, knownProblems) : []
         ];
 
         const chains = buildChains(
@@ -189,11 +162,13 @@ export function useInformationChainService() {
 
     // ---- The source ----
 
-    function getSourceStep(source: InformationSource, informationId: string): ChainStep {
-        if (resourceStore.getResource(source.resourceId)?.type !== 'application') return getPartStep(source.resourceId);
-        const entries = resourceStore.getEntries(source.resourceId, 'output').filter(entry => entry.informationId === informationId);
+    function getSourceStep(source: InformationSource, informationId: string): ChainStep | undefined {
+        const resource = resourceStore.getResource(source.resourceId);
+        const dataSection = resource && getSendingDataSection(resource.type);
+        if (!dataSection) return undefined;
+        const entries = resourceStore.getEntries(resource, dataSection).filter(entry => entry.informationId === informationId);
         const entry = entries.find(candidate => !informationFlowStore.getFlowsIntoEntry(candidate.entryId).length) ?? entries[0];
-        return toSideStep(source.resourceId, 'output', entry?.entryId);
+        return toStep({ resourceId: resource.id, dataSection, entryId: entry?.entryId });
     }
 
     function getRepeatedEntryId(resourceId: string, dataSection: DataSection, entryId: string | undefined) {
@@ -203,20 +178,24 @@ export function useInformationChainService() {
         return entries.filter(candidate => candidate.informationId === entry.informationId).length > 1 ? entryId : undefined;
     }
 
-    function toSideStep(resourceId: string, side: 'input' | 'output', entryId: string | undefined): ChainStep {
-        const repeated = getRepeatedEntryId(resourceId, side, entryId);
-        return repeated ? { resourceId, side, entryId: repeated } : { resourceId, side };
+    function toStep({ resourceId, dataSection, entryId }: DataSectionRef & { entryId?: string }): ChainStep {
+        const repeated = getRepeatedEntryId(resourceId, dataSection, entryId);
+        return repeated ? { resourceId, dataSection, entryId: repeated } : { resourceId, dataSection };
+    }
+
+    function getOwnInputKeys({ resourceId, dataSection }: ChainStep) {
+        const type = resourceStore.getResource(resourceId)?.type;
+        if (!type) return [];
+        return getInternalFlows(type).filter(({ to }) => to === dataSection).map(({ from }) => stepKey({ resourceId, dataSection: from }));
     }
 
     function toSourceFlow(edges: ChainEdge[], sourceStep: ChainStep): ChainEdge[] {
-        const flow = edges.filter(edge => stepKey(edge.sourceStep) !== stepKey(edge.targetStep));
-        if (sourceStep.side !== 'output') return flow;
-
         const sourceKey = stepKey(sourceStep);
-        const inputKey = stepKey({ resourceId: sourceStep.resourceId, side: 'input' });
-        const isOwnInput = !flow.some(edge => stepKey(edge.targetStep) === inputKey) &&
-            flow.every(edge => stepKey(edge.sourceStep) !== inputKey || stepKey(edge.targetStep) === sourceKey);
-        return isOwnInput ? flow.filter(edge => stepKey(edge.sourceStep) !== inputKey) : flow;
+        const unfedKeys = getOwnInputKeys(sourceStep).filter(inputKey =>
+            !edges.some(edge => stepKey(edge.targetStep) === inputKey) &&
+            edges.every(edge => stepKey(edge.sourceStep) !== inputKey || stepKey(edge.targetStep) === sourceKey)
+        );
+        return edges.filter(edge => !unfedKeys.includes(stepKey(edge.sourceStep)));
     }
 
     // Steps that only a loop leads to have no first step, so the first of them that is left is used
@@ -253,28 +232,11 @@ export function useInformationChainService() {
 
     // ---- Edges ----
 
-    function withoutLoops(edges: ChainEdge[]) {
-        return edges.filter(edge => stepKey(edge.sourceStep) !== stepKey(edge.targetStep));
-    }
-
     function getEdges(flows: InformationFlow[]): ChainEdge[] {
-        return withoutLoops(flows.map(flow => flowToEdge(flow, getCarryingFlow(flow)?.informationId)));
-    }
-
-    function getPartStep(partId: string): ChainStep {
-        const resource = resourceStore.getResource(partId);
-        if (!resource?.parentId || getDisplay(resource) !== 'row') return { resourceId: partId };
-        return { resourceId: resource.parentId, componentId: partId };
-    }
-
-    function getPartId(place: { resourceId: string, componentId?: string }) {
-        return place.componentId ?? place.resourceId;
+        return flows.map(flow => flowToEdge(flow, getCarryingFlow(flow)?.informationId));
     }
 
     function flowToEdge(flow: InformationFlow, carriedByObjectId?: string): ChainEdge {
-        const toStep = (end: FlowEnd) => resourceStore.getResource(end.resourceId)?.type === 'application'
-            ? toSideStep(end.resourceId, end.dataSection as 'input' | 'output', end.entryId)
-            : getPartStep(end.resourceId);
         const sourceStep = toStep(flow.sourceInformationSection);
         const targetStep = toStep(flow.targetInformationSection);
 
@@ -288,10 +250,7 @@ export function useInformationChainService() {
     }
 
     function getStepObjectIds(step: ChainStep, id: string): string[] {
-        const resource = resourceStore.getResource(getPartId(step));
-        if (!resource) return [];
-        const objectIds = (step.side ? [step.side] : getDataSectionNames(resource.type))
-            .flatMap(dataSection => resourceStore.getEntries(resource, dataSection))
+        const objectIds = resourceStore.getEntries(step.resourceId, step.dataSection)
             .filter(entry => entry.informationId === id && (!step.entryId || entry.entryId === step.entryId))
             .map(entry => resourceStore.getEntry(entry.parentEntryId)?.informationId)
             .filter(objectId => objectId !== undefined);
@@ -411,32 +370,17 @@ export function useInformationChainService() {
 
     // ---- Holders ----
 
-    function holderToStep(holder: ChainHolder): ChainStep {
-        if (holder.componentId) return { resourceId: holder.resourceId, componentId: holder.componentId };
-        if (holder.role === 'input' || holder.role === 'output') return toSideStep(holder.resourceId, holder.role, holder.entryId);
-        return { resourceId: holder.resourceId };
-    }
-
-    function toHolders(place: Omit<ChainHolder, 'entryId'>, partId: string, id: string): ChainHolder[] {
-        const entries = resourceStore.getEntries(partId, place.dataSection).filter(entry => entry.informationId === id);
-        return entries.map(({ entryId }) => entries.length > 1 ? { ...place, entryId } : { ...place });
-    }
-
-    function getHolders(kind: InformationKind, id: string): ChainHolder[] {
-        const holders: ChainHolder[] = [];
+    function getHolders(kind: InformationKind, id: string): ChainStep[] {
+        const holders: ChainStep[] = [];
         const objectFieldIds = kind === 'object' ? [...informationObjectStore.getContents([id]).fieldIds] : [];
         for (const resource of resourceStore.resources) {
-            const rule = RESOURCE_TYPES[resource.type];
-            const place = resource.parentId && getDisplay(resource) === 'row'
-                ? { resourceId: resource.parentId, componentId: resource.id }
-                : { resourceId: resource.id };
-            for (const dataSection of rule.dataSections) {
-                const role = dataSection.onlyFields ? 'column' : HOLDER_ROLES[dataSection.role];
-                holders.push(...toHolders({ ...place, role, dataSection: dataSection.name }, resource.id, id));
-                if (!dataSection.onlyFields || !objectFieldIds.length) continue;
-                const { fieldIds } = resourceStore.getDataSection(resource, dataSection.name);
+            for (const { name: dataSection, onlyFields } of RESOURCE_TYPES[resource.type].dataSections) {
+                const entries = resourceStore.getEntries(resource, dataSection).filter(entry => entry.informationId === id);
+                holders.push(...entries.map(({ entryId }) => toStep({ resourceId: resource.id, dataSection, entryId })));
+                if (!onlyFields || !objectFieldIds.length) continue;
+                const { fieldIds } = resourceStore.getDataSection(resource, dataSection);
                 if (objectFieldIds.every(fieldId => fieldIds.includes(fieldId))) {
-                    holders.push({ ...place, role, dataSection: dataSection.name });
+                    holders.push({ resourceId: resource.id, dataSection });
                 }
             }
         }
@@ -444,25 +388,23 @@ export function useInformationChainService() {
         return holders;
     }
 
-    function partProvides(holders: ChainHolder[], partId: string) {
-        return holders.some(holder =>
-            (holder.componentId === partId || holder.resourceId === partId || partService.getContainerId(holder.resourceId) === partId) &&
-            holder.role !== 'input' && holder.role !== 'endpoint'
-        );
+    // A table that holds an object by its columns: only its fields go there, never the object itself
+    function isHeldByColumns(kind: InformationKind, { resourceId, dataSection }: ChainStep) {
+        const type = resourceStore.getResource(resourceId)?.type;
+        return kind === 'object' && !!type && isOnlyFields(type, dataSection);
     }
 
     // ---- Problems ----
 
-    function getHolderProblems(kind: InformationKind, id: string, holder: ChainHolder): InformationProblem[] {
-        const partId = getPartId(holder);
-        const { dataSection, entryId } = holder;
-        const entries = resourceStore.getEntries(partId, dataSection);
-        if (kind === 'object' && holder.role === 'column') {
+    function getHolderProblems(kind: InformationKind, id: string, holder: ChainStep): InformationProblem[] {
+        const { resourceId, dataSection, entryId } = holder;
+        const entries = resourceStore.getEntries(resourceId, dataSection);
+        if (isHeldByColumns(kind, holder)) {
             const { fieldIds } = informationObjectStore.getContents([id]);
-            return informationProblemsService.getProblemsOfParts(partId, dataSection, entries.filter(entry => fieldIds.has(entry.informationId)));
+            return informationProblemsService.getProblemsOfParts(resourceId, dataSection, entries.filter(entry => fieldIds.has(entry.informationId)));
         }
         return entries.filter(entry => entry.informationId === id && (!entryId || entry.entryId === entryId))
-            .flatMap(entry => informationProblemsService.getEntryProblems(partId, dataSection, entry));
+            .flatMap(entry => informationProblemsService.getEntryProblems(resourceId, dataSection, entry));
     }
 
     // Everything but notConnected, which depends on these
@@ -471,7 +413,7 @@ export function useInformationChainService() {
         id: string,
         sourceRef: InformationSource | null,
         flows: InformationFlow[],
-        holders: ChainHolder[]
+        holders: ChainStep[]
     ): ChainProblem[] {
         const problems: ChainProblem[] = [];
         const noun = kind === 'field' ? 'field' : 'object';
@@ -482,26 +424,23 @@ export function useInformationChainService() {
             problems.push(toRouteProblem('noSource', `No source is set for this ${noun}`));
         }
         else if (!holders.some(holder =>
-            (getPartId(holder) === source.id || holder.resourceId === source.id || partService.getContainerId(holder.resourceId) === source.id) &&
-            holder.role !== 'endpoint'
+            (holder.resourceId === source.id || resourceStore.getParent(holder.resourceId)?.id === source.id) &&
+            holder.dataSection !== 'uses'
         )) {
             problems.push(toRouteProblem('sourceNotHeld', `The source, ${source.name}, does not have this ${noun}`));
         }
 
         for (const holder of holders) {
-            const place = getPlaceLabel(holder);
-            const key = stepKey(holderToStep(holder));
+            const place = getStepLabel(holder);
+            const key = stepKey(holder);
             problems.push(...getHolderProblems(kind, id, holder).map(problem =>
                 ({ kind: problem.kind, severity: problem.severity, text: `${place}: ${problem.text}`, stepKey: key })));
         }
 
         const missingAt = new Set<string>();
         for (const flow of flows) {
-            const isForwarded = flow.sourceInformationSection.resourceId === flow.targetInformationSection.resourceId;
-            const has = isForwarded
-                ? holders.some(holder => getPartId(holder) === flow.sourceInformationSection.resourceId && holder.role === 'input')
-                : partProvides(holders, flow.sourceInformationSection.resourceId);
-            if (has) continue;
+            const { resourceId, dataSection } = flow.sourceInformationSection;
+            if (holders.some(holder => holder.resourceId === resourceId && holder.dataSection === dataSection)) continue;
 
             const step = flowToEdge(flow).sourceStep;
             const key = stepKey(step);
@@ -517,63 +456,38 @@ export function useInformationChainService() {
         kind: InformationKind,
         sourceStep: ChainStep,
         unconnectedSteps: ChainStep[],
-        holders: ChainHolder[],
         knownProblems: ChainProblem[]
     ): ChainProblem[] {
-        const cannotReceive = holders.filter(holder => {
-            const type = resourceStore.getResource(getPartId(holder))?.type;
-            return type && !canArriveIn(type, holder.dataSection);
-        });
-        const places = new Map([
-            ...unconnectedSteps.map(step => ({ step, label: getStepLabel(step) })),
-            ...cannotReceive.map(holder => ({ step: holderToStep(holder), label: getPlaceLabel(holder) }))
-        ].map(place => [stepKey(place.step), place]));
-
         const keysWithRouteError = new Set(knownProblems
             .filter(problem => problem.kind === 'notBrought' || problem.kind === 'sourceMissing')
             .map(problem => problem.stepKey));
-        // An object never goes to a table itself, only its fields do: the problems of the columns say whether they get there
-        const heldByColumns = new Set(kind === 'object'
-            ? holders.filter(holder => holder.role === 'column').map(holder => stepKey(holderToStep(holder)))
-            : []);
-
-        return [...places]
-            .filter(([key, { step }]) => !keysWithRouteError.has(key) && !heldByColumns.has(key)
-                && getPartId(step) !== getPartId(sourceStep))
-            .map(([key, { label }]) => toRouteProblem('notConnected',
-                `It is not known yet how this ${kind} gets from ${getStepLabel(sourceStep)} to ${label}`, key));
+        return unconnectedSteps
+            .filter(step => !keysWithRouteError.has(stepKey(step)) && !isHeldByColumns(kind, step) && step.resourceId !== sourceStep.resourceId)
+            .map(step => toRouteProblem('notConnected',
+                `It is not known yet how this ${kind} gets from ${getStepLabel(sourceStep)} to ${getStepLabel(step)}`, stepKey(step)));
     }
 
     // ---- Showing steps ----
 
-    function getStepLabel(step: ChainStep) {
-        const name = resourceStore.getResource(step.resourceId)?.name ?? 'Unknown resource';
-        if (step.componentId) {
-            const component = resourceStore.getResource(step.componentId);
-            if (!component) return `Unknown part of ${name}`;
-            return `${component.name} (${getTypeLabel(component.type).toLowerCase()} in ${name})`;
-        }
-        return step.side ? `${name} (${step.side})` : name;
-    }
-
-    function getPlaceLabel(holder: ChainHolder) {
-        const step = holderToStep(holder);
-        const type = resourceStore.getResource(getPartId(holder))?.type;
-        const section = type && findDataSection(type, holder.dataSection);
-        if (step.side || !section || getDataSectionNames(type).length < 2) return getStepLabel(step);
-        return `${getStepLabel(step)}, ${section.label.toLowerCase()}`;
+    function getStepLabel({ resourceId, dataSection }: ChainStep) {
+        const resource = resourceStore.getResource(resourceId);
+        if (!resource) return 'Unknown resource';
+        const parent = getDisplay(resource) === 'row' ? resourceStore.getParent(resourceId) : undefined;
+        const details = [
+            parent && `${getTypeLabel(resource.type).toLowerCase()} in ${parent.name}`,
+            getDataSectionNames(resource.type).length > 1 && findDataSection(resource.type, dataSection)?.label.toLowerCase()
+        ].filter(Boolean);
+        return details.length ? `${resource.name} (${details.join(', ')})` : resource.name;
     }
 
     function getStepIcon(step: ChainStep) {
-        const component = resourceStore.getResource(step.componentId);
-        if (component) return getResourceIcon(component);
         const resource = resourceStore.getResource(step.resourceId);
         return resource ? getResourceIcon(resource) : 'pi pi-box';
     }
 
-    function getStepComponentType(step: ChainStep): ResourceType | undefined {
-        return resourceStore.getResource(step.componentId)?.type;
+    function getStepType(step: ChainStep) {
+        return resourceStore.getResource(step.resourceId)?.type;
     }
 
-    return { getChain, getStepLabel, getStepIcon, getStepComponentType };
+    return { getChain, getStepLabel, getStepIcon, getStepType };
 }

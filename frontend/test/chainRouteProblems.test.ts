@@ -25,8 +25,8 @@ function getProblems(information: Information) {
     return getChain(information).problems.map(({ kind, severity, stepKey: at }) => ({ kind, severity, at }));
 }
 
-const input = (resourceId: string): ChainStep => ({ resourceId, side: 'input' });
-const output = (resourceId: string): ChainStep => ({ resourceId, side: 'output' });
+const input = (resourceId: string): ChainStep => ({ resourceId, dataSection: 'input' });
+const output = (resourceId: string): ChainStep => ({ resourceId, dataSection: 'output' });
 
 function getUnconnectedTargets(information: Information) {
     return getChain(information).chains.flatMap(chain => chain.steps.slice(1).filter((_, index) => chain.links[index]!.unconnected)).map(stepKey);
@@ -76,8 +76,8 @@ describe('a place that cannot receive', () => {
         const atSupplier = landscape.put(supplier, 'provides', email);
         landscape.send(atSupplier, landscape.put(appC, 'input', email), landscape.connect(supplier, appC));
 
-        expect(getProblems(email)).toEqual([{ kind: 'notConnected', severity: 'warning', at: stepKey({ resourceId: supplier }) }]);
-        expect(getUnconnectedTargets(email)).toEqual([stepKey({ resourceId: supplier })]);
+        expect(getProblems(email)).toEqual([{ kind: 'notConnected', severity: 'warning', at: stepKey({ resourceId: supplier, dataSection: 'provides' }) }]);
+        expect(getUnconnectedTargets(email)).toEqual([stepKey({ resourceId: supplier, dataSection: 'provides' })]);
         expect(getChain(email).status).toBe('warning');
         expect(useInformationProblemsService().getEntryProblems(supplier, 'provides', atSupplier)).toEqual([]);
     });
@@ -88,7 +88,8 @@ describe('a place that cannot receive', () => {
         landscape.send(landscape.put(appA, 'output', email), landscape.put(supplier, 'receives', email), landscape.connect(appA, supplier));
         landscape.send(landscape.put(supplier, 'provides', email), landscape.put(appC, 'input', email), landscape.connect(supplier, appC));
 
-        expect(getProblems(email)).toEqual([{ kind: 'notConnected', severity: 'warning', at: stepKey({ resourceId: supplier }) }]);
+        expect(getProblems(email)).toEqual([{ kind: 'notConnected', severity: 'warning', at: stepKey({ resourceId: supplier, dataSection: 'provides' }) }]);
+        expect(getUnconnectedTargets(email)).toEqual([stepKey({ resourceId: supplier, dataSection: 'provides' })]);
     });
 
     it('gives nothing when it is the source', () => {
@@ -143,6 +144,16 @@ describe('a resource that sends the information on', () => {
         expect(getProblems(email)).toEqual([{ kind: 'sourceMissing', severity: 'error', at: stepKey(output(appB)) }]);
         expect(getUnconnectedTargets(email)).toEqual([stepKey(output(appB))]);
         expect(useInformationProblemsService().getEntryProblems(appC, 'input', inC)).toEqual([]);
+    });
+
+    it('gives that error as well when it only still has it in another data section', () => {
+        const supplier = landscape.addResource('external', 'Supplier');
+        const email = landscape.addField('email', appA);
+        landscape.send(landscape.put(appA, 'output', email), landscape.put(supplier, 'receives', email), landscape.connect(appA, supplier));
+        landscape.send(landscape.put(supplier, 'provides', email), landscape.put(appC, 'input', email), landscape.connect(supplier, appC));
+        useResourceStore().getResource(supplier)!.information.provides = [];
+
+        expect(getProblems(email)).toEqual([{ kind: 'sourceMissing', severity: 'error', at: stepKey({ resourceId: supplier, dataSection: 'provides' }) }]);
     });
 
     it('gives nothing when it still has it', () => {

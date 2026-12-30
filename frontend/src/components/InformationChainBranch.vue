@@ -13,9 +13,9 @@ const informationChainService = useInformationChainService();
 const step = computed(() => props.branch.step);
 const severity = computed(() => getWorstSeverity(step.value.problems));
 
-const componentType = computed(() => informationChainService.getStepComponentType(step.value));
+const stepType = computed(() => informationChainService.getStepType(step.value));
 
-const COMPONENT_TITLES: Partial<Record<string, string>> = {
+const TYPE_TITLES: Partial<Record<string, string>> = {
     script: 'Script: moves the information to the next resource',
     file: 'File: the information is stored here',
     endpoint: 'Endpoint: the information is used here'
@@ -25,7 +25,7 @@ const stepTitle = computed(() => {
     const sourceTitle = step.value.isSource ? 'Source: the information originates here' : undefined;
     if (step.value.problems.length) return [sourceTitle, getProblemsText(step.value.problems)].filter(Boolean).join('\n');
     if (sourceTitle) return sourceTitle;
-    return componentType.value ? COMPONENT_TITLES[componentType.value] : undefined;
+    return stepType.value ? TYPE_TITLES[stepType.value] : undefined;
 });
 </script>
 
@@ -35,8 +35,8 @@ const stepTitle = computed(() => {
             class="chain-step"
             :class="[severity, {
                 'in-object': step.objectNames.length,
-                endpoint: componentType === 'endpoint',
-                script: componentType === 'script',
+                endpoint: stepType === 'endpoint',
+                script: stepType === 'script',
                 source: step.isSource
             }]"
             :title="stepTitle"

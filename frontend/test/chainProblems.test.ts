@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { stepKey, useInformationChainService, type ChainStep, type InformationKind } from '../src/services/informationChain.service';
 import { useInformationProblemsService } from '../src/services/informationProblems.service';
 import { useResourceStore } from '../src/stores/resources/resource.store';
-import { getDataSectionNames, type DataSection } from '../src/types/resource.type';
+import { getDataSectionNames } from '../src/types/resource.type';
 import { createLandscape } from './helpers/landscape';
 
 let landscape: ReturnType<typeof createLandscape>;
@@ -30,7 +30,7 @@ describe('a step in the chain', () => {
         landscape.put(appA, 'output', email);
         landscape.put(appB, 'input', email);
 
-        expect(toKinds(getStepProblems(email, { resourceId: appB, side: 'input' }))).toContainEqual({ kind: 'notBrought', severity: 'error' });
+        expect(toKinds(getStepProblems(email, { resourceId: appB, dataSection: 'input' }))).toContainEqual({ kind: 'notBrought', severity: 'error' });
         expect(getChain(email).status).toBe('broken');
     });
 
@@ -39,7 +39,7 @@ describe('a step in the chain', () => {
         const email = landscape.addField('email', appA);
         landscape.put(appA, 'output', email);
 
-        expect(toKinds(getStepProblems(email, { resourceId: appA, side: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
+        expect(toKinds(getStepProblems(email, { resourceId: appA, dataSection: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
         expect(getChain(email).status).toBe('warning');
     });
 
@@ -51,7 +51,7 @@ describe('a step in the chain', () => {
         landscape.put(appB, 'input', email);
 
         expect(getChain(email).chains[0]!.links[0]!.unconnected).toBe(true);
-        expect(toKinds(getStepProblems(email, { resourceId: appA, side: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
+        expect(toKinds(getStepProblems(email, { resourceId: appA, dataSection: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
     });
 
     it('has that warning for a script and for what an external element provides as well', () => {
@@ -63,8 +63,8 @@ describe('a step in the chain', () => {
         landscape.put(script, 'output', email);
         landscape.put(supplier, 'provides', phone);
 
-        expect(toKinds(getStepProblems(email, { resourceId: appA, componentId: script }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
-        expect(toKinds(getStepProblems(phone, { resourceId: supplier }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
+        expect(toKinds(getStepProblems(email, { resourceId: script, dataSection: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
+        expect(toKinds(getStepProblems(phone, { resourceId: supplier, dataSection: 'provides' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
     });
 
     it.each([
@@ -77,11 +77,11 @@ describe('a step in the chain', () => {
         const connection = landscape.connect(appA, appB, landscape.addApi(appA, carried ? [email] : []));
         landscape.send(landscape.put(appA, 'output', email), landscape.put(appB, 'input', email), connection);
 
-        expect(toKinds(getStepProblems(email, { resourceId: appB, side: 'input' }))).toEqual(problems);
+        expect(toKinds(getStepProblems(email, { resourceId: appB, dataSection: 'input' }))).toEqual(problems);
         expect(getChain(email).status).toBe(status);
     });
 
-    it('shows the problems of all data sections it stands for, the worst first', () => {
+    it('only has the problems of its own data section', () => {
         const appA = landscape.addResource('application', 'App A');
         const appB = landscape.addResource('application', 'App B');
         const script = landscape.addResource('script', 'Import', appB);
@@ -92,10 +92,8 @@ describe('a step in the chain', () => {
         landscape.send(atInput, atOutput);
         landscape.send(landscape.put(appA, 'output', email), atInput, connection);
 
-        expect(toKinds(getStepProblems(email, { resourceId: appB, componentId: script }))).toEqual([
-            { kind: 'notCarried', severity: 'error' },
-            { kind: 'notUsed', severity: 'warning' }
-        ]);
+        expect(toKinds(getStepProblems(email, { resourceId: script, dataSection: 'input' }))).toEqual([{ kind: 'notCarried', severity: 'error' }]);
+        expect(toKinds(getStepProblems(email, { resourceId: script, dataSection: 'output' }))).toEqual([{ kind: 'notUsed', severity: 'warning' }]);
     });
 });
 
@@ -111,8 +109,8 @@ describe('without a source', () => {
         expect(problems.every(problem => problem.kind === 'noSource' && problem.severity === 'warning')).toBe(true);
         expect(problems.map(problem => problem.stepKey)).toEqual([
             undefined,
-            stepKey({ resourceId: appA, side: 'output' }),
-            stepKey({ resourceId: appC, side: 'input' })
+            stepKey({ resourceId: appA, dataSection: 'output' }),
+            stepKey({ resourceId: appC, dataSection: 'input' })
         ]);
     });
 });
@@ -132,10 +130,10 @@ describe('the chain of an object', () => {
     it('shows the problems of what is in it at the place where they are, naming the part', () => {
         const { appA, appB, form } = sendForm('App A');
 
-        const problems = getStepProblems(form, { resourceId: appB, side: 'input' });
+        const problems = getStepProblems(form, { resourceId: appB, dataSection: 'input' });
         expect(toKinds(problems)).toEqual([{ kind: 'notBrought', severity: 'error' }]);
         expect(problems[0]!.text).toContain('phone');
-        expect(getStepProblems(form, { resourceId: appA, side: 'output' })).toEqual([]);
+        expect(getStepProblems(form, { resourceId: appA, dataSection: 'output' })).toEqual([]);
     });
 
     it('is not without a source when only a part of it is', () => {
@@ -152,7 +150,7 @@ describe('the chain of an object', () => {
         const form = landscape.addObject('Form', [phone], appA);
         landscape.put(table, 'contains', phone);
 
-        const problems = getStepProblems(form, { resourceId: table });
+        const problems = getStepProblems(form, { resourceId: table, dataSection: 'contains' });
         expect(toKinds(problems)).toContainEqual({ kind: 'notBrought', severity: 'error' });
         expect(problems[0]!.text).toContain('phone');
     });
@@ -181,6 +179,7 @@ it('the chain and the details give the same problems with the same severities at
     landscape.put(appB, 'input', email);
     landscape.put(script, 'input', email);
     landscape.put(script, 'output', email);
+    landscape.put(script, 'output', email);
     landscape.put(dashboard, 'uses', email);
     landscape.put(supplier, 'provides', email);
     landscape.put(supplier, 'receives', phone);
@@ -191,17 +190,11 @@ it('the chain and the details give the same problems with the same severities at
     const resourceStore = useResourceStore();
     const problemsService = useInformationProblemsService();
 
-    function toStep(resourceId: string, dataSection: DataSection, entryId?: string): ChainStep {
-        const { type, parentId } = resourceStore.getResource(resourceId)!;
-        if (type === 'application') return { resourceId, side: dataSection as 'input' | 'output', entryId };
-        return parentId && type !== 'table' ? { resourceId: parentId, componentId: resourceId } : { resourceId };
-    }
-
     const inDetails = everything.map(({ id }) => resourceStore.resources
         .flatMap(resource => getDataSectionNames(resource.type).flatMap(dataSection => {
             const entries = resourceStore.getEntries(resource, dataSection).filter(entry => entry.informationId === id);
             return entries.flatMap(entry => problemsService.getEntryProblems(resource.id, dataSection, entry).map(({ kind, severity }) =>
-                `${stepKey(toStep(resource.id, dataSection, entries.length > 1 ? entry.entryId : undefined))} ${kind} ${severity}`));
+                `${stepKey({ resourceId: resource.id, dataSection, entryId: entries.length > 1 ? entry.entryId : undefined })} ${kind} ${severity}`));
         })).sort());
     const inChain = everything.map(information => {
         const steps = new Map(getChain(information).chains.flatMap(chain => chain.steps).map(step => [stepKey(step), step]));

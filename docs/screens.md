@@ -37,6 +37,7 @@ How the canvas, the details and the information chain show the architecture. How
 ## Information chain
 
 - **Only flows link the steps.** A place without a flow is a chain of its own, or gets a dashed arrow from the source.
-- **An application has two steps**, its input and its output. A script is one step, and scripts, files and endpoints are shown inside their parent.
+- **A step is one data section of one resource.** An application or script that sends on what it receives has two: its input and its output. The step says which one it is when the resource has more than one.
+- **Scripts, files and endpoints** are shown with the resource they are in.
 - **Information that is in a data section more than once** has a step for each.
-- **The input of an application that is the source** is left out when nothing feeds it.
+- **The input of the source** is left out when nothing feeds it.

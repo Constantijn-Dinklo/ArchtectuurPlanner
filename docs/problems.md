@@ -30,7 +30,7 @@ Errors are red and warnings are yellow. Grey italic is no problem, only context:
 
 ## In the information chain
 
-- **A step** has the problems of its place in the details, with the name of the place in front. A step that stands for more than one data section (a script) has those of all of them.
+- **A step** has the problems of its place in the details, with the name of the place in front. It only has those of its own data section.
 - **A table that holds an object by its columns** only has the problems of those columns.
 - **What is wrong with what an api carries** is not in the chain.
 - **Only the chain knows the whole route**, so it finds the last three problems of the table itself.
