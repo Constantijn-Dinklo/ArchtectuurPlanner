@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
+import { sendInformation } from './helpers/send';
 
 // Two resources with more than one connection: information is moved from the one connection to the other
 describe('moving information to another connection', () => {
@@ -55,13 +56,13 @@ describe('moving information to another connection', () => {
 
     // From the output of App A to the input of App B
     async function send({ kind, informationId, entryId }: Sent, connectionId: string) {
-        return (await client.post('/informationFlows', {
+        return await sendInformation(client, {
             kind,
             informationId,
             source: { resourceId: appA, dataSection: 'output', entryId },
             target: { resourceId: appB, dataSection: 'input' },
             connectionId
-        }).expect(201)).body;
+        });
     }
 
     async function addApi(...carried: Sent[]) {

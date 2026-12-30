@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
+import { sendInformation } from './helpers/send';
 
 // Removing what connects two resources, in one direction, with the flows through it. The information at both ends stays
 describe('removing what connects two resources', () => {
@@ -33,13 +34,13 @@ describe('removing what connects two resources', () => {
     }
 
     async function send(informationId: string, source: End, target: End, connectionId?: string) {
-        return (await client.post('/informationFlows', {
+        return await sendInformation(client, {
             kind: 'field',
             informationId,
             source: { resourceId: source.id, dataSection: source.dataSection },
             target: { resourceId: target.id, dataSection: target.dataSection },
             connectionId
-        }).expect(201)).body;
+        });
     }
 
     // Everything these operations could change

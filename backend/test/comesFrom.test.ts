@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import mongoose from 'mongoose';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
+import { sendInformation } from './helpers/send';
 
 // From App B, say that a field or object it has (that nothing brings yet) comes from somewhere it is not yet
 describe('information that comes from somewhere it is not yet', () => {
@@ -134,13 +135,13 @@ describe('information that comes from somewhere it is not yet', () => {
         const email = await addField(appA, 'output', 'email');
         const fromA = await connect(appA, appB);
         const fromC = await connect(appC, appB);
-        const sent = (await client.post('/informationFlows', {
+        const sent = await sendInformation(client, {
             kind: 'field',
             informationId: email.fieldId,
             source: { resourceId: appA, dataSection: 'output' },
             target: { resourceId: appB, dataSection: 'input' },
             connectionId: fromA
-        }).expect(201)).body;
+        });
 
         const refused = await comesFrom(
             { resourceId: appB, dataSection: 'input', entryId: sent.target.entryId },
@@ -194,13 +195,13 @@ describe('information that comes from somewhere it is not yet', () => {
         const appB = await addResource('application', 'App B');
         const connectionId = await connect(appA, appB);
         const sentForm = await addEntry(appA, 'output', 'object', 'Form');
-        const formFlow = (await client.post('/informationFlows', {
+        const formFlow = await sendInformation(client, {
             kind: 'object',
             informationId: sentForm.informationId,
             source: { resourceId: appA, dataSection: 'output' },
             target: { resourceId: appB, dataSection: 'input' },
             connectionId
-        }).expect(201)).body;
+        });
         const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.target.entryId);
 
         await comesFrom(
@@ -272,13 +273,13 @@ describe('information that comes from somewhere it is not yet', () => {
         const fromC = await connect(appC, appB);
         const form = await addEntry(appB, 'input', 'object', 'Form');
         const sentEmail = await addEntry(appC, 'output', 'field', 'email');
-        const emailFlow = (await client.post('/informationFlows', {
+        const emailFlow = await sendInformation(client, {
             kind: 'field',
             informationId: sentEmail.informationId,
             source: { resourceId: appC, dataSection: 'output' },
             target: { resourceId: appB, dataSection: 'input', parentEntryId: form.entryId },
             connectionId: fromC
-        }).expect(201)).body;
+        });
 
         await comesFrom(
             { resourceId: appB, dataSection: 'input', entryId: form.entryId },
@@ -389,13 +390,13 @@ describe('information that comes from somewhere it is not yet', () => {
         const { apiId, connectionId } = await connectThroughApi(appA, appB);
         const sentForm = await addEntry(appA, 'output', 'object', 'Form');
         await client.post(`/apis/${apiId}/information`, { kind: 'object', informationId: sentForm.informationId }).expect(201);
-        const formFlow = (await client.post('/informationFlows', {
+        const formFlow = await sendInformation(client, {
             kind: 'object',
             informationId: sentForm.informationId,
             source: { resourceId: appA, dataSection: 'output' },
             target: { resourceId: appB, dataSection: 'input' },
             connectionId
-        }).expect(201)).body;
+        });
         const phone = await addEntry(appB, 'input', 'field', 'phone', formFlow.target.entryId);
 
         await comesFrom(

@@ -283,20 +283,13 @@ async function getConnectionToUse(user: User, { sourceId, targetId }: Direction)
     return connection?.id ?? (await connectParts(user, sourceId, targetId)).id;
 }
 
-// Information one resource receives from another, added by hand. Without a chosen connection it goes through the one
-// between the two (getConnectionToUse). With several, it can be moved to another one afterwards
-export async function addInformationFlow(user: User, flow: FlowToCreate) {
-    const direction = { sourceId: flow.source.resourceId, targetId: flow.target.resourceId };
-    if(direction.sourceId === direction.targetId) throw new Error("A resource cannot receive from itself");
-    return createFlow(user, { ...flow, connectionId: flow.connectionId ?? await getConnectionToUse(user, direction) });
-}
-
 // One thing that was picked to go from one data section to another. The type says what is done with it:
 // - send: an entry of the source goes to the target, an object without what is left out of it. parentEntryId: the object
 //   in the target it arrives in; without it, it arrives loose
 export type PickToSend = { type: 'send', kind: Kind, informationId: string, entryId: string, parentEntryId?: string | null, leaveOut?: string[] };
 
-// Everything picked at once, between two data sections and through one connection
+// Everything picked at once, between two data sections and through one connection. Without a chosen connection it goes
+// through the one between the two (getConnectionToUse). With several, it can be moved to another one afterwards
 export interface PicksToSend {
     source: { resourceId: string, dataSection: DataSection };
     target: { resourceId: string, dataSection: DataSection };
@@ -307,14 +300,17 @@ export interface PicksToSend {
 // Handles the picks in order, each with the result of the ones before. The first that is refused refuses all of them.
 // Run it in a transaction (runInTransaction): nothing here takes back what the picks before it did
 export async function sendPicks(user: User, { source, target, connectionId, picks }: PicksToSend) {
+    const direction = { sourceId: source.resourceId, targetId: target.resourceId };
+    if(direction.sourceId === direction.targetId) throw new Error("A resource cannot receive from itself");
+    const throughConnectionId = connectionId ?? await getConnectionToUse(user, direction);
     const flows = [];
     for(const { kind, informationId, entryId, parentEntryId, leaveOut } of picks) {
-        flows.push(await addInformationFlow(user, {
+        flows.push(await createFlow(user, {
             kind,
             informationId,
             source: { ...source, entryId },
             target: { ...target, parentEntryId },
-            connectionId,
+            connectionId: throughConnectionId,
             leaveOut
         }));
     }

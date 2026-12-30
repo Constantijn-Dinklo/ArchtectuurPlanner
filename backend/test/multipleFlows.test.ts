@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
+import { sendInformation } from './helpers/send';
 
 describe('an entry that arrives from more than one place', () => {
     let client: TestClient;
@@ -22,20 +23,26 @@ describe('an entry that arrives from more than one place', () => {
         await client.post(`/resources/${appC}/information/output/fields`, { informationField: { informationFieldId: email.id } }).expect(201);
 
         // A connection without a chosen way carries nothing yet
-        for(const from of [appA, appC]) {
+        const connect = async (from: string) => {
             const connection = (await client.post('/connections/connect', { sourceId: from, targetId: appB }).expect(201)).body;
             await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
-        }
+            return connection.id as string;
+        };
+        await connect(appA);
+        const fromC = await connect(appC);
 
-        const sendTo = (from: string, entryId?: string) => client.post('/informationFlows', {
-            kind: 'field',
-            informationId: email.id,
-            source: { resourceId: from, dataSection: 'output' },
-            target: { resourceId: appB, dataSection: 'input', entryId }
+        const target = { resourceId: appB, dataSection: 'input' };
+        const first = await sendInformation(client, { kind: 'field', informationId: email.id, source: { resourceId: appA, dataSection: 'output' }, target });
+        // Linked again: the flow from App C goes into the entry that is there
+        await client.post(`/resources/${appB}/information/input/fields`, {
+            informationField: {
+                informationFieldId: email.id,
+                entryId: first.target.entryId,
+                source: { resourceId: appC, dataSection: 'output' },
+                connectionId: fromC
+            }
         }).expect(201);
-        const first = (await sendTo(appA)).body;
-        const second = (await sendTo(appC, first.target.entryId)).body;
-        return { appA, appB, appC, first, second };
+        return { appA, appB, appC, first };
     }
 
     async function getInput(resourceId: string) {

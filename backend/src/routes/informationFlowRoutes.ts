@@ -3,7 +3,7 @@ import express, { Router, Response } from "express";
 import { runInTransaction } from "../config/transaction";
 import { AuthenticatedRequest, getUser } from "../middelware";
 import InformationFlow from "../models/information/informationFlow.model";
-import { addComesFrom, addInformationFlow, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, sendPicks, ChosenWay, PickToSend } from "../services/informationFlow.service";
+import { addComesFrom, moveFlowToConnection, removeFlowsBetween, removeInformationFlows, sendPicks, ChosenWay, PickToSend } from "../services/informationFlow.service";
 import { Kind, KINDS } from "../types/information.type";
 import { DATA_SECTION_NAMES, DataSection } from "../types/resource.type";
 import { getDirection } from "./getDirection";
@@ -22,8 +22,7 @@ function getEnd(value: any) {
     return {
         resourceId: value.resourceId,
         dataSection: value.dataSection as DataSection,
-        entryId: typeof value.entryId === 'string' ? value.entryId : undefined,
-        parentEntryId: typeof value.parentEntryId === 'string' ? value.parentEntryId : null
+        entryId: typeof value.entryId === 'string' ? value.entryId : undefined
     };
 }
 
@@ -37,24 +36,6 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
 
     try {
         res.json(await InformationFlow.find({ environmentId: user.environmentId }));
-    }
-    catch(err: any) {
-        res.status(400).json({ error: err.message });
-    }
-});
-
-// What a resource receives from or sends to another resource, added by hand. The receiver gets the information as well
-router.post('/', async (req: AuthenticatedRequest, res: Response) => {
-    try {
-        const flow = await addInformationFlow(getUser(req), {
-            kind: getKind(req.body.kind),
-            informationId: req.body.informationId,
-            source: getEnd(req.body.source),
-            target: getEnd(req.body.target),
-            connectionId: req.body.connectionId ?? null,
-            leaveOut: getLeaveOut(req.body.leaveOut)
-        });
-        res.status(201).json(flow);
     }
     catch(err: any) {
         res.status(400).json({ error: err.message });

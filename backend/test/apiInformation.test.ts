@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
+import { sendInformation } from './helpers/send';
 
 describe('what an api carries', () => {
     let client: TestClient;
@@ -27,12 +28,12 @@ describe('what an api carries', () => {
         const carried = (await client.post(`/apis/${api.id}/information`, { kind: 'field', informationId: test.id }).expect(201)).body.information;
         const connection = (await client.post('/connections/connect', { sourceId: app1, targetId: app2 }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'api', apiId: api.id }).expect(200);
-        await client.post('/informationFlows', {
+        await sendInformation(client, {
             kind: 'field',
             informationId: test.id,
             source: { resourceId: app1, dataSection: 'output' },
             target: { resourceId: app2, dataSection: 'input' }
-        }).expect(201);
+        });
 
         await client.delete(`/apis/${api.id}/information/${carried[0].entryId}`).expect(200);
 

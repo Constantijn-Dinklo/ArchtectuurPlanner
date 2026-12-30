@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
+import { sendInformation } from './helpers/send';
 
 // Removing a flow only removes the flow: what it brought stays where it arrived, however the flow goes
 describe('removing a flow', () => {
@@ -46,12 +47,12 @@ describe('removing a flow', () => {
 
     // Sends from the output of one resource to another
     async function send(kind: 'field' | 'object', informationId: string, from: string, to: string, dataSection = 'input') {
-        return (await client.post('/informationFlows', {
+        return await sendInformation(client, {
             kind,
             informationId,
             source: { resourceId: from, dataSection: 'output' },
             target: { resourceId: to, dataSection }
-        }).expect(201)).body;
+        });
     }
 
     // Brings a field into a data section from another one without a connection: in the same resource, or in its parent
@@ -390,12 +391,12 @@ describe('removing a flow', () => {
             await send('field', phone.informationId, appA, file, 'contains');
             const read = [];
             for(const reader of [appA, appB]) {
-                read.push((await client.post('/informationFlows', {
+                read.push(await sendInformation(client, {
                     kind: 'field',
                     informationId: name.informationId,
                     source: { resourceId: file, dataSection: 'contains' },
                     target: { resourceId: reader, dataSection: 'input' }
-                }).expect(201)).body);
+                }));
             }
             expect(await getFlows()).toHaveLength(5);
             return { appA, appB, file, read };
@@ -413,12 +414,12 @@ describe('removing a flow', () => {
         it('removes the flows of an object and other information from a file, and nothing else', async () => {
             const { appB, file } = await shareFile();
             const form = (await getDataSection(file, 'contains')).find((entry) => entry.kind === 'object');
-            await client.post('/informationFlows', {
+            await sendInformation(client, {
                 kind: 'object',
                 informationId: form.informationId,
                 source: { resourceId: file, dataSection: 'contains' },
                 target: { resourceId: appB, dataSection: 'input' }
-            }).expect(201);
+            });
             const before = await getStored();
             expect(before.flows).toHaveLength(7);
 
@@ -491,12 +492,12 @@ describe('removing a flow', () => {
             const second = (await getDataSection(appA, 'output')).find((entry) => entry.informationId === form.informationId && entry.entryId !== form.entryId);
             const formFlows = [];
             for(const entryId of [form.entryId, second.entryId]) {
-                formFlows.push((await client.post('/informationFlows', {
+                formFlows.push((await sendInformation(client, {
                     kind: 'object',
                     informationId: form.informationId,
                     source: { resourceId: appA, dataSection: 'output', entryId },
                     target: { resourceId: appB, dataSection: 'input' }
-                }).expect(201)).body.id as string);
+                })).id as string);
             }
             const name = await addNew(appA, 'output', 'field', 'name');
             const nameFlow = await send('field', name.informationId, appA, appB);
