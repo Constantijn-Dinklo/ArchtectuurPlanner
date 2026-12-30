@@ -7,6 +7,6 @@ export async function createInformationField(user: UserJwtPayload, fieldName: st
         environmentId: user.environmentId,
         fieldName: fieldName
     });
-    newInformationField.save();
+    await newInformationField.save();
     return newInformationField;
 }
