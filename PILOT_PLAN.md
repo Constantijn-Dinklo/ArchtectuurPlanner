@@ -170,6 +170,7 @@ Until these are built, the default is used without asking.
 
 ## Later
 
+- [ ] **Rename source to origin**: "source" is used both for where information originates and for the start of a flow or connection. Only the first becomes "origin", in the glossary, the code, the database and the screen
 - [ ] **Deleting**: write down what happens when each thing is removed (a resource with its children and flows, information from a data section or an api, a connection, an api). From that: a confirm that lists what will be affected, and deletes that are done completely or not at all (in a transaction, like the operations of Step 2)
 - [ ] **Other actions that take more than one request**: the same problem as Step 2, so they can stop halfway. Give each one backend operation, the same way as there:
   - Dragging information into or out of an object on the canvas, when the item stands for more than one entry (`drop` and `dropOutside` in `informationDrag.service.ts`)
