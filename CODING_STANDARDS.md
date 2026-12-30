@@ -31,3 +31,9 @@ Never only `source` or `target`: the name says what is at that end.
 - **Removing what is already gone** is not an error: it counts as removed.
 - **The frontend sends an action through `run` in `action.store.ts`**, which reloads the data and shows the message. Callers don't do that themselves.
 - **A request that changes something has no time limit.** When no answer comes, say that it is not known whether it was saved, not that it failed.
+
+## Comments
+
+- **Only write a comment when the code would look wrong, or a reasonable change would break it, without the comment**: a workaround, a hidden constraint, an order that matters. Say why, in one or two lines.
+- **What the code does** follows from its names. When it needs explaining, choose better names or split it up.
+- **How the app behaves** goes in `docs/`, what a word means in `GLOSSARY.md`, and why something was chosen in `docs/adr/`.

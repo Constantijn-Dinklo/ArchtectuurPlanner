@@ -21,8 +21,8 @@ function getReason(error: any): string {
     return error.response?.data?.error ?? error.response?.data?.message ?? 'This was refused, nothing was changed';
 }
 
-// The one place to send what a user does to the backend; the changes that still send it themselves move here one by one
-// (Step 2 in PILOT_PLAN.md). Afterwards the screen always shows what is stored, however
+// The one place to send what a user does to the backend.
+// Afterwards the screen always shows what is stored, however
 // it ended, and a message says what happened when that is not simply that it is done. So whoever starts an action does
 // not need to know what it changes
 export const useActionStore = defineStore('action', () => {
