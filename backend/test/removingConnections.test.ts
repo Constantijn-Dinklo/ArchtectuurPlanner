@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 import { sendInformation } from './helpers/send';
 
-// Removing what connects two resources, in one direction, with the flows through it. The information at both ends stays
 describe('removing what connects two resources', () => {
     let client: TestClient;
     let viewId: string;
@@ -22,7 +21,6 @@ describe('removing what connects two resources', () => {
         return informationFields.find((field: any) => field.fieldName === fieldName).id as string;
     }
 
-    // An end of a flow or connection: a resource with its type and the data section it sends from or receives in
     type End = { id: string, type: string, dataSection: string };
 
     async function addWay(source: End, target: End, kind: string) {
@@ -43,7 +41,6 @@ describe('removing what connects two resources', () => {
         });
     }
 
-    // Everything these operations could change
     async function getStored() {
         const { resources } = (await client.get('/resources').expect(200)).body;
         const connections = (await client.get('/connections').expect(200)).body as any[];
@@ -52,7 +49,6 @@ describe('removing what connects two resources', () => {
         return { resources, connections, flows, apis };
     }
 
-    // App A sends email to App B by hand and phone in an unknown way. App B sends name back by hand
     async function connectApplications() {
         const [appA, appB] = [await addResource('application', 'App A'), await addResource('application', 'App B')];
         const [fromA, toA] = [{ id: appA, type: 'application', dataSection: 'output' }, { id: appA, type: 'application', dataSection: 'input' }];
@@ -66,7 +62,6 @@ describe('removing what connects two resources', () => {
         return { appA, appB, byHand, unknown, back, phoneFlow, backFlow };
     }
 
-    // App A writes email to the table Customers and phone to the table Orders of one database, and reads name from Customers
     async function connectDatabase() {
         const appA = await addResource('application', 'App A');
         const database = await addResource('database', 'Database');

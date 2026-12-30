@@ -5,10 +5,8 @@ import { IInformationSource, SOURCE_METHODS, SOURCE_RESOURCE_TYPES, SourceMethod
 import { getSendingDataSections } from "../types/resource.type";
 import { addToDataSection, findResource, getDataSectionsIds } from "./resource.service";
 
-// What the client picks as a source: the resource. null removes the source
 export type SourceTarget = { resourceId: string } | null;
 
-// Information lives in the resources that hold information: a database or file location has that through its tables and files
 async function resolveSource(user: UserJwtPayload, target: SourceTarget): Promise<IInformationSource | null> {
     if(!target) return null;
 
@@ -19,9 +17,6 @@ async function resolveSource(user: UserJwtPayload, target: SourceTarget): Promis
     return { resourceId: resource._id as any };
 }
 
-// The source is a place the information lives, so it gets the information, in the first data section of its type that sends it
-// on: an application outputs it, an external element provides it, a table has a column for it and a file contains it.
-// What is already there, also in an object, stays as it is, and a place keeps the information when the source changes later
 async function addSourceLocation(user: UserJwtPayload, source: IInformationSource, kind: 'field' | 'object', informationId: string) {
     const resourceId = source.resourceId.toString();
     const resource = await findResource(user, resourceId);
@@ -54,7 +49,6 @@ export async function setInformationObjectSource(user: UserJwtPayload, informati
     return informationObject;
 }
 
-// null removes the method
 function checkSourceMethod(sourceMethod: SourceMethod | null) {
     if(sourceMethod !== null && !SOURCE_METHODS.includes(sourceMethod)) throw new Error("Unknown source method");
 }

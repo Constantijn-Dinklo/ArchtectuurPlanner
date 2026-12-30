@@ -26,8 +26,7 @@ export async function authenticateToken(
     res: Response,
     next: NextFunction
 ) {
-    // Already authenticated earlier in this request (app.ts authenticates before requireEnvironment, and the
-    // routes authenticate again). Decoding the token again would replace req.user and lose its environmentId
+    // Some routes authenticate again after requireEnvironment: a new req.user would lose its environmentId
     if(req.user) return next();
 
     const accessToken = req.cookies.accessToken;
@@ -63,9 +62,7 @@ export async function authenticateToken(
     next();
 }
 
-// The role of the user in the environment, or null without access. Every user of the organisation that owns it
-// has access: an admin of the organisation as admin, others with the role of their membership or else as editor.
-// Users of other organisations (for example consultants) only have access as a member
+// The role of the user in the environment, or null without access
 export async function getEnvironmentRole(user: { id: string, organisationId: string }, environmentId: string): Promise<EnvironmentRole | null> {
     if(!isValidObjectId(environmentId)) return null;
 
@@ -85,9 +82,7 @@ export async function getEnvironmentRole(user: { id: string, organisationId: str
 // Requests that only read. Every other request changes data, which a viewer may not do
 const READ_METHODS = ['GET', 'HEAD', 'OPTIONS'];
 
-// Every request for architecture data works in one environment, given by the X-Environment-Id header.
-// Use after authenticateToken. All data is then read and written with user.environmentId.
-// A viewer can only read: all its other requests are refused
+// Checks the access to the environment in the X-Environment-Id header. Use after authenticateToken
 export async function requireEnvironment(
     req: AuthenticatedRequest,
     res: Response,
@@ -117,8 +112,8 @@ export async function requireEnvironment(
     }
 }
 
-// Only admins of the organisation may manage its users. The role is read from the database, not the token,
-// so a change takes effect at once. Use after authenticateToken
+// Only admins of the organisation. The role is read from the database, not the token, so a change takes effect at once.
+// Use after authenticateToken
 export async function requireOrganisationAdmin(
     req: AuthenticatedRequest,
     res: Response,

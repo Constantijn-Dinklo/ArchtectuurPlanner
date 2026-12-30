@@ -1,12 +1,8 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 
-// One architecture: all its resources, information, connections and views belong to it.
-// An environment is owned by one organisation. Every user of that organisation has access to it,
-// other users (for example consultants of another organisation) get access as a member.
 export interface IEnvironment extends Document {
     organisationId: Types.ObjectId;
     name: string;
-    // The user that made the environment, its first admin
     createdBy: Types.ObjectId | null;
 }
 

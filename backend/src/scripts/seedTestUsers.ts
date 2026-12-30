@@ -7,15 +7,10 @@ import Environment from '../models/environment.model';
 import EnvironmentMember, { EnvironmentRole } from '../models/environmentMember.model';
 import User, { OrganisationRole } from '../models/user.model';
 
-// Adds test users with different role combinations to the organisation that signup uses, for trying out the management area.
-// Run with `npm run seed:test-users`, and remove them again with `npm run seed:test-users -- --remove`.
-// Safe to run again: existing test users are updated instead of added twice.
-
 const ORGANISATION_ID = '6a1fcd7562e012033bbccaf6';
 const PASSWORD = 'Test1234!';
 
-// The role per environment, by the position of the environment (sorted by name). Missing positions get no membership,
-// so the user counts as editor there
+// environmentRoles is by position: the environments sorted by name. A missing position gets no membership
 const TEST_USERS: { email: string, organisationRole: OrganisationRole, environmentRoles: EnvironmentRole[] }[] = [
     { email: 'test.admin@example.com', organisationRole: 'admin', environmentRoles: [] },
     { email: 'test.editor@example.com', organisationRole: 'member', environmentRoles: [] },

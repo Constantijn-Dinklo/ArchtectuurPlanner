@@ -8,13 +8,6 @@ import { findByPath, findResource, getChildEntries, getEntries, getEntriesWithin
 import { removeFlowsNotAllowed } from "./informationFlow.service";
 import { getApiConnections } from "./connection.service";
 
-// What an api says goes through it, as entries of its own: fields and objects, with in an object the parts of it the
-// api carries. They are a copy of what its owner had when they were added. After that they only change by hand: what
-// the owner gets later is not in the api yet, and what the owner no longer has stays, with an error in the frontend.
-// "Comes from" through an api is by hand as well: people chose the api, so what the owner gets then is added to it
-// (carryCopiedEntries).
-// A flow through one of the connections of the api is only for information the api carries (informationFlow.service)
-
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
 async function getExistingApi(user: User, apiId: string) {
@@ -23,16 +16,12 @@ async function getExistingApi(user: User, apiId: string) {
     return api;
 }
 
-// Whether the api carries the information at the end of the path, in the objects it goes along with
 export async function getApiCarries(user: User, apiId: string) {
     const api = await Api.findOne({ _id: apiId, environmentId: user.environmentId });
     const entries = api ? [...api.information] : [];
     return (path: InformationPath) => findByPath(entries, path).length > 0;
 }
 
-// An api belongs to an application or to an external element (its ownerId). Only what the
-// owner sends on can be added to it: what is in its sending data sections (the output of an application, what an
-// external element provides), loose or in an object there
 async function getSendable(user: User, api: IApi) {
     const owner = await findResource(user, api.ownerId.toString());
     if(!owner) throw new Error("Owner of the api not found");
@@ -42,8 +31,6 @@ async function getSendable(user: User, api: IApi) {
     };
 }
 
-// The information as new entries, with what is in it at the owner, except what is left out. What the owner has more
-// than once is in the api once
 function copyEntries(sendable: IEntry[], same: IEntry[], parentEntryId: Types.ObjectId | null, leaveOut: string[]): IEntry[] {
     const [first] = same;
     if(!first) return [];
@@ -56,8 +43,6 @@ function copyEntries(sendable: IEntry[], same: IEntry[], parentEntryId: Types.Ob
     return [copy, ...[...byInformation.values()].flatMap((children) => copyEntries(sendable, children, copy.entryId, leaveOut))];
 }
 
-// Adds what the owner sends on to the api, an object with everything in it there. parentEntryId: the object in the api
-// it goes in; it has to be in that object at the owner as well. leaveOut: entries of the owner in it that are not added
 export async function addApiInformation(user: User, apiId: string, kind: Kind, informationId: string, parentEntryId: string | null, leaveOut: string[] = []) {
     const api = await getExistingApi(user, apiId);
     const entries = [...api.information];
@@ -76,9 +61,6 @@ export async function addApiInformation(user: User, apiId: string, kind: Kind, i
     );
 }
 
-// Entries the owner just got (by "comes from") go into the api as well, exactly these: the first one in the object at
-// the path in the api (loose without one), the others in the copies of the ones before them. What the api already
-// carries there stays as it is
 export async function carryCopiedEntries(user: User, apiId: string, objectPath: InformationPath, copied: IEntry[]) {
     const entries = [...(await getExistingApi(user, apiId)).information];
     const [object] = objectPath.length ? findByPath(entries, objectPath) : [];
@@ -99,9 +81,6 @@ export async function carryCopiedEntries(user: User, apiId: string, objectPath: 
     await Api.updateOne({ _id: apiId, environmentId: user.environmentId }, { $push: { information: { $each: added } } });
 }
 
-// Linking an entry again through the api, by hand: when the api does not carry the information at the end of the path
-// yet, it is added in the object around it in the api (that object has to be carried already), with everything the
-// owner has in it
 export async function carryPath(user: User, apiId: string, path: InformationPath) {
     if((await getApiCarries(user, apiId))(path)) return;
     const entries = [...(await getExistingApi(user, apiId)).information];
@@ -112,7 +91,6 @@ export async function carryPath(user: User, apiId: string, path: InformationPath
     await addApiInformation(user, apiId, kind, informationId, object?.entryId.toString() ?? null);
 }
 
-// The api no longer carries it, an object with everything in it. Then it no longer goes through its connections either
 export async function removeApiInformation(user: User, apiId: string, entryId: string) {
     const entries = [...(await getExistingApi(user, apiId)).information];
     const removed = entries.filter((entry) => entry.entryId.toString() === entryId).concat(getEntriesWithin(entries, entryId));

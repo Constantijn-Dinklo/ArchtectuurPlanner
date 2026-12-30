@@ -6,13 +6,10 @@ import Organisation from "../models/organisatie.model";
 import User, { ACTIVE_USER, VISIBLE_USER } from "../models/user.model";
 import View from "../models/canvas/view.model";
 
-// Whether one of these (resources, flows, ...) is in another environment than the one the user works in. One that no longer
-// exists is not
 export async function isInAnotherEnvironment(user: Pick<UserJwtPayload, 'environmentId'>, model: Model<any>, ids: string[]) {
     return !!await model.exists({ _id: { $in: ids }, environmentId: { $ne: user.environmentId } });
 }
 
-// Creates an environment owned by the organisation of the user, with the user as its admin and a first view
 export async function createEnvironment(user: Pick<UserJwtPayload, 'id' | 'organisationId'>, name: string) {
     if(!name?.trim()) {
         throw new Error("An environment needs a name");
@@ -34,7 +31,6 @@ export async function createEnvironment(user: Pick<UserJwtPayload, 'id' | 'organ
         }).save();
     }
 
-    // The canvas always shows a view, so a new environment starts with one
     await new View({
         environmentId: environment._id,
         name: 'Main view'
@@ -43,15 +39,12 @@ export async function createEnvironment(user: Pick<UserJwtPayload, 'id' | 'organ
     return environment;
 }
 
-// All environments the user can work in: those of its own organisation and those it was added to
 export async function getAccessibleEnvironments(user: UserJwtPayload) {
-    // A user of an organisation without any environment gets a first one, so there is always something to work in
     const ownCount = await Environment.countDocuments({ organisationId: user.organisationId });
     if(ownCount === 0) {
         await createEnvironment(user, 'Main environment');
     }
 
-    // An admin of the organisation is admin in every environment of it
     const account = await User.findById(user.id);
     const isOrganisationAdmin = account?.organisationRole === 'admin';
 
@@ -80,7 +73,6 @@ export async function getAccessibleEnvironments(user: UserJwtPayload) {
     }));
 }
 
-// With canEdit, a viewer is refused as well: it can only read
 async function requireAccess(user: UserJwtPayload, environmentId: string, canEdit = false) {
     const role = await getEnvironmentRole(user, environmentId);
     if(!role) {
@@ -96,13 +88,11 @@ async function requireAccess(user: UserJwtPayload, environmentId: string, canEdi
     return environment;
 }
 
-// The added members of an environment. Users of the owning organisation have access without being listed here
 export async function getEnvironmentMembers(user: UserJwtPayload, environmentId: string) {
     const environment = await requireAccess(user, environmentId);
 
     const allMemberships = await EnvironmentMember.find({ environmentId });
     const users = await User.find({ _id: { $in: allMemberships.map((membership) => membership.userId) }, ...VISIBLE_USER });
-    // Deleted users are invisible, so their memberships are left out
     const memberships = allMemberships.filter((membership) =>
         users.some((member) => member._id.toString() === membership.userId.toString())
     );
@@ -129,7 +119,6 @@ export async function getEnvironmentMembers(user: UserJwtPayload, environmentId:
     };
 }
 
-// Gives an existing user access to the environment, for example a consultant of another organisation
 export async function addEnvironmentMember(user: UserJwtPayload, environmentId: string, email: string) {
     const environment = await requireAccess(user, environmentId, true);
 

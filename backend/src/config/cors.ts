@@ -1,10 +1,9 @@
 const DEVELOPMENT_ORIGIN = 'http://localhost:5173';
 
-// The addresses of the frontend that may call the backend: CORS_ORIGINS, separated by commas.
-// Only development can do without it. A browser sends an origin without a trailing slash, so one in the setting is dropped
 export function getAllowedOrigins(): string[] {
   const origins = (process.env.CORS_ORIGINS ?? '')
     .split(',')
+    // A browser sends an origin without a trailing slash
     .map((origin) => origin.trim().replace(/\/$/, ''))
     .filter((origin) => origin);
 

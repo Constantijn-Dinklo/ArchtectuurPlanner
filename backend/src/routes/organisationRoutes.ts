@@ -46,7 +46,6 @@ router.patch('/users/:id/environments/:environmentId/role', authenticateToken, r
     }
 });
 
-// Removing makes a user inactive; restoring brings it back; deleting an inactive user hides it for everyone
 router.post('/users/:id/deactivate', authenticateToken, requireOrganisationAdmin, async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await deactivateUser(getUser(req), req.params.id as string));

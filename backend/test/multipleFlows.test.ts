@@ -9,7 +9,6 @@ describe('an entry that arrives from more than one place', () => {
         client = await logInToFreshEnvironment();
     });
 
-    // App A and App C both send email to App B; the second flow names App B's entry, so App B has it once
     async function sendEmailFromTwoPlaces() {
         const [view] = (await client.get('/views').expect(200)).body;
         const addApplication = async (name: string) =>
@@ -22,7 +21,6 @@ describe('an entry that arrives from more than one place', () => {
         const { informationFields: [email] } = (await client.get('/resources').expect(200)).body;
         await client.post(`/resources/${appC}/information/output/fields`, { informationField: { informationFieldId: email.id } }).expect(201);
 
-        // A connection without a chosen way carries nothing yet
         const connect = async (from: string) => {
             const connection = (await client.post('/connections/connect', { sourceId: from, targetId: appB }).expect(201)).body;
             await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
@@ -33,7 +31,6 @@ describe('an entry that arrives from more than one place', () => {
 
         const target = { resourceId: appB, dataSection: 'input' };
         const first = await sendInformation(client, { kind: 'field', informationId: email.id, source: { resourceId: appA, dataSection: 'output' }, target });
-        // Linked again: the flow from App C goes into the entry that is there
         await client.post(`/resources/${appB}/information/input/fields`, {
             informationField: {
                 informationFieldId: email.id,
@@ -50,7 +47,6 @@ describe('an entry that arrives from more than one place', () => {
         return resources.find((resource: any) => resource.id === resourceId).information.input;
     }
 
-    // The resources the flows into an entry come from
     async function getSendersInto(entryId: string) {
         const flows = (await client.get('/informationFlows').expect(200)).body;
         return flows.filter((flow: any) => flow.target.entryId === entryId).map((flow: any) => flow.source.resourceId);

@@ -3,13 +3,11 @@ import { EntrySchema, IEntry } from './resource.model';
 
 export interface IApi extends Document {
     environmentId: Types.ObjectId;
-    // The application or external element that publishes it
     ownerId: Types.ObjectId;
     
     url: string;
     hasAuthentication: boolean;
 
-    // What is sent through this api, as entries of its own (api.service)
     information: IEntry[];
 }
 

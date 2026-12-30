@@ -8,7 +8,6 @@ import {
     removeEnvironmentMember
 } from "../services/environment.service";
 
-// Environments are chosen before working in one, so these routes do not need an X-Environment-Id header
 const router: Router = express.Router();
 
 router.get('/', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {

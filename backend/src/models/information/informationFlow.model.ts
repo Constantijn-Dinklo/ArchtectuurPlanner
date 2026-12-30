@@ -2,18 +2,13 @@ import mongoose, { Model, Schema, Types } from 'mongoose';
 import { FlowEndSchema, IFlowEnd } from './flowEnd.model';
 import { Kind, KINDS } from '../../types/information.type';
 
-// One piece of information, a field or an object, that goes from one data section to another
 export interface IInformationFlow {
     environmentId: Types.ObjectId;
     kind: Kind;
-    // The field or the object, depending on the kind
     informationId: Types.ObjectId;
-    // Where it goes from and to: a data section of a resource on each end
     source: IFlowEnd;
     target: IFlowEnd;
 
-    // The connection the information travels through from the source to the target.
-    // Only a flow inside one resource (from its input to its output) has none
     connectionId: Types.ObjectId | null;
 }
 
@@ -69,7 +64,6 @@ const InformationFlowSchema = new Schema<IInformationFlow>(
     }
 );
 
-// The route of one piece of information
 InformationFlowSchema.index({ environmentId: 1, informationId: 1 });
 
 const InformationFlow: Model<IInformationFlow> = mongoose.model<IInformationFlow>('InformationFlow', InformationFlowSchema);

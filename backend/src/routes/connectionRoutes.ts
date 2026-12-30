@@ -32,7 +32,6 @@ router.post('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Connects two parts when nothing connects them yet, with the kind that fits them (a table through its database)
 router.post('/connect', async (req: AuthenticatedRequest, res: Response) => {
     try {
         if(typeof req.body.sourceId !== 'string' || typeof req.body.targetId !== 'string') throw new Error("Choose what to connect");
@@ -43,7 +42,6 @@ router.post('/connect', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Removes one way from one resource to another, with its flows: { connectionId }. After the last one the two stay connected
 router.post('/removeWay', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
@@ -57,7 +55,6 @@ router.post('/removeWay', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Removes all connections from one resource to another, with their flows: { sourceId, targetId }
 router.post('/disconnect', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
@@ -70,7 +67,6 @@ router.post('/disconnect', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Only the kind (with its fields) and the description change; the ends of a connection stay the same
 router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const updated = await updateConnection(getUser(req), req.params.id as string, {
@@ -86,7 +82,6 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// The flows through the connection go with it
 router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const deleted = await deleteConnectionWithFlows(getUser(req), req.params.id as string);

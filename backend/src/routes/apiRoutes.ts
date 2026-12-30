@@ -63,8 +63,7 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 // <-- Information sent through the api -->
-// parentEntryId: the object in the api it goes in; without it, it is on its own. leaveOut: entries of the owner in it that
-// are not added
+
 router.post('/:id/information', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { kind, informationId, parentEntryId, leaveOut } = req.body;

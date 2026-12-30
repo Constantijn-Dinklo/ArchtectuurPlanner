@@ -1,9 +1,6 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 import { CONNECTION_KIND_NAMES, ConnectionKind, PART_TYPES, PartType } from '../types/connection.type';
 
-// One collection for every connection, with a schema per kind for the fields only that kind has (discriminators).
-// Only the connection service uses these models: the rest of the backend works with the types in connection.type.ts
-
 export interface IPartRef {
     id: Types.ObjectId;
     type: PartType;
@@ -78,13 +75,12 @@ const ConnectionSchema = new Schema<IConnection>({
     }
 });
 
-// The connections of a part, in either direction
 ConnectionSchema.index({ environmentId: 1, 'source.id': 1 });
 ConnectionSchema.index({ environmentId: 1, 'target.id': 1 });
 
 const Connection: Model<IConnection> = mongoose.model<IConnection>('Connection', ConnectionSchema);
 
-// A model per kind; every kind is registered, so the kind is always checked
+// Also the kinds without fields of their own: a kind without a schema here is not accepted
 const KIND_SCHEMAS: Record<ConnectionKind, Schema> = {
     api: new Schema<IApiConnection>({
         apiId: {

@@ -16,6 +16,16 @@ MongoDB has to be a replica set: the backend uses transactions, which do not wor
 cd backend
 npm run dev
 
+## Backend scripts
+Both work on the database in `MONGO_URI`.
+
+cd backend
+npm run clear:environment                              lists the environments
+npm run clear:environment -- "<name or id>"            shows what would be removed
+npm run clear:environment -- "<name or id>" confirm    empties the environment; its members stay
+npm run seed:test-users                                adds test users with different roles, or updates them
+npm run seed:test-users -- --remove                    removes them again
+
 ## Test backend
 The tests call the backend in-process against an in-memory MongoDB (a replica set of one), so no running server, database or `.env` is needed. The first run downloads MongoDB once.
 

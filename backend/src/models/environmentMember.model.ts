@@ -1,11 +1,8 @@
 import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 
-// What a member may do in the environment. Stored already, but not enforced yet: for now every member can edit
 export const ENVIRONMENT_ROLES = ['admin', 'editor', 'viewer'] as const;
 export type EnvironmentRole = typeof ENVIRONMENT_ROLES[number];
 
-// Gives a user access to an environment. Users of the organisation that owns the environment always have access;
-// this is how the creator becomes admin and how users of other organisations (consultants) are added.
 export interface IEnvironmentMember extends Document {
     environmentId: Types.ObjectId;
     userId: Types.ObjectId;
@@ -56,7 +53,6 @@ const EnvironmentMemberSchema = new Schema<IEnvironmentMember>({
     }
 });
 
-// A user is a member of an environment at most once
 EnvironmentMemberSchema.index({ environmentId: 1, userId: 1 }, { unique: true });
 
 const EnvironmentMember: Model<IEnvironmentMember> = mongoose.model<IEnvironmentMember>('EnvironmentMember', EnvironmentMemberSchema);

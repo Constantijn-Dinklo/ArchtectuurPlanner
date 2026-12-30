@@ -14,6 +14,7 @@ How resources, information, flows, connections and apis behave, and what happens
 
 ## Information in a data section
 
+- **An object that is added by hand** comes with everything in its definition, without the parts that are left out.
 - **An entry is `{ entryId, kind, informationId, parentEntryId }`.** `parentEntryId` is the object entry it sits in, or null when it is loose.
 - **Putting something in an object entry adds it to the definition** of the object, but not to the other places that have the object.
 - **Something can only leave a definition** when no data section or api has it in that object any more.
@@ -21,8 +22,15 @@ How resources, information, flows, connections and apis behave, and what happens
 - **Removing an entry** removes the flows into and out of it, and everything in it when it is an object. The entries at the other ends stay.
 - **Moving an entry into or out of an object** keeps its flows. The places it flows to do not change.
 
+## Sources
+
+- **An application, table, file or external element can be a source.** A database or file location cannot: its tables and files can.
+- **Choosing a source gives that resource the information** in its sending data section, when it is not there yet. It stays there when the source changes later.
+
 ## Connections
 
+- **The ends of a connection never change.** A connection to somewhere else is a new one. Its kind can change, unless something that goes through it cannot go the new way.
+- **Connecting two resources without choosing how** gives a `database` or `file` connection when one of them is a database or file location, and otherwise `undecided`.
 - **There is one connection per way and direction.** Three apis between two applications are three connections; a database that is read and written has two.
 - **A database or file location is connected once**, and its tables and files are reached through it. From inside a file location, a script connects to a file directly.
 - **`undecided` and `unknown` differ**: `undecided` means the way is not chosen yet, and nothing can go through it. `unknown` means information does go there, but nobody knows how.
@@ -35,6 +43,8 @@ How resources, information, flows, connections and apis behave, and what happens
 - **Sending an object sends what is in it**: a flow for the object and one for each part, as far as the connection lets it through and without the parts that are left out. Sending it again sends only what is new.
 - **Sending a field sends only that field**: `name` from Form arrives loose, without a flow of Form.
 - **What goes along in an object moves and goes with it.** It cannot move to another connection on its own.
+- **Moving to another connection** is refused when the api there does not carry everything (nothing is added to it), or when the same entry already goes there through it.
+- **An entry goes to the same data section only once** through the same connection.
 - **A flow arrives at an entry that nothing brings yet**, or else gets an entry of its own (except where information is stored once).
 - **Removing a flow keeps the entries at both ends**, however it goes: by hand, with its connection, or because its api stops carrying it.
 
@@ -43,11 +53,13 @@ How resources, information, flows, connections and apis behave, and what happens
 Nothing is linked automatically: people choose it.
 
 - **Link again**: the other end has the information already, so only a flow is made. Through an api that does not carry it yet, it is added to the api.
-- **Comes from**: the other end does not have it yet, so it gets the field or object with everything in it, and the flows to the entries that are already here. An api it goes through gets it too. It goes one step back at a time and does not change sources.
+- **Comes from**: the other end does not have it yet, so it gets the field or object with everything in it, and the flows to the entries that are already here. An api it goes through gets it too. When the object around the entry already comes from there through the same connection, it goes into that object, otherwise it is loose. It goes one step back at a time and does not change sources.
+- **Only an entry that nothing brings** can be linked again or come from somewhere, and the same information can only be picked once.
 - **The request says which of the two the user saw.** When that is no longer right, it is refused, never done as the other one.
 
 ## Apis
 
+- **An api belongs to an application or external element**, and only what that owner sends on can be added to it.
 - **An api has its own list of entries.** Adding an object copies what its owner has in it at that moment, without the parts that are left out.
 - **After that the list only changes by hand.** What the owner gets later is not added by itself, and what the owner no longer has stays, with an error.
 - **Only what the api carries can flow through it.** Removing something from the api removes those flows.

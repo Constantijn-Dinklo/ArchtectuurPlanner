@@ -26,7 +26,6 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res: Respo
     const user = getUser(req);
 
     try {
-        //DOES NOTHING FOR NOW
         const result = await createInformationField(user, req.body.name);
         res.status(201).json(result);
     }
@@ -35,7 +34,6 @@ router.post('/', authenticateToken, async (req: AuthenticatedRequest, res: Respo
     }
 });
 
-// What still uses the field: it can only be deleted when nothing does
 router.get('/:id/usage', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json({ usage: await getInformationUsage(getUser(req), 'field', req.params.id as string) });
@@ -54,8 +52,6 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Sets the source of the field: the resource it originates from, which also gets the field.
-// { resourceId: null } removes the source
 router.patch('/:id/source', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
@@ -69,7 +65,6 @@ router.patch('/:id/source', async (req: AuthenticatedRequest, res: Response) => 
     }
 });
 
-// Sets how the field comes into being at its source. { sourceMethod: null } removes the method
 router.patch('/:id/sourceMethod', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 

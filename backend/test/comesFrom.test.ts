@@ -3,7 +3,6 @@ import mongoose from 'mongoose';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 import { sendInformation } from './helpers/send';
 
-// From App B, say that a field or object it has (that nothing brings yet) comes from somewhere it is not yet
 describe('information that comes from somewhere it is not yet', () => {
     let client: TestClient;
     let viewId: string;
@@ -17,14 +16,12 @@ describe('information that comes from somewhere it is not yet', () => {
         return (await client.post('/resources', { type, name, viewId, parentId }).expect(201)).body.resource.id as string;
     }
 
-    // A connection that lets anything through
     async function connect(sourceId: string, targetId: string) {
         const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
         return connection.id as string;
     }
 
-    // A new field that nothing brings, in a data section
     async function addField(resourceId: string, dataSection: string, fieldName: string) {
         await client.post(`/resources/${resourceId}/information/${dataSection}/fields`, { informationField: { fieldName } }).expect(201);
         const { resources, informationFields } = (await client.get('/resources').expect(200)).body;
@@ -33,7 +30,6 @@ describe('information that comes from somewhere it is not yet', () => {
         return { fieldId: field.id as string, entryId: entry.entryId as string };
     }
 
-    // A new field or object that nothing brings, loose or in the entry of an object
     async function addEntry(resourceId: string, dataSection: string, kind: 'field' | 'object', name: string, parentEntryId?: string) {
         const body = kind === 'field'
             ? { informationField: { fieldName: name, parentEntryId } }
@@ -86,7 +82,6 @@ describe('information that comes from somewhere it is not yet', () => {
             target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             connectionId
         })]);
-        // Sources are not touched
         const { informationFields } = (await client.get('/resources').expect(200)).body;
         expect(informationFields).toEqual([expect.objectContaining({ id: email.fieldId, source: null })]);
     });
@@ -160,7 +155,6 @@ describe('information that comes from somewhere it is not yet', () => {
         const connectionId = await connect(appA, appB);
         const email = await addField(appB, 'input', 'email');
 
-        // An input does not send
         const refused = await comesFrom(
             { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             { resourceId: appA, dataSection: 'input' },
@@ -175,7 +169,6 @@ describe('information that comes from somewhere it is not yet', () => {
     it('is refused when the connection does not go from the sender to the entry', async () => {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');
-        // The other way around: from App B to App A
         const connectionId = await connect(appB, appA);
         const email = await addField(appB, 'input', 'email');
 
@@ -219,7 +212,6 @@ describe('information that comes from somewhere it is not yet', () => {
             target: { resourceId: appB, dataSection: 'input', entryId: phone.entryId },
             connectionId
         }));
-        // It goes with the flow of the object
         await client.post('/informationFlows/remove', { flowIds: [formFlow.id] }).expect(200);
         expect(await getFlows()).toEqual([]);
     });
@@ -246,7 +238,6 @@ describe('information that comes from somewhere it is not yet', () => {
         expect(copyOf(email.informationId)).toMatchObject({ kind: 'field', parentEntryId: copyOf(form.informationId).entryId });
         expect(copyOf(address.informationId)).toMatchObject({ kind: 'object', parentEntryId: copyOf(form.informationId).entryId });
         expect(copyOf(street.informationId)).toMatchObject({ kind: 'field', parentEntryId: copyOf(address.informationId).entryId });
-        // Nothing new in App B
         expect(await getDataSection(appB, 'input')).toHaveLength(4);
 
         const flows = await getFlows();
@@ -259,7 +250,6 @@ describe('information that comes from somewhere it is not yet', () => {
                 connectionId
             }));
         }
-        // What is in the object goes with the flow of the object
         const formFlow = flows.find((flow: any) => flow.target.entryId === form.entryId);
         await client.post('/informationFlows/remove', { flowIds: [formFlow.id] }).expect(200);
         expect(await getFlows()).toEqual([]);
@@ -323,7 +313,6 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
-    // An api of App A, and a connection from App A to App B through it
     async function connectThroughApi(sourceId: string, targetId: string) {
         const api = (await client.post('/apis', { url: '/orders', ownerId: sourceId }).expect(201)).body;
         const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
@@ -441,7 +430,6 @@ describe('information that comes from somewhere it is not yet', () => {
         })]);
     });
 
-    // Two applications connected without the way chosen yet
     async function connectUndecided(sourceId: string, targetId: string) {
         const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
         expect(connection.kind).toBe('undecided');
@@ -560,7 +548,6 @@ describe('information that comes from somewhere it is not yet', () => {
         const connectionId = await connectUndecided(appA, appB);
         const email = await addField(appB, 'input', 'email');
 
-        // An input does not send
         await client.post('/informationFlows/comesFrom', {
             target: { resourceId: appB, dataSection: 'input', entryId: email.entryId },
             source: { resourceId: appA, dataSection: 'input' },
@@ -593,8 +580,7 @@ describe('information that comes from somewhere it is not yet', () => {
     });
 
     describe('when it fails half way', () => {
-        // Nearly everything is checked before the first change, so a request seldom fails half way. Here the database refuses
-        // the flow of one piece of information, after the way was chosen and the information was copied
+        // Nearly everything is checked before the first change, so only the database can make it fail half way
         async function refuseFlowOf(informationId: string) {
             await mongoose.connection.db!.command({
                 collMod: 'informationflows',

@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 
-// Everything picked under what the other end sends goes there in one request, completely or not at all
 describe('sending everything that was picked', () => {
     let client: TestClient;
     let viewId: string;
@@ -19,7 +18,6 @@ describe('sending everything that was picked', () => {
         return (await client.post('/resources', { type, name, viewId, parentId }).expect(201)).body.resource.id as string;
     }
 
-    // From App A to App B
     async function addWay(kind: string, apiId?: string) {
         return (await client.post('/connections', {
             kind,
@@ -31,7 +29,6 @@ describe('sending everything that was picked', () => {
 
     type Entry = { kind: 'field' | 'object', informationId: string, entryId: string };
 
-    // New information in the output of App A, loose or in the entry of an object
     async function addOutput(kind: 'field' | 'object', name: string, parentEntryId?: string): Promise<Entry> {
         const body = kind === 'field'
             ? { informationField: { fieldName: name, parentEntryId } }
@@ -48,7 +45,6 @@ describe('sending everything that was picked', () => {
         return resources.find((resource: any) => resource.id === resourceId).information[dataSection] as any[];
     }
 
-    // What is in a data section, by name: { email: {}, Form: { phone: {} } }
     async function getTree(resourceId: string, dataSection: string) {
         const entries = await getEntries(resourceId, dataSection);
         const { informationFields, informationObjects } = (await client.get('/resources').expect(200)).body;
@@ -63,12 +59,10 @@ describe('sending everything that was picked', () => {
         return (await client.get('/informationFlows').expect(200)).body as any[];
     }
 
-    // The entry in the input of App B that this one of App A arrived at
     async function getArrivedAt({ entryId }: Entry) {
         return (await getFlows()).find((flow) => flow.source.entryId === entryId).target.entryId as string;
     }
 
-    // Everything sending could change
     async function getStored() {
         return {
             resources: (await client.get('/resources').expect(200)).body,
@@ -80,7 +74,6 @@ describe('sending everything that was picked', () => {
 
     const send = (entry: Entry, more: { parentEntryId?: string, leaveOut?: string[] } = {}) => ({ type: 'send', ...entry, ...more });
 
-    // From the output of App A to the input of App B, unless it says otherwise
     function sendPicks(picks: object[], connectionId?: string, target: object = { resourceId: appB, dataSection: 'input' }) {
         return client.post('/informationFlows/sendPicks', { source: { resourceId: appA, dataSection: 'output' }, target, connectionId, picks });
     }
@@ -170,9 +163,7 @@ describe('sending everything that was picked', () => {
         await expectRefused(() => sendPicks([send(email), { ...send(email), type: 'other' }], byHand), /Unknown kind of pick/);
     });
 
-    // What App B already has, that nothing brings yet: picked to be linked again or to come from App A
     describe('together with what is already here', () => {
-        // Information in the input of App B without a flow: new, or the same as this one of App A
         async function addInput(kind: 'field' | 'object', information: string | Entry, parentEntryId?: string): Promise<Entry> {
             const isNew = typeof information === 'string';
             const body = kind === 'field'
@@ -184,7 +175,6 @@ describe('sending everything that was picked', () => {
             return { kind, informationId: added.informationId, entryId: added.entryId };
         }
 
-        // Through an api of App A that carries nothing yet
         async function addApiWay() {
             const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
             return { apiId: api.id as string, throughApi: await addWay('api', api.id) };
@@ -203,7 +193,6 @@ describe('sending everything that was picked', () => {
 
             await sendPicks([send(email), linkAgain(phoneHere), comesFrom(formHere)], byHand).expect(201);
 
-            // Linking again adds nothing to App A, what comes from there does
             expect(await getTree(appA, 'output')).toEqual({ email: {}, phone: {}, Form: { street: {} } });
             expect(await getTree(appB, 'input')).toEqual({ phone: {}, Form: { street: {} }, email: {} });
             const flows = await getFlows();

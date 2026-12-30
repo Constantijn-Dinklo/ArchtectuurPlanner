@@ -2,7 +2,6 @@ import mongoose, { Document, Model, Schema, Types } from 'mongoose';
 import { Kind, KINDS } from '../../types/information.type';
 import { IInformationSource, InformationSourceSchema, SOURCE_METHODS, SourceMethod } from './informationSource.model';
 
-// A field or another object in an object
 export interface IObjectChild {
     kind: Kind;
     id: Types.ObjectId;
@@ -20,7 +19,6 @@ const ObjectChildSchema = new Schema<IObjectChild>(
 export interface IInformationObject extends Document {
     environmentId: Types.ObjectId;
     objectName: string;
-    // Everything it has been given anywhere. An object never contains itself, also not further down
     children: IObjectChild[];
     source: IInformationSource | null;
     sourceMethod: SourceMethod | null;
@@ -58,7 +56,7 @@ const InformationObjectSchema = new Schema<IInformationObject>({
 
         transform(_, ret: any) {
             ret.id = ret._id.toString()
-            // Information created before sources existed has no source yet
+            // Information from before sources existed has none stored
             ret.source = ret.source ?? null
             ret.sourceMethod = ret.sourceMethod ?? null
 

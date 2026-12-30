@@ -21,8 +21,6 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Puts something in the definition of the object: { kind, id } for an existing field or object, { kind, name } for a new
-// one. It is not added to the places the object is
 router.post('/:id/children', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const { kind, id, name } = req.body;
@@ -45,7 +43,6 @@ router.delete('/:id/children/:childId', async (req: AuthenticatedRequest, res: R
     }
 });
 
-// What still uses the object: it can only be deleted when nothing does
 router.get('/:id/usage', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json({ usage: await getInformationUsage(getUser(req), 'object', req.params.id as string) });
@@ -64,8 +61,6 @@ router.delete('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Sets the source of the object: the resource it originates from, which also gets the object.
-// { resourceId: null } removes the source
 router.patch('/:id/source', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 
@@ -79,7 +74,6 @@ router.patch('/:id/source', async (req: AuthenticatedRequest, res: Response) => 
     }
 });
 
-// Sets how the object comes into being at its source. { sourceMethod: null } removes the method
 router.patch('/:id/sourceMethod', async (req: AuthenticatedRequest, res: Response) => {
     const user = getUser(req);
 

@@ -5,16 +5,6 @@ import mongoose from 'mongoose';
 import Environment from '../models/environment.model';
 import View from '../models/canvas/view.model';
 
-// Empties one environment: every document that belongs to it (resources, information, flows, connections, apis,
-// endpoints, components, views, ...) is removed, in every collection of the database.
-// Kept: the environment itself, its members, and the organisations and users. The canvas always needs a view,
-// so the environment gets a new empty 'Main view'.
-//
-// npm run clear:environment                              lists the environments
-// npm run clear:environment -- "<name or id>"            shows what would be removed (nothing is removed)
-// npm run clear:environment -- "<name or id>" confirm    removes it
-// (a plain 'confirm': PowerShell drops the '--', and npm then keeps '--confirm' for itself)
-
 const KEPT_COLLECTIONS = ['environments', 'environmentmembers', 'users', 'organisations'];
 
 async function listEnvironments() {
@@ -65,6 +55,7 @@ async function main() {
     await mongoose.connect(process.env.MONGO_URI);
     try {
         const args = process.argv.slice(2);
+        // A plain 'confirm' as well: PowerShell drops the '--' of npm, which then keeps '--confirm' for itself
         const confirm = args.some((arg) => arg === 'confirm' || arg === '--confirm');
         const nameOrId = args.find((arg) => !arg.startsWith('--') && arg !== 'confirm');
         if(!nameOrId) await listEnvironments();

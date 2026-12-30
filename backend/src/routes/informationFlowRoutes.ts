@@ -15,7 +15,6 @@ function getKind(value: unknown) {
     return value as Kind;
 }
 
-// One end of a flow in a request: { resourceId, dataSection }, both always given, and the entry when it is chosen
 function getEnd(value: any) {
     if(!value || typeof value.resourceId !== 'string') throw new Error("Choose both ends of the flow");
     if(!DATA_SECTION_NAMES.includes(value.dataSection)) throw new Error("Choose the data section of both ends of the flow");
@@ -26,7 +25,6 @@ function getEnd(value: any) {
     };
 }
 
-// Entries in what is sent that stay behind
 function getLeaveOut(value: unknown) {
     return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : undefined;
 }
@@ -42,7 +40,6 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// One thing that was picked: { type, ... }. The type says what is done with it, and so what else it has
 function getPick(value: any): PickToSend {
     const type = value?.type;
     if(type !== 'send' && type !== 'linkAgain' && type !== 'comesFrom') throw new Error("Unknown kind of pick");
@@ -57,7 +54,6 @@ function getPick(value: any): PickToSend {
     };
 }
 
-// Everything that was picked to go from one data section to another: { source, target, connectionId?, picks }
 router.post('/sendPicks', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
@@ -78,7 +74,6 @@ router.post('/sendPicks', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// The way chosen for a connection that has none yet: { kind: 'api', apiId } or { kind: 'unknown' }
 function getWay(value: any): ChosenWay | null {
     if(value === undefined || value === null) return null;
     if(value?.kind === 'unknown') return { kind: 'unknown' };
@@ -86,8 +81,6 @@ function getWay(value: any): ChosenWay | null {
     throw new Error("The way is an api of the sender, or unknown");
 }
 
-// Says where an entry that nothing brings yet comes from: the sender gets the same information, with a flow from there.
-// A connection of which the way is not chosen yet is given the way first
 router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const target = getEnd(req.body.target);
@@ -108,7 +101,6 @@ router.post('/comesFrom', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Removes one or more flows, each with what went along in it: { flowIds }
 router.post('/remove', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
@@ -122,7 +114,6 @@ router.post('/remove', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Removes all flows from one resource to another: { sourceId, targetId }
 router.post('/removeBetween', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);
@@ -135,7 +126,6 @@ router.post('/removeBetween', async (req: AuthenticatedRequest, res: Response) =
     }
 });
 
-// Moves the flow to another connection between the same two resources, an object with everything in it: { connectionId }
 router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     try {
         const user = getUser(req);

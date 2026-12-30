@@ -10,20 +10,15 @@ const PASSWORD = 'Test1234!';
 
 type Method = 'get' | 'post' | 'patch' | 'delete';
 
-// Calls the app as the logged in test user, in its environment
 export interface TestClient {
     environmentId: string;
     get(path: string): request.Test;
     post(path: string, body?: object): request.Test;
     patch(path: string, body?: object): request.Test;
     delete(path: string): request.Test;
-    // The same user in a new environment
     inNewEnvironment(): Promise<TestClient>;
 }
 
-// Adds a test user to a fresh environment and logs it in. There is no public signup, so the user and its organisation
-// are made directly; everything after that goes through the routes. The login cookie is secure, which a cookie jar does
-// not send over plain http, so it is passed on by hand
 export async function logInToFreshEnvironment(): Promise<TestClient> {
     const organisation = await Organisation.create({ name: 'Test organisation' });
     await User.create({
@@ -34,11 +29,12 @@ export async function logInToFreshEnvironment(): Promise<TestClient> {
     });
 
     const login = await request(app).post('/auth/login').send({ email: EMAIL, password: PASSWORD }).expect(200);
+    // Passed on by hand: the cookie is secure, and a cookie jar does not send that over plain http
     const cookie = [login.headers['set-cookie']].flat().find((value) => value?.startsWith('accessToken='));
     if(!cookie) throw new Error('The login did not set a cookie');
     const accessToken = cookie.split(';')[0]!;
 
-    // An organisation without environments gets a first one when its environments are read
+    // Reading the environments of an organisation without any makes a first one
     const environments = await request(app).get('/environments').set('Cookie', accessToken).expect(200);
     return createClient(accessToken, environments.body[0].id);
 }

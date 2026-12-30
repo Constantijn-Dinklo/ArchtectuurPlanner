@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 import { sendInformation } from './helpers/send';
 
-// Removing a flow only removes the flow: what it brought stays where it arrived, however the flow goes
 describe('removing a flow', () => {
     let client: TestClient;
     let viewId: string;
@@ -16,7 +15,6 @@ describe('removing a flow', () => {
         return (await client.post('/resources', { type, name, viewId, parentId }).expect(201)).body.resource.id as string;
     }
 
-    // A connection that lets anything through
     async function connect(sourceId: string, targetId: string) {
         const connection = (await client.post('/connections/connect', { sourceId, targetId }).expect(201)).body;
         await client.patch(`/connections/${connection.id}`, { kind: 'unknown' }).expect(200);
@@ -32,7 +30,6 @@ describe('removing a flow', () => {
         return (await client.get('/informationFlows').expect(200)).body as any[];
     }
 
-    // New information in a data section, loose or in the entry of an object
     async function addNew(resourceId: string, dataSection: string, kind: 'field' | 'object', name: string, parentEntryId?: string) {
         const body = kind === 'field'
             ? { informationField: { fieldName: name, parentEntryId } }
@@ -45,7 +42,6 @@ describe('removing a flow', () => {
         return { informationId: information.id as string, entryId: entry.entryId as string };
     }
 
-    // Sends from the output of one resource to another
     async function send(kind: 'field' | 'object', informationId: string, from: string, to: string, dataSection = 'input') {
         return await sendInformation(client, {
             kind,
@@ -55,7 +51,6 @@ describe('removing a flow', () => {
         });
     }
 
-    // Brings a field into a data section from another one without a connection: in the same resource, or in its parent
     async function forward(informationId: string, from: { resourceId: string, dataSection: string }, to: { resourceId: string, dataSection: string }) {
         await client.post(`/resources/${to.resourceId}/information/${to.dataSection}/fields`, {
             informationField: { informationFieldId: informationId, source: from }
@@ -63,7 +58,6 @@ describe('removing a flow', () => {
         return (await getFlows()).find((flow) => flow.target.resourceId === to.resourceId && flow.target.dataSection === to.dataSection);
     }
 
-    // App A sends email to App B
     async function sendEmail() {
         const appA = await addResource('application', 'App A');
         const appB = await addResource('application', 'App B');
@@ -244,7 +238,6 @@ describe('removing a flow', () => {
     });
 
     describe('to an external element', () => {
-        // A script of App A sends email to a supplier
         async function sendEmailToSupplier() {
             const appA = await addResource('application', 'App A');
             const script = await addResource('script', 'Export', appA);
@@ -316,7 +309,6 @@ describe('removing a flow', () => {
             expect(await getDataSection(script, 'output')).toEqual(output);
         });
 
-        // App A sends Form, with email and phone in it, to a supplier
         async function sendFormToSupplier() {
             const appA = await addResource('application', 'App A');
             const supplier = await addResource('external', 'Supplier');
@@ -365,7 +357,6 @@ describe('removing a flow', () => {
         });
     });
 
-    // Everything that removing flows could change
     async function getStored() {
         const { resources } = (await client.get('/resources').expect(200)).body;
         const connections = (await client.get('/connections').expect(200)).body;
@@ -377,7 +368,6 @@ describe('removing a flow', () => {
             return client.post('/informationFlows/removeBetween', { sourceId, targetId });
         }
 
-        // App A writes Form, with email in it, and phone to a file, and reads name from it. App B reads name as well
         async function shareFile() {
             const appA = await addResource('application', 'App A');
             const appB = await addResource('application', 'App B');
@@ -477,8 +467,6 @@ describe('removing a flow', () => {
             return client.post('/informationFlows/remove', { flowIds });
         }
 
-        // App A has Form, with email in it, twice in its output: loose and in Order. It sends both on their own to App B:
-        // one item in the list that stands for two flows. It also sends name
         async function sendFormTwice() {
             const appA = await addResource('application', 'App A');
             const appB = await addResource('application', 'App B');

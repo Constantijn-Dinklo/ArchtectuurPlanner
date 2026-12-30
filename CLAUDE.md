@@ -18,6 +18,7 @@ The documents below say what is meant to happen; the code says what does happen.
 
 - `docs/information-model.md`: how resources, information, flows, connections and apis behave. Read it before changing what adding, sending, moving or removing something does.
 - `docs/problems.md`: every error and warning, and where it shows. Read it before changing what is flagged as wrong, or its colour.
+- `docs/access.md`: environments, roles, users and logging in. Read it before changing who can see or do something.
 - `docs/code-map.md`: which service owns what, and which places to check together. Read it before a change to information, or to a type table.
 - `docs/rare-cases.md`: known cases that are not solved. Read it before changing connections, flows or the pickers, and add a case you find but do not fix.
 

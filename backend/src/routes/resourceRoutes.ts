@@ -11,7 +11,6 @@ import {
     updateResource
 } from "../services/resource.service";
 
-// Every type of resource goes through these routes; what a type can do is checked in the resource service
 const router: Router = express.Router();
 
 router.get('/', async (req: AuthenticatedRequest, res: Response) => {
@@ -23,7 +22,6 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// { type, name, parentId?, viewId?, ...the fields of the type }
 router.post('/', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.status(201).json(await createResource(getUser(req), req.body));
@@ -42,7 +40,6 @@ router.patch('/:id', async (req: AuthenticatedRequest, res: Response) => {
     }
 });
 
-// Moves the resource into another one: { parentId }, or out of it: { parentId: null }
 router.patch('/:id/parent', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await setResourceParent(getUser(req), req.params.id as string, req.body.parentId ?? null));
@@ -82,7 +79,6 @@ router.post('/:id/information/:dataSection/objects', async (req: AuthenticatedRe
     }
 });
 
-// Puts an entry in an object in the same data section: { parentEntryId }, or takes it out: { parentEntryId: null }
 router.patch('/:id/information/:dataSection/:entryId', async (req: AuthenticatedRequest, res: Response) => {
     try {
         res.json(await moveInformation(getUser(req), req.params.id as string, req.params.dataSection, req.params.entryId as string, req.body.parentEntryId ?? null));

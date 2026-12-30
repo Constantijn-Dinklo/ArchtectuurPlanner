@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { logInToFreshEnvironment, TestClient } from './helpers/login';
 import { sendInformation } from './helpers/send';
 
-// Two resources with more than one connection: information is moved from the one connection to the other
 describe('moving information to another connection', () => {
     let client: TestClient;
     let appA: string;
@@ -21,7 +20,6 @@ describe('moving information to another connection', () => {
         unknown = await addWay('unknown');
     });
 
-    // From App A to App B
     async function addWay(kind: string, apiId?: string) {
         return (await client.post('/connections', {
             kind,
@@ -31,7 +29,6 @@ describe('moving information to another connection', () => {
         }).expect(201)).body.id as string;
     }
 
-    // New information in the output of App A, loose or in the entry of an object
     async function addOutput(kind: 'field' | 'object', name: string, parentEntryId?: string) {
         const body = kind === 'field'
             ? { informationField: { fieldName: name, parentEntryId } }
@@ -43,7 +40,6 @@ describe('moving information to another connection', () => {
         return { kind, informationId: information.id as string, entryId: entry.entryId as string };
     }
 
-    // The object Form with email, and with the object Address with street
     async function addForm() {
         const form = await addOutput('object', 'Form');
         const email = await addOutput('field', 'email', form.entryId);
@@ -54,7 +50,6 @@ describe('moving information to another connection', () => {
 
     type Sent = { kind: string, informationId: string, entryId: string };
 
-    // From the output of App A to the input of App B
     async function send({ kind, informationId, entryId }: Sent, connectionId: string) {
         return await sendInformation(client, {
             kind,
@@ -79,7 +74,6 @@ describe('moving information to another connection', () => {
         return (await client.get('/informationFlows').expect(200)).body as any[];
     }
 
-    // Everything a move could change
     async function getStored() {
         return {
             resources: (await client.get('/resources').expect(200)).body,
@@ -115,7 +109,6 @@ describe('moving information to another connection', () => {
         const { form, email } = await addForm();
         const emailFlow = await send(email, byHand);
         const formFlow = await send(form, byHand);
-        // The loose email of App B goes in its Form, that already has the email that came along
         await client.patch(`/resources/${appB}/information/input/${emailFlow.target.entryId}`, { parentEntryId: formFlow.target.entryId }).expect(200);
 
         await move(formFlow.id, unknown).expect(200);
@@ -157,7 +150,7 @@ describe('moving information to another connection', () => {
         const form = await addOutput('object', 'Form');
         const address = await addOutput('object', 'Address', form.entryId);
         const apiId = await addApi(form);
-        // Added afterwards, so the api does not have it
+        // After addApi, so the api does not have it
         await addOutput('field', 'street', address.entryId);
         const formFlow = await send(form, byHand);
         const throughApi = await addWay('api', apiId);

@@ -5,10 +5,6 @@ import EnvironmentMember, { ENVIRONMENT_ROLES, EnvironmentRole } from "../models
 import Organisation from "../models/organisatie.model";
 import User, { ACTIVE_USER, IUser, ORGANISATION_ROLES, OrganisationRole, VISIBLE_USER } from "../models/user.model";
 
-// The users of the organisation of the user, with their organisation role and their role in each environment of that organisation.
-// An admin of the organisation is admin in every environment. A member without a membership has access
-// through the organisation and counts as editor, like getAccessibleEnvironments does.
-// Inactive users are listed separately, so an admin can bring them back. Deleted users are not listed at all
 export async function getOrganisationUsers(user: UserJwtPayload) {
     const organisation = await Organisation.findById(user.organisationId);
     const environments = await Environment.find({ organisationId: user.organisationId }).sort({ name: 1 });
@@ -20,7 +16,6 @@ export async function getOrganisationUsers(user: UserJwtPayload) {
 
     return {
         organisationName: organisation?.name ?? 'Unknown organisation',
-        // Lets the frontend show the role controls only to admins
         currentUserId: user.id,
         users: users.map((member) => ({
             id: member._id.toString(),
@@ -41,8 +36,6 @@ export async function getOrganisationUsers(user: UserJwtPayload) {
     };
 }
 
-// Changes the organisation role of a user of the same organisation. The last admin cannot become a member,
-// so an organisation always has someone to manage it
 export async function updateOrganisationRole(user: UserJwtPayload, userId: string, organisationRole: OrganisationRole) {
     if(!ORGANISATION_ROLES.includes(organisationRole)) {
         throw new Error("Unknown organisation role");
@@ -63,8 +56,6 @@ export async function updateOrganisationRole(user: UserJwtPayload, userId: strin
     return getOrganisationUsers(user);
 }
 
-// Changes the role of a user of the organisation in one environment of the organisation.
-// An organisation admin is admin in every environment, so its role cannot be changed per environment
 export async function updateEnvironmentRole(user: UserJwtPayload, userId: string, environmentId: string, role: EnvironmentRole) {
     if(!ENVIRONMENT_ROLES.includes(role)) {
         throw new Error("Unknown environment role");
@@ -95,9 +86,6 @@ export async function updateEnvironmentRole(user: UserJwtPayload, userId: string
     return getOrganisationUsers(user);
 }
 
-// Removing a user makes it inactive: it can no longer log in, and its roles are kept so it can be brought back.
-// Only an inactive user can be deleted; it is then invisible for everyone. Nobody can remove itself,
-// and the last active admin cannot be removed, so an organisation always has someone to manage it
 export async function deactivateUser(user: UserJwtPayload, userId: string) {
     const member = await findOtherUser(user, userId);
     if(member.status === 'inactive') {
@@ -134,7 +122,6 @@ export async function deleteUser(user: UserJwtPayload, userId: string) {
     return getOrganisationUsers(user);
 }
 
-// A visible user of the same organisation, other than the user itself
 async function findOtherUser(user: UserJwtPayload, userId: string) {
     if(userId === user.id) {
         throw new Error("You cannot remove yourself");

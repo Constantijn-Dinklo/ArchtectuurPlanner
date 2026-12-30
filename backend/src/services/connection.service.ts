@@ -20,12 +20,6 @@ import {
     PartType
 } from "../types/connection.type";
 
-// The only place that reads and writes connections. Everything else uses these functions and the types in
-// connection.type.ts, so how connections are stored can change without the rest of the backend noticing.
-//
-// The ends of a connection have to exist with the type they say they have, and fit the kind (CONNECTION_KINDS). The
-// ends of a connection never change: a connection to somewhere else is a new connection
-
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
 function toConnection(document: IConnection): ConnectionType {
@@ -51,12 +45,10 @@ export async function getConnection(user: User, connectionId: string) {
     return document ? toConnection(document) : undefined;
 }
 
-// Whether the connection is in another environment. One that is already gone is not
 export function isConnectionInAnotherEnvironment(user: User, connectionId: string) {
     return isInAnotherEnvironment(user, Connection, [connectionId]);
 }
 
-// The connections from source to target, or in both directions
 export async function getConnectionsBetween(user: User, sourceId: string, targetId: string, bothDirections = false) {
     const ends = [{ 'source.id': sourceId, 'target.id': targetId }];
     if(bothDirections) ends.push({ 'source.id': targetId, 'target.id': sourceId });
@@ -64,7 +56,6 @@ export async function getConnectionsBetween(user: User, sourceId: string, target
     return documents.map(toConnection);
 }
 
-// The connections of a part, in either direction
 export async function getPartConnections(user: User, partId: string) {
     const documents = await Connection.find({
         environmentId: user.environmentId,
@@ -73,8 +64,6 @@ export async function getPartConnections(user: User, partId: string) {
     return documents.map(toConnection);
 }
 
-// A resource, and the parent it is connected through (the type table says which: a table through its database, a file
-// through its file location). A connection end holds a flow end when it is one of these
 export async function getHolderIds(user: User, partId: string) {
     const resource = await findResource(user, partId);
     if(!resource?.parentId) return [partId];
@@ -82,7 +71,6 @@ export async function getHolderIds(user: User, partId: string) {
     return parent && getChildRule(parent.type, resource.type)?.connectedThroughParent ? [partId, parent._id.toString()] : [partId];
 }
 
-// The connections that can carry information from the source to the target: their ends are those parts, or hold them
 export async function getCarryingConnections(user: User, sourceId: string, targetId: string) {
     const documents = await Connection.find({
         environmentId: user.environmentId,
@@ -94,7 +82,6 @@ export async function getCarryingConnections(user: User, sourceId: string, targe
 
 // <-- Checking -->
 
-// What a part is: its type, when it can be the end of a connection
 async function getPartType(user: User, partId: string): Promise<PartType | undefined> {
     const resourceType = await getResourceType(user, partId);
     return PART_TYPES.includes(resourceType as PartType) ? resourceType as PartType : undefined;
@@ -110,7 +97,6 @@ function parseKind(value: unknown): ConnectionKind {
     return value;
 }
 
-// What a request asks for, with only the fields its kind has
 export function parseConnectionInput(body: any): ConnectionInput {
     const kind = parseKind(body?.kind);
     const source = parsePart(body?.source, 'source');
@@ -155,8 +141,6 @@ export async function createConnection(user: User, input: ConnectionInput) {
     return toConnection(document);
 }
 
-// What can change: how it gets there (the kind, with what that kind needs) and the description. Changing the kind
-// keeps the id, so everything that goes through the connection stays with it
 export async function updateConnection(user: User, connectionId: string, body: any) {
     const document = await Connection.findOne({ _id: connectionId, environmentId: user.environmentId });
     if(!document) return undefined;
@@ -170,15 +154,13 @@ export async function updateConnection(user: User, connectionId: string, body: a
     });
     await checkConnection(user, input);
 
-    // What goes through it has to be able to go the new way
     const allows = await getConnectionAllows(user, input);
     const flows = await InformationFlow.find({ environmentId: user.environmentId, connectionId });
     let blocked = 0;
     for(const flow of flows) if(!allows(await getFlowPath(user, flow))) blocked++;
     if(blocked) throw new Error(`${blocked} piece(s) of information go through this connection that cannot go this way: remove them first, or choose another way`);
 
-    // The new kind decides which fields the connection has: checked with its own schema, then stored in place.
-    // Through the model, not the native collection: only then it is part of a transaction (config/transaction.ts)
+    // replaceOne does not check the schema of the new kind, so it is validated here first
     const replacement = new CONNECTION_MODELS[input.kind]({ _id: document._id, environmentId: document.environmentId, ...input });
     await replacement.validate();
     await Connection.replaceOne(
@@ -188,10 +170,6 @@ export async function updateConnection(user: User, connectionId: string, body: a
     return getConnection(user, connectionId);
 }
 
-// Connects the source to the target in this direction when nothing connects them yet, and returns the connection. A
-// table is connected through its database, a file through its file location. The kind is what fits the two
-// (getKindWhenConnecting): a database connection when a database is involved, a file connection for a file location,
-// otherwise undecided: the two are connected, but how is still to be chosen
 export async function connectParts(user: User, sourceId: string, targetId: string) {
     const toEnd = async (partId: string): Promise<PartRef> => {
         const holderIds = await getHolderIds(user, partId);
@@ -211,7 +189,6 @@ export async function connectParts(user: User, sourceId: string, targetId: strin
     return createConnection(user, { kind: kind as Exclude<ConnectionKind, 'api'>, source, target });
 }
 
-// The parts were removed: so are their connections
 export async function deletePartConnections(user: User, partIds: string[]) {
     await Connection.deleteMany({
         environmentId: user.environmentId,
@@ -219,9 +196,6 @@ export async function deletePartConnections(user: User, partIds: string[]) {
     });
 }
 
-// What may go through a connection of this kind (CONNECTION_KINDS): nothing when it carries nothing, only what its api
-// carries when it goes through an api of its source, otherwise anything. The path is the information with the objects it
-// goes along with around it: an api can carry an object without everything in it
 export async function getConnectionAllows(user: User, connection: ConnectionType | ConnectionInput): Promise<(path: InformationPath) => boolean> {
     const rule = getConnectionKindRule(connection.kind);
     if(!rule.carriesInformation) return () => false;
@@ -229,13 +203,12 @@ export async function getConnectionAllows(user: User, connection: ConnectionType
     return 'apiId' in connection ? getApiCarries(user, connection.apiId) : () => false;
 }
 
-// The connections that go through this api
 export async function getApiConnections(user: User, apiId: string) {
     const documents = await Connection.find({ environmentId: user.environmentId, kind: 'api', apiId });
     return documents.map(toConnection);
 }
 
-// Use deleteConnectionWithFlows (informationFlow.service): the flows through a connection go with it
+// Leaves the flows through it: use deleteConnectionWithFlows (informationFlow.service)
 export async function deleteConnection(user: User, connectionId: string) {
     const deleted = await Connection.findOneAndDelete({ _id: connectionId, environmentId: user.environmentId });
     return deleted ? toConnection(deleted) : undefined;

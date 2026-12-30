@@ -7,8 +7,6 @@ import Resource from "../models/resource.model";
 import { Kind } from "../types/information.type";
 import { RESOURCE_TYPES, DATA_SECTION_NAMES } from "../types/resource.type";
 
-// Everything that still uses a piece of information, as text for the user. Information can only be deleted when this
-// is empty: besides its flows it can be held without a flow, and those places need the information to exist
 export async function getInformationUsage(user: UserJwtPayload, kind: Kind, informationId: string) {
     const environmentId = user.environmentId;
 

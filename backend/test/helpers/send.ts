@@ -8,13 +8,11 @@ interface End {
 interface Sending {
     kind: string;
     informationId: string;
-    // Without an entry: the loose one that has the information, otherwise the first
     source: End & { entryId?: string };
     target: End & { parentEntryId?: string };
     connectionId?: string;
 }
 
-// Sends one piece of information from one resource to another, as the only pick. Returns its flow
 export async function sendInformation(client: TestClient, { kind, informationId, source, target, connectionId }: Sending) {
     const { parentEntryId, ...to } = target;
     const { entryId = await findEntryId(client, source, informationId), ...from } = source;

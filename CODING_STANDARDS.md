@@ -37,3 +37,5 @@ Never only `source` or `target`: the name says what is at that end.
 - **Only write a comment when the code would look wrong, or a reasonable change would break it, without the comment**: a workaround, a hidden constraint, an order that matters. Say why, in one or two lines.
 - **What the code does** follows from its names. When it needs explaining, choose better names or split it up.
 - **How the app behaves** goes in `docs/`, what a word means in `GLOSSARY.md`, and why something was chosen in `docs/adr/`.
+- **Dividers stay**: in a longer file, a line such as `// <-- Reading -->` above a group of functions shows what is where.
+- **An exception**: `app.ts`, `middelware.ts`, `server.ts` and `routes/auth.ts` in the backend keep short comments that say what each part is for.

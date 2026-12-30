@@ -49,9 +49,7 @@ app.use('/auth', authRoutes);
 // ** Environments ** //
 app.use('/environments', environmentRoutes);
 
-// All architecture data belongs to an environment: these routes need the X-Environment-Id header
-// and only work for users with access to that environment. Logging in is checked here once, so the
-// routers themselves do not use authenticateToken. Public routes are mounted without inEnvironment
+// Logging in and access to the environment are checked here. A route mounted without this is public
 const inEnvironment = [authenticateToken, requireEnvironment];
 
 // ** Resources: everything in the landscape, from servers to the tables of a database ** //

@@ -36,7 +36,7 @@ const InformationFieldSchema = new Schema<IInformationField>({
 
         transform(_, ret: any) {
             ret.id = ret._id.toString()
-            // Information created before sources existed has no source yet
+            // Information from before sources existed has none stored
             ret.source = ret.source ?? null
             ret.sourceMethod = ret.sourceMethod ?? null
 

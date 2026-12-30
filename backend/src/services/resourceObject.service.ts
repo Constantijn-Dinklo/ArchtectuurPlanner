@@ -5,16 +5,12 @@ import InformationField from "../models/information/informationField.model";
 import { Kind } from "../types/information.type";
 import { createInformationField } from "./resourceField.service";
 
-// The definition of an object: everything it has been given anywhere, as fields and other objects (children). What is
-// in it at one place is not here: those are the entries in its entry (resource.service)
-
 type User = Pick<UserJwtPayload, 'environmentId'>;
 
 export async function createInformationObject(user: User, objectName: string) {
     return new InformationObject({ environmentId: user.environmentId, objectName }).save();
 }
 
-// These objects with everything in them, also further down: the objects themselves are part of it
 export async function getObjectContents(user: User, objectIds: string[]) {
     const objects = new Map<string, IInformationObject>();
     const fieldIds = new Set<string>();
@@ -37,8 +33,6 @@ export async function getInformationName(user: User, kind: Kind, informationId: 
         : (await InformationObject.findOne(filter))?.objectName;
 }
 
-// Puts a field or object in the definition of the object, when it is not in there yet. An object never contains
-// itself, also not further down
 export async function addToObject(user: User, objectId: string, kind: Kind, informationId: string) {
     const object = await InformationObject.findOne({ _id: objectId, environmentId: user.environmentId });
     if(!object) throw new Error("Information object not found");
@@ -59,7 +53,6 @@ export async function addToObject(user: User, objectId: string, kind: Kind, info
     return updated ?? object;
 }
 
-// What goes in an object: an existing field or object, or a new one with this name
 export type ObjectChildToAdd = { kind: Kind } & ({ name: string } | { id: string });
 
 export async function addObjectChild(user: User, objectId: string, child: ObjectChildToAdd) {
@@ -82,7 +75,7 @@ export async function addObjectChild(user: User, objectId: string, child: Object
     };
 }
 
-// Takes it out of the definition. Use removeObjectChild (resource.service): it can only go when no place has it in the object
+// Does not check whether a place still has it in the object: use removeObjectChild (resource.service)
 export async function pullFromObject(user: User, objectId: string, informationId: string) {
     const informationObject = await InformationObject.findOneAndUpdate(
         { _id: objectId, environmentId: user.environmentId },
