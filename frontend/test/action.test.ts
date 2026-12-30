@@ -173,7 +173,9 @@ describe('sending what was picked', () => {
         connectionId: 'connection',
         picks: [
             { type: 'send' as const, kind: 'field' as const, informationId: 'email', entryId: 'entry-1' },
-            { type: 'send' as const, kind: 'object' as const, informationId: 'form', entryId: 'entry-2', leaveOut: ['entry-3'] }
+            { type: 'send' as const, kind: 'object' as const, informationId: 'form', entryId: 'entry-2', leaveOut: ['entry-3'] },
+            { type: 'linkAgain' as const, kind: 'field' as const, informationId: 'phone', entryId: 'entry-4' },
+            { type: 'comesFrom' as const, kind: 'field' as const, informationId: 'age', entryId: 'entry-5' }
         ]
     };
 

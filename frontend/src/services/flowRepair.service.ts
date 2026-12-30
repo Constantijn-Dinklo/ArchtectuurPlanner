@@ -211,11 +211,6 @@ export function useFlowRepairService() {
         return sender && { type: 'sender', ...sender };
     }
 
-    // Links it again or says it comes from there, whichever was found
-    function takeFrom(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FromThere) {
-        return chosen.type === 'repair' ? repair(resourceId, dataSection, entry, chosen) : comeFrom(resourceId, dataSection, entry, chosen);
-    }
-
     // Links it again: the flow from there, through the connection when it comes from another resource
     async function repair(resourceId: string, dataSection: DataSection, entry: Entry, chosen: FlowRepair) {
         const idKey = entry.kind === 'field' ? 'informationFieldId' : 'informationObjectId';
@@ -239,5 +234,5 @@ export function useFlowRepairService() {
         });
     }
 
-    return { getWhereFrom, findFrom, repair, comeFrom, takeFrom };
+    return { getWhereFrom, findFrom, repair, comeFrom };
 }

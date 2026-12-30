@@ -245,37 +245,38 @@
     }
 
     // Only existing information is received or sent: new information is made in the inputs or outputs. What goes in an
-    // object that already goes this way arrives in it there. All of it is one action. Returns whether it was saved.
-    // What is already here (pickedExtra) still goes on its own afterwards, one by one, and how that ends does not count yet
+    // object that already goes this way arrives in it there. What is already here (pickedExtra) goes along in the same
+    // action, as what the picker showed for it. Returns whether it was saved
     async function sendPicked(end: ConnectionEnd, picked: Picked[], pickedExtra: Picked[]) {
         const flowEnds = getFlowEnds(end.resourceId);
         if (!flowEnds) return false;
-        if (picked.length) {
-            const outcome = await informationFlowStore.sendPicks({
-                ...flowEnds,
-                connectionId: end.connectionId ?? null,
-                picks: picked.map((pick): PickToSend => ({
+        // Out of a data section, so it always has its entry (fromEntries)
+        const toPickedEntry = ({ kind, informationId, entryId }: PickNode) => ({ kind, informationId, entryId: entryId! });
+        const outcome = await informationFlowStore.sendPicks({
+            ...flowEnds,
+            connectionId: end.connectionId ?? null,
+            picks: [
+                ...picked.map((pick): PickToSend => ({
                     type: 'send',
-                    kind: pick.node.kind,
-                    informationId: pick.node.informationId,
-                    // Out of a data section, so it always has its entry (fromEntries)
-                    entryId: pick.node.entryId!,
+                    ...toPickedEntry(pick.node),
                     parentEntryId: pick.into?.entryId ? pickingService.getArrivalOf(pick.into.entryId, flowEnds.target, end.connectionId) : undefined,
                     leaveOut: pick.leaveOut.map(left => left.entryId!)
+                })),
+                ...pickedExtra.map(({ node }): PickToSend => ({
+                    type: isLinkedAgain(end, resourceStore.getEntry(node.entryId)) ? 'linkAgain' : 'comesFrom',
+                    ...toPickedEntry(node)
                 }))
-            });
-            if (outcome !== 'done') return false;
-        }
-        await addFromThere(end, pickedExtra);
-        return true;
+            ]
+        });
+        return outcome === 'done';
     }
 
     // <-- What this resource already has that nothing brings, said to come from the other end -->
 
     // Only in Receives from: the entries here that nothing brings and that the other end could bring this way, in the
-    // objects they are in. When the other end has the information already, it is linked again ("link again" in the
-    // hint); otherwise the other end gets it ("comes from"). An object that something brings is only shown for what is
-    // in it
+    // objects they are in. The hint says what happens: when the other end has the information already, it is linked again
+    // ("link again"); otherwise the other end gets it ("comes from"). An object that something brings is only shown for
+    // what is in it
     function getBroughtFromThereGroup(end: ConnectionEnd): PickGroup | undefined {
         const flowEnds = isIncoming.value ? getFlowEnds(end.resourceId) : undefined;
         if (!flowEnds) return undefined;
@@ -292,7 +293,7 @@
             // In an object, the object already says which one it is
             hint: entry => [
                 entry.parentEntryId ? undefined : getEntryHint(target.resourceId, target.dataSection, entry),
-                fromThere(entry)?.type === 'repair' ? 'link again' : undefined
+                fromThere(entry) && (fromThere(entry)?.type === 'repair' ? 'link again' : 'comes from')
             ].filter(Boolean).join(', ') || undefined
         });
         return { title: 'Already here, nothing brings it yet', nodes };
@@ -304,15 +305,9 @@
         return flowEnds && flowRepairService.findFrom(flowEnds.target, entry, flowEnds.source, end.connectionId ?? null);
     }
 
-    // Each picked one is brought from the other end: linked again, or it comes from there
-    async function addFromThere(end: ConnectionEnd, picked: Picked[]) {
-        const target = getFlowEnds(end.resourceId)?.target;
-        if (!target) return;
-        for (const { node } of picked) {
-            const entry = resourceStore.getEntry(node.entryId);
-            const chosen = entry && getFromThere(end, entry);
-            if (entry && chosen) await flowRepairService.takeFrom(target.resourceId, target.dataSection, entry, chosen);
-        }
+    // The same answer as the hint in the picker; without it, it comes from there
+    function isLinkedAgain(end: ConnectionEnd, entry: Entry | undefined) {
+        return !!entry && getFromThere(end, entry)?.type === 'repair';
     }
 
     // What no longer goes: its flows, with what went along in an object

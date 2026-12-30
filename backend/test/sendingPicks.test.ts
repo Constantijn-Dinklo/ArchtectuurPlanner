@@ -170,6 +170,185 @@ describe('sending everything that was picked', () => {
         await expectRefused(() => sendPicks([send(email), { ...send(email), type: 'other' }], byHand), /Unknown kind of pick/);
     });
 
+    // What App B already has, that nothing brings yet: picked to be linked again or to come from App A
+    describe('together with what is already here', () => {
+        // Information in the input of App B without a flow: new, or the same as this one of App A
+        async function addInput(kind: 'field' | 'object', information: string | Entry, parentEntryId?: string): Promise<Entry> {
+            const isNew = typeof information === 'string';
+            const body = kind === 'field'
+                ? { informationField: { ...isNew ? { fieldName: information } : { informationFieldId: information.informationId }, parentEntryId } }
+                : { informationObject: { ...isNew ? { objectName: information } : { informationObjectId: information.informationId }, parentEntryId } };
+            const before = await getEntries(appB, 'input');
+            await client.post(`/resources/${appB}/information/input/${kind}s`, body).expect(201);
+            const added = (await getEntries(appB, 'input')).find((entry) => !before.some((there) => there.entryId === entry.entryId));
+            return { kind, informationId: added.informationId, entryId: added.entryId };
+        }
+
+        // Through an api of App A that carries nothing yet
+        async function addApiWay() {
+            const api = (await client.post('/apis', { url: '/orders', ownerId: appA }).expect(201)).body;
+            return { apiId: api.id as string, throughApi: await addWay('api', api.id) };
+        }
+
+        const linkAgain = (entry: Entry) => ({ type: 'linkAgain', ...entry });
+        const comesFrom = (entry: Entry) => ({ type: 'comesFrom', ...entry });
+
+        it('sends, links again and lets come from there in one request', async () => {
+            const byHand = await addWay('manual');
+            const email = await addOutput('field', 'email');
+            const phone = await addOutput('field', 'phone');
+            const phoneHere = await addInput('field', phone);
+            const formHere = await addInput('object', 'Form');
+            const streetHere = await addInput('field', 'street', formHere.entryId);
+
+            await sendPicks([send(email), linkAgain(phoneHere), comesFrom(formHere)], byHand).expect(201);
+
+            // Linking again adds nothing to App A, what comes from there does
+            expect(await getTree(appA, 'output')).toEqual({ email: {}, phone: {}, Form: { street: {} } });
+            expect(await getTree(appB, 'input')).toEqual({ phone: {}, Form: { street: {} }, email: {} });
+            const flows = await getFlows();
+            expect(flows).toHaveLength(4);
+            expect(flows.every((flow) => flow.connectionId === byHand)).toBe(true);
+            expect(flows.find((flow) => flow.target.entryId === phoneHere.entryId).source.entryId).toBe(phone.entryId);
+            expect(flows.map((flow) => flow.target.entryId)).toEqual(expect.arrayContaining([formHere.entryId, streetHere.entryId]));
+        });
+
+        it('links again through an api that does not carry it yet, and adds it to the api', async () => {
+            const { apiId, throughApi } = await addApiWay();
+            const email = await addOutput('field', 'email');
+            const emailHere = await addInput('field', email);
+
+            await sendPicks([linkAgain(emailHere)], throughApi).expect(201);
+
+            const { apis, flows } = await getStored();
+            expect(apis.find((api: any) => api.id === apiId).information).toEqual([expect.objectContaining({ informationId: email.informationId })]);
+            expect(flows).toEqual([expect.objectContaining({
+                source: expect.objectContaining({ entryId: email.entryId }),
+                target: expect.objectContaining({ entryId: emailHere.entryId }),
+                connectionId: throughApi
+            })]);
+        });
+
+        it('links again what the object sent along with it already brought', async () => {
+            const byHand = await addWay('manual');
+            const form = await addOutput('object', 'Form');
+            const phone = await addOutput('field', 'phone', form.entryId);
+            const formHere = await addInput('object', form);
+            const phoneHere = (await getEntries(appB, 'input')).find((entry) => entry.parentEntryId === formHere.entryId);
+
+            await sendPicks([send(form), linkAgain({ ...phone, entryId: phoneHere.entryId })], byHand).expect(201);
+
+            expect(await getTree(appB, 'input')).toEqual({ Form: { phone: {} } });
+            expect(await getFlows()).toHaveLength(2);
+        });
+
+        describe('when one pick is refused, nothing changes in either group, also not in the api', () => {
+            it('link again, because App A no longer has it', async () => {
+                const { throughApi } = await addApiWay();
+                const email = await addOutput('field', 'email');
+                const phone = await addOutput('field', 'phone');
+                const emailHere = await addInput('field', email);
+                const phoneHere = await addInput('field', phone);
+                const ageHere = await addInput('field', 'age');
+                await client.delete(`/resources/${appA}/information/output/${phone.entryId}`).expect(200);
+
+                await expectRefused(
+                    () => sendPicks([linkAgain(emailHere), comesFrom(ageHere), linkAgain(phoneHere)], throughApi),
+                    /App A no longer has phone in its output/
+                );
+            });
+
+            it('comes from, because App A has it by now', async () => {
+                const { throughApi } = await addApiWay();
+                const email = await addOutput('field', 'email');
+                const emailHere = await addInput('field', email);
+                const ageHere = await addInput('field', 'age');
+                const phoneHere = await addInput('field', 'phone');
+                await client.post(`/resources/${appA}/information/output/fields`, { informationField: { informationFieldId: phoneHere.informationId } }).expect(201);
+
+                await expectRefused(
+                    () => sendPicks([linkAgain(emailHere), comesFrom(ageHere), comesFrom(phoneHere)], throughApi),
+                    /App A already has phone in its output/
+                );
+            });
+
+            it('one that is sent, after ones that are already here', async () => {
+                const { throughApi } = await addApiWay();
+                const email = await addOutput('field', 'email');
+                const notCarried = await addOutput('field', 'phone');
+                const emailHere = await addInput('field', email);
+                const ageHere = await addInput('field', 'age');
+
+                await expectRefused(
+                    () => sendPicks([linkAgain(emailHere), comesFrom(ageHere), send(notCarried)], throughApi),
+                    /^phone cannot go through this connection/
+                );
+            });
+
+            it('one that is already here, after one that is sent', async () => {
+                const byHand = await addWay('manual');
+                const email = await addOutput('field', 'email');
+                const phoneHere = await addInput('field', 'phone');
+
+                await expectRefused(() => sendPicks([send(email), linkAgain(phoneHere)], byHand), /App A no longer has phone in its output/);
+            });
+
+            it.each([['linkAgain'], ['comesFrom']])('%s, because it is no longer here', async (type) => {
+                const byHand = await addWay('manual');
+                const email = await addOutput('field', 'email');
+                const phoneHere = await addInput('field', 'phone');
+                await client.delete(`/resources/${appB}/information/input/${phoneHere.entryId}`).expect(200);
+
+                await expectRefused(() => sendPicks([send(email), { type, ...phoneHere }], byHand), /App B no longer has phone in its input/);
+            });
+
+            it.each([['linkAgain'], ['comesFrom']])('%s, because something else brings it by now', async (type) => {
+                const byHand = await addWay('manual');
+                const another = await addWay('unknown');
+                const email = await addOutput('field', 'email');
+                const phone = await addOutput('field', 'phone');
+                const phoneHere = await addInput('field', phone);
+                await sendPicks([linkAgain(phoneHere)], another).expect(201);
+
+                await expectRefused(() => sendPicks([send(email), { type, ...phoneHere }], byHand), /Something already brings phone here/);
+            });
+        });
+
+        describe('is refused when the same information is picked twice', () => {
+            it.each([['linkAgain'], ['comesFrom']])('loose and in a Form: %s', async (type) => {
+                const byHand = await addWay('manual');
+                const emailHere = await addInput('field', 'email');
+                const formHere = await addInput('object', 'Form');
+                const inForm = await addInput('field', emailHere, formHere.entryId);
+                if(type === 'linkAgain') await client.post(`/resources/${appA}/information/output/fields`, { informationField: { informationFieldId: emailHere.informationId } }).expect(201);
+
+                await expectRefused(() => sendPicks([{ type, ...emailHere }, { type, ...inForm }], byHand), /^email was picked twice/);
+            });
+
+            it('loose and with the whole Form, in either order', async () => {
+                const byHand = await addWay('manual');
+                const emailHere = await addInput('field', 'email');
+                const formHere = await addInput('object', 'Form');
+                await addInput('field', emailHere, formHere.entryId);
+
+                await expectRefused(() => sendPicks([comesFrom(emailHere), comesFrom(formHere)], byHand), /^email was picked twice/);
+                await expectRefused(() => sendPicks([comesFrom(formHere), comesFrom(emailHere)], byHand), /^email was picked twice/);
+            });
+        });
+
+        it('takes two objects that have the same information in them', async () => {
+            const byHand = await addWay('manual');
+            const formHere = await addInput('object', 'Form');
+            const emailHere = await addInput('field', 'email', formHere.entryId);
+            const personHere = await addInput('object', 'Person');
+            await addInput('field', emailHere, personHere.entryId);
+
+            await sendPicks([comesFrom(formHere), comesFrom(personHere)], byHand).expect(201);
+
+            expect(await getTree(appA, 'output')).toEqual({ Form: { email: {} }, Person: { email: {} } });
+        });
+    });
+
     describe.each([
         ['table', 'database', 'database'],
         ['file', 'fileLocation', 'file']

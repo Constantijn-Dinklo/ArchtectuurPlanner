@@ -28,7 +28,18 @@ export interface InformationFlow {
 // One thing that was picked. The type says what is done with it:
 // - send: an entry of the source goes to the target. parentEntryId: the object there it arrives in; without it, it
 //   arrives loose. leaveOut: entries in an object that stay behind, with what is in them
-export type PickToSend = { type: 'send'; kind: Kind; informationId: string; entryId: string; parentEntryId?: string; leaveOut?: string[] };
+// - linkAgain: an entry of the target that nothing brings gets a flow from the source, that has the information already
+// - comesFrom: an entry of the target that nothing brings comes from the source, that does not have it yet and gets it
+// The last two say what the user saw: it is refused when that is no longer right
+interface PickedEntry {
+    kind: Kind;
+    informationId: string;
+    entryId: string;
+}
+export type PickToSend =
+    | PickedEntry & { type: 'send'; parentEntryId?: string; leaveOut?: string[] }
+    | PickedEntry & { type: 'linkAgain' }
+    | PickedEntry & { type: 'comesFrom' };
 
 // Everything picked at once, to go from one data section to another. Without a connection it goes through the one between
 // the two (a table or file: that of its database or file location)

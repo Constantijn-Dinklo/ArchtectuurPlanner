@@ -44,13 +44,14 @@ router.get('/', async (req: AuthenticatedRequest, res: Response) => {
 
 // One thing that was picked: { type, ... }. The type says what is done with it, and so what else it has
 function getPick(value: any): PickToSend {
-    if(value?.type !== 'send') throw new Error("Unknown kind of pick");
+    const type = value?.type;
+    if(type !== 'send' && type !== 'linkAgain' && type !== 'comesFrom') throw new Error("Unknown kind of pick");
     if(typeof value.informationId !== 'string' || typeof value.entryId !== 'string') throw new Error("Choose the information to send");
+    const picked = { kind: getKind(value.kind), informationId: value.informationId, entryId: value.entryId };
+    if(type !== 'send') return { type, ...picked };
     return {
-        type: 'send',
-        kind: getKind(value.kind),
-        informationId: value.informationId,
-        entryId: value.entryId,
+        type,
+        ...picked,
         parentEntryId: typeof value.parentEntryId === 'string' ? value.parentEntryId : null,
         leaveOut: getLeaveOut(value.leaveOut)
     };

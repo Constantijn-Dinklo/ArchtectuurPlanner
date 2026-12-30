@@ -284,7 +284,18 @@ async function getConnectionToUse(user: User, { sourceId, targetId }: Direction)
 // One thing that was picked to go from one data section to another. The type says what is done with it:
 // - send: an entry of the source goes to the target, an object without what is left out of it. parentEntryId: the object
 //   in the target it arrives in; without it, it arrives loose
-export type PickToSend = { type: 'send', kind: Kind, informationId: string, entryId: string, parentEntryId?: string | null, leaveOut?: string[] };
+// - linkAgain: an entry of the target that nothing brings gets a flow from the source, that has the information already
+// - comesFrom: an entry of the target that nothing brings comes from the source, that does not have it yet and gets it
+// The last two are what the user saw: when the source changed since, the pick is refused, and never done as the other one
+interface PickedEntry {
+    kind: Kind;
+    informationId: string;
+    entryId: string;
+}
+export type PickToSend =
+    | PickedEntry & { type: 'send', parentEntryId?: string | null, leaveOut?: string[] }
+    | PickedEntry & { type: 'linkAgain' }
+    | PickedEntry & { type: 'comesFrom' };
 
 // Everything picked at once, between two data sections and through one connection. Without a chosen connection it goes
 // through the one between the two (getConnectionToUse). With several, it can be moved to another one afterwards
@@ -300,19 +311,91 @@ export interface PicksToSend {
 export async function sendPicks(user: User, { source, target, connectionId, picks }: PicksToSend) {
     const direction = { sourceId: source.resourceId, targetId: target.resourceId };
     if(direction.sourceId === direction.targetId) throw new Error("A resource cannot receive from itself");
+    await checkPickedOnce(user, target, picks.filter((pick) => pick.type !== 'send'));
     const throughConnectionId = connectionId ?? await getConnectionToUse(user, direction);
     const flows = [];
-    for(const { kind, informationId, entryId, parentEntryId, leaveOut } of picks) {
-        flows.push(await createFlow(user, {
-            kind,
-            informationId,
-            source: { ...source, entryId },
-            target: { ...target, parentEntryId },
-            connectionId: throughConnectionId,
-            leaveOut
-        }));
-    }
+    for(const pick of picks) flows.push(await handlePick(user, pick, { source, target, connectionId: throughConnectionId }));
     return flows;
+}
+
+async function handlePick(user: User, pick: PickToSend, route: FlowRoute) {
+    if(pick.type === 'linkAgain') return linkAgain(user, pick, route);
+    if(pick.type === 'comesFrom') {
+        await checkIsHere(user, pick, route.target);
+        return addComesFrom(user, { ...route, target: { ...route.target, entryId: pick.entryId } });
+    }
+    const { kind, informationId, entryId, parentEntryId, leaveOut } = pick;
+    return createFlow(user, {
+        kind,
+        informationId,
+        source: { ...route.source, entryId },
+        target: { ...route.target, parentEntryId },
+        connectionId: route.connectionId,
+        leaveOut
+    });
+}
+
+// What is picked among what is already here is picked once: not a second time in another entry, and not on its own as
+// well as in an object that is picked. Two picked objects can have the same information in them
+async function checkPickedOnce(user: User, targetInformationSection: DataSectionRef, picks: PickedEntry[]) {
+    const targetResource = await findResource(user, targetInformationSection.resourceId);
+    const entries = targetResource ? getEntries(targetResource, targetInformationSection.dataSection) : [];
+    for(const pick of picks) {
+        const isPickedAgain = picks.some((other) => other !== pick && (
+            (other.kind === pick.kind && other.informationId === pick.informationId)
+            || getEntriesWithin(entries, other.entryId).some((entry) => isEntryOf(entry, pick.kind, pick.informationId))
+        ));
+        if(isPickedAgain) throw new Error(`${await describeInformation(user, pick)} was picked twice among what is already here: pick it once`);
+    }
+}
+
+// The picked entry is still in the data section
+async function checkIsHere(user: User, { kind, informationId, entryId }: PickedEntry, targetInformationSection: DataSectionRef) {
+    const { resourceId, dataSection } = targetInformationSection;
+    const targetResource = await findResource(user, resourceId);
+    if(!targetResource) throw new Error("Unknown target");
+    if(!findHoldingEntry(targetResource, dataSection, kind, informationId, entryId)) {
+        throw new Error(`${targetResource.name} no longer has ${await describeInformation(user, { kind, informationId })} in its ${dataSection}`);
+    }
+}
+
+// A flow into the entry that is already here, from the first entry of the source that has the information and does not
+// send it here this way yet. Nothing is added to the source; an api gets what it does not carry yet. When a pick before
+// this one, or someone else, linked it from there already, that flow is used
+async function linkAgain(user: User, pick: PickedEntry, route: FlowRoute) {
+    const { source: sourceInformationSection, target: targetInformationSection, connectionId } = route;
+    const { kind, informationId, entryId } = pick;
+    await checkIsHere(user, pick, targetInformationSection);
+    const { source: sourceResource, target: targetResource } = await checkFlowRoute(user, route);
+    const name = await describeInformation(user, pick);
+
+    const arriving = await InformationFlow.find({ environmentId: user.environmentId, 'target.entryId': entryId });
+    const linked = arriving.find((flow) =>
+        flow.source.resourceId.toString() === sourceInformationSection.resourceId
+        && flow.source.dataSection === sourceInformationSection.dataSection
+        && (flow.connectionId?.toString() ?? null) === connectionId
+    );
+    if(arriving.length && !linked) throw new Error(`Something already brings ${name} here: it cannot be linked again`);
+
+    let sourceEntryId = linked?.source.entryId.toString();
+    if(!sourceEntryId) {
+        const holding = getEntries(sourceResource, sourceInformationSection.dataSection).filter((entry) => isEntryOf(entry, kind, informationId));
+        if(!holding.length) throw new Error(`${sourceResource.name} no longer has ${name} in its ${sourceInformationSection.dataSection}, so it cannot be linked again`);
+        for(const entry of holding) {
+            if((await findFlowsFrom(user, entry.entryId.toString(), route)).length) continue;
+            sourceEntryId = entry.entryId.toString();
+            break;
+        }
+        if(!sourceEntryId) throw new Error(`${name} already goes from there to the ${targetInformationSection.dataSection} of ${targetResource.name}`);
+    }
+    return createFlow(user, {
+        kind,
+        informationId,
+        source: { ...sourceInformationSection, entryId: sourceEntryId },
+        target: { ...targetInformationSection, entryId },
+        connectionId,
+        addToApi: true
+    });
 }
 
 // The way "comes from" gives a connection of which the way is not chosen yet (undecided): one of the sender's apis, or
@@ -352,19 +435,20 @@ async function checkComesFrom(user: User, { target, source, connectionId }: Come
     const targetEntries = targetResource ? getEntries(targetResource, target.dataSection) : [];
     const entry = targetEntries.find((candidate) => candidate.entryId.toString() === target.entryId);
     if(!entry) throw new Error("This information is no longer there");
-    if(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId })) {
-        throw new Error("Something already brings it here: it cannot come from somewhere else as well");
-    }
     const informationId = entry.informationId.toString();
+    const name = await describeInformation(user, { kind: entry.kind, informationId });
+    if(await InformationFlow.exists({ environmentId: user.environmentId, 'target.entryId': entry.entryId })) {
+        throw new Error(`Something already brings ${name} here: it cannot come from somewhere else as well`);
+    }
 
     const { path, source: sender } = await checkFlowRoute(user, { source, target });
     const throughConnectionId = path === 'connection' ? connectionId ?? null : null;
     if(path === 'connection' && !throughConnectionId) throw new Error("A flow goes through one connection");
     if(entry.kind === 'object' && isOnlyFields(sender.type, source.dataSection)) {
-        throw new Error(`${describeType(sender.type, true)} only holds fields: it cannot send an object`);
+        throw new Error(`${describeType(sender.type, true)} only holds fields: it cannot send ${name}`);
     }
     if(findHoldingEntry(sender, source.dataSection, entry.kind, informationId)) {
-        throw new Error(`${sender.name} already has this ${entry.kind} in its ${source.dataSection}: link it from there instead`);
+        throw new Error(`${sender.name} already has ${name} in its ${source.dataSection}: link it from there instead`);
     }
     return { entry, targetEntries, throughConnectionId };
 }
